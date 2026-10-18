@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.env*
+!.env.example
+.npm-cache/
+.cache/
+.test-tmp/
+*.tsbuildinfo
+*.log
+.DS_Store
+coverage/
+service-account*.json

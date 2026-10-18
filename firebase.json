@@ -1,0 +1,28 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-northeast1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "apphosting": {
+    "backendId": "circle-pos",
+    "rootDir": "/",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "firebase-debug.log",
+      "firebase-debug.*.log",
+      "functions",
+      ".next",
+      ".env*",
+      "service-account*.json",
+      ".test-tmp",
+      ".npm-cache",
+      ".cache",
+      ".agents",
+      ".codex",
+      "*.tsbuildinfo"
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Check, Minus, Plus, ShoppingBag, ArrowRight } from "lucide-react";
+import { useLive, useOnline } from "@/hooks/use-live";
+import { ApiError, post } from "./session";
+import { Empty, LiveStatus, yen } from "./ui";
+import { cartSchema } from "@/lib/orders/domain";
+
+type Pending = { requestId: string; items: { productId: string; quantity: number }[] };
+export function Kiosk() {
+  const live = useLive("products");
+  const online = useOnline();
+  const [category, setCategory] = useState("");
+  const visibleProducts = live.data.filter(p => !p.isHidden);
+  const categories = [...new Set(visibleProducts.map(p => p.category || "未分類"))];
+  const activeCategory = categories.includes(category) ? category : "";
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [receipt, setReceipt] = useState<{ callNumber: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [remaining, setRemaining] = useState(8);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const guard = useRef(false);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const value = sessionStorage.getItem("krc-pending-order");
+      if (value) {
+        const saved = cartSchema.parse(JSON.parse(value));
+        setPending(saved); setCart(Object.fromEntries(saved.items.map(i => [i.productId, i.quantity])));
+        setError("前回の注文結果が未確認です。「注文結果を確認」で同じ注文を再確認してください。");
+      }
+    } catch { setError("端末の保存領域を利用できません。ブラウザ設定を確認してください。"); }
+    setRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setInterval(() => setRemaining(value => value - 1), 1000);
+    const reset = setTimeout(() => { setReceipt(null); setCart({}); setRemaining(8); }, 8000);
+    return () => { clearInterval(timer); clearTimeout(reset); };
+  }, [receipt]);
+  const entries = Object.entries(cart).filter(([, qty]) => qty > 0);
+  const total = entries.reduce((sum, [id, qty]) => sum + (live.data.find(p => p.id === id)?.price ?? 0) * qty, 0);
+  const count = entries.reduce((sum, [, qty]) => sum + qty, 0);
+  const invalid = entries.some(([id]) => !live.data.find(p => p.id === id && !p.isHidden)?.isAvailable);
+  function change(id: string, delta: number) { if (!pending && !busy) setCart(value => ({ ...value, [id]: Math.max(0, Math.min(20, (value[id] || 0) + delta)) })); }
+  async function submit() {
+    if (guard.current) return;
+    guard.current = true; setBusy(true); setError("");
+    try {
+      const request = pending ?? { requestId: crypto.randomUUID(), items: entries.map(([productId, quantity]) => ({ productId, quantity })) };
+      sessionStorage.setItem("krc-pending-order", JSON.stringify(request)); setPending(request);
+      const result = await post<{ callNumber: string }>("/api/orders", request);
+      sessionStorage.removeItem("krc-pending-order"); setPending(null); setReceipt(result); setConfirming(false); setRemaining(8);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 400 || e.status === 409)) {
+        sessionStorage.removeItem("krc-pending-order"); setPending(null); setConfirming(false); setError(e.message);
+      } else setError((e as Error).message + " 注文を追加せず、同じボタンで結果を再確認してください。");
+    }
+    finally { guard.current = false; setBusy(false); }
+  }
+  if (receipt) return <section className="receipt" aria-live="polite"><span className="success-icon"><Check size={40}/></span><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number">{receipt.callNumber}</strong><p>番号を覚えて、お呼出しまでお待ちください。<br/><b>お会計は商品のお受け取り時です。</b></p><span className="pill">{Math.max(0, remaining)}秒後に注文画面へ戻ります</span></section>;
+  if (confirming) return <section className="order-confirm management-panel"><h2>ご注文内容の確認</h2><p>商品・数量・合計金額をご確認ください。まだ注文は確定していません。</p><LiveStatus {...live}/><div className="detail-items">{entries.map(([id, quantity]) => { const product = live.data.find(p => p.id === id); return <div key={id}><span>{product?.name || "販売終了の商品"}<small>× {quantity}</small></span><b>{yen((product?.price ?? 0) * quantity)}</b></div>; })}</div><div className="cart-total"><span>合計（税込）</span><strong>{yen(total)}</strong></div>{invalid && <p className="alert">販売終了の商品があります。商品選択に戻って確認してください。</p>}{error && <p className="alert" role="alert">{error}</p>}<div className="payment-actions"><button disabled={busy || !!pending} className="secondary" onClick={() => setConfirming(false)}>商品選択に戻る</button><button disabled={busy || !online || !restored || !count || (!pending && (!live.fresh || invalid))} onClick={submit}>{busy ? "注文を確認しています…" : pending ? "注文結果を確認" : "注文を確定する"}</button></div><p className="fine-print">お支払いは受付・レジでお願いします。</p></section>;
+  return <><div className="notice"><span className="pill">後払い</span><p>商品を選んで注文すると、呼出番号が発行されます。</p></div><LiveStatus {...live}/><div className="kiosk-layout"><section><div className="section-title"><h2>商品一覧</h2><span>{visibleProducts.filter(p => p.isAvailable).length} 商品</span></div>{!live.loading && !visibleProducts.length && <Empty title="メニューを準備しています">販売開始までしばらくお待ちください。</Empty>}<div className="category-filter" aria-label="商品カテゴリ"><button className={!activeCategory ? "" : "secondary"} onClick={() => setCategory("")}>すべて</button>{categories.map(c => <button key={c} className={activeCategory === c ? "" : "secondary"} onClick={() => setCategory(c)}>{c}</button>)}</div><div className="product-grid">{visibleProducts.filter(p => !activeCategory || (p.category || "未分類") === activeCategory).map((product) => <button className={`product-card ${!product.isAvailable ? "sold-out" : ""}`} key={product.id} disabled={!product.isAvailable || !live.fresh || !online || !!pending || busy || (cart[product.id] || 0) >= 20} onClick={() => change(product.id, 1)}>{product.imageUrl && <span className="product-art"><img src={product.imageUrl} alt="" referrerPolicy="no-referrer"/></span>}<span className="product-info"><span className="product-name">{product.name}</span>{!product.isAvailable && <span className="status unpaid">売り切れ</span>}<span className="product-bottom"><strong>{yen(product.price)}<small>税込</small></strong><span className="product-add"><Plus size={20}/>追加</span></span></span>{(cart[product.id] || 0) > 0 && <span className="product-count">{cart[product.id]}<small>点</small></span>}</button>)}</div></section><aside className="cart-panel"><div className="section-title"><h2><ShoppingBag size={22}/> ご注文内容</h2><span className="count">{count}</span></div>{!count && <p className="cart-empty">商品が選択されていません。</p>}<div className="cart-lines">{entries.map(([id, qty]) => { const product = live.data.find(p => p.id === id); return <div className="cart-line" key={id}><div><h3>{product?.name || "商品を確認中"}</h3><strong>{yen((product?.price || 0) * qty)}</strong></div><div className="stepper"><button aria-label={`${product?.name}を1点減らす`} onClick={() => change(id, -1)} disabled={!!pending || busy}><Minus size={16}/></button><span>{qty}</span><button aria-label={`${product?.name}を1点増やす`} onClick={() => change(id, 1)} disabled={!!pending || busy || qty >= 20}><Plus size={16}/></button></div></div>; })}</div><div className="cart-total"><span>合計<small>（税込）</small></span><strong>{yen(total)}</strong></div>{invalid && <p className="alert">販売終了の商品をカートから外してください。</p>}{error && <p className="alert" role="alert">{error}</p>}<button className="wide" onClick={() => { if (pending) void submit(); else setConfirming(true); }} disabled={!restored || !online || busy || !count || (!pending && (!live.fresh || invalid))}>{busy ? "注文を確認しています…" : pending ? "注文結果を確認" : "注文内容を確認する"}<ArrowRight size={20}/></button><p className="fine-print">この画面でのお支払いはありません</p></aside></div></>;
+}
