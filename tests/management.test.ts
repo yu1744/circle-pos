@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { productSchema } from "../src/lib/products/domain";
+import { priceCart } from "../src/lib/orders/domain";
+import { salesBounds, summarizeSales, salesCsv } from "../src/lib/sales/domain";
+import type { Order } from "../src/types/order";
+
+const product = { name: "焼きそば", price: 400, category: "フード", imageUrl: "", sortOrder: 1, isAvailable: true, isHidden: false, revision: 0 };
+test("商品入力は空名・不正金額・画像URL・不正な版番号を拒否", () => {
+  assert.equal(productSchema.safeParse(product).success, true);
+  for (const change of [{ name: " " }, { price: 0 }, { price: 1.5 }, { price: 100001 }, { imageUrl: "http://example.com/a" }, { imageUrl: "javascript:alert(1)" }, { sortOrder: -1 }, { revision: -1 }]) {
+    assert.equal(productSchema.safeParse({ ...product, ...change }).success, false);
+  }
+  assert.equal(productSchema.safeParse({ ...product, imageUrl: "https://example.com/a" }).success, true);
+});
+test("販売停止商品は古いカートからも注文できない", () => {
+  assert.throws(() => priceCart([{ productId: "food", quantity: 1 }], [{ ...product, id: "food", isHidden: true }]));
+});
+const bounds = salesBounds({ from: "2026-09-16", to: "2026-09-16" });
+function order(changes: Partial<Order> = {}): Order {
+  return { id: "order", callNumber: "A-01", businessDate: "2026-09-15", items: [{ productId: "food", name: "旧商品名", price: 400, quantity: 2 }], totalAmount: 800, kitchenStatus: "ready", paymentStatus: "paid", paymentMethod: "cash", fulfillmentStatus: "completed", createdAt: bounds.start - 1000, readyAt: bounds.start, paidAt: bounds.start, completedAt: bounds.start, activeAttemptId: null, ...changes };
+}
+test("売上は日本時間の会計日を使い、終了日翌日と未会計を除外", () => {
+  assert.equal(bounds.start, Date.parse("2026-09-15T15:00:00Z"));
+  const report = summarizeSales([order(), order({ id: "square", paidAt: bounds.end - 1, paymentMethod: "square", fulfillmentStatus: "pending" }), order({ paidAt: bounds.end }), order({ paidAt: bounds.start - 1 }), order({ paymentStatus: "unpaid", paidAt: null }), order({ paymentStatus: "processing" })], bounds.start, bounds.end);
+  assert.equal(report.count, 2); assert.equal(report.amount, 1600);
+  assert.equal(report.cash, 800); assert.equal(report.square, 800);
+  assert.deepEqual(report.daily, [{ date: "2026-09-16", count: 2, amount: 1600, cash: 800, square: 800 }]);
+});
+test("価格変更前後の商品は注文価格で合算し最新の商品名を表示", () => {
+  const report = summarizeSales([order({ id: "new", paidAt: bounds.start + 1, totalAmount: 500, items: [{ productId: "food", name: "新商品名", price: 500, quantity: 1 }] }), order()], bounds.start, bounds.end);
+  assert.deepEqual(report.products, [{ id: "food", name: "新商品名", quantity: 3, amount: 1300 }]);
+  assert.equal(report.amount, 1300);
+});
+test("空期間・逆順・存在しない日付を適切に処理", () => {
+  assert.equal(summarizeSales([], bounds.start, bounds.end).count, 0);
+  assert.throws(() => salesBounds({ from: "2026-09-17", to: "2026-09-16" }));
+  assert.throws(() => salesBounds({ from: "2026-02-30", to: "2026-03-01" }));
+});
+test("CSVは引用符と改行をエスケープし数式実行を防ぐ", () => {
+  const report = summarizeSales([order({ items: [{ productId: "food", name: '=SUM(1,2)\n"test"', quantity: 2, price: 400 }] })], bounds.start, bounds.end);
+  const csv = salesCsv({ ...report, from: bounds.from, to: bounds.to, generatedAt: 0 });
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes('"\'=SUM(1,2)\n""test"""'));
+  assert.ok(csv.includes('"800","1","800","0"'));
+});
+
+test("時間別売上は日本時間で時刻境界を分け、日付を混ぜず合計が一致する", () => {
+  const end = bounds.end + 86400000;
+  const report = summarizeSales([
+    order({ id: "a", paidAt: bounds.start + 3599999 }),
+    order({ id: "b", paidAt: bounds.start + 3600000, paymentMethod: "square" }),
+    order({ id: "c", paidAt: bounds.end - 1 }),
+    order({ id: "d", paidAt: bounds.end }),
+    order({ id: "e", paidAt: end }),
+    order({ id: "f", paymentStatus: "processing" }),
+  ], bounds.start, end);
+  assert.deepEqual(report.hourly.map(row => [row.date, row.hour, row.amount]), [
+    ["2026-09-16", 0, 800], ["2026-09-16", 1, 800], ["2026-09-16", 23, 800], ["2026-09-17", 0, 800],
+  ]);
+  assert.equal(report.hourly[1].square, 800);
+  for (const key of ["amount", "count", "cash", "square"] as const) assert.equal(report.hourly.reduce((sum, row) => sum + row[key], 0), report[key]);
+  assert.deepEqual(summarizeSales([], bounds.start, bounds.end).hourly, []);
+});
