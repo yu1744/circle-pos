@@ -3,6 +3,9 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { assertAction } from "@/lib/orders/domain";
+import { requireOpenSession } from "@/lib/register/service";
+import { requireStaff } from "@/lib/staff/service";
+import { FieldValue } from "firebase-admin/firestore";
 import { callbackSchema, squareUrl, validatePayments, type SquarePayment } from "./protocol";
 import type { Order } from "@/types/order";
 
@@ -15,9 +18,9 @@ function config() {
   return { applicationId, locationId, token, callbackUrl: new URL("/cashier/callback", origin).href };
 }
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-type Attempt = { status: string; stateTokenHash: string; amount: number; createdAt: number; transactionId?: string; createdBy: string };
+type Attempt = { status: string; stateTokenHash: string; amount: number; createdAt: number; transactionId?: string; createdBy: string; sessionId?: string; staffId?: string; staffName?: string };
 
-export async function startSquare(id: string, platform: "ios" | "android", uid: string) {
+export async function startSquare(id: string, platform: "ios" | "android", uid: string, staffId: string) {
   const cfg = config();
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
@@ -29,7 +32,10 @@ export async function startSquare(id: string, platform: "ios" | "android", uid: 
     if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
     const order = doc.data() as Order;
     try { assertAction(order, "square"); } catch (e) { throw new HttpError(409, (e as Error).message); }
-    tx.create(ref.collection("paymentAttempts").doc(attemptId), { status: "pending", stateTokenHash: hash(token), amount: order.totalAmount, createdAt: Date.now(), createdBy: uid, resolvedAt: null });
+    // 決済が確定したときにこの営業の売上へ入れる。結果待ちが残る間は精算できない。
+    const session = await requireOpenSession(tx);
+    const staff = await requireStaff(tx, staffId);
+    tx.create(ref.collection("paymentAttempts").doc(attemptId), { status: "pending", stateTokenHash: hash(token), amount: order.totalAmount, createdAt: Date.now(), createdBy: uid, resolvedAt: null, sessionId: session.id, ...staff });
     tx.update(ref, { paymentStatus: "processing", paymentMethod: "square", activeAttemptId: attemptId });
     return order;
   });
@@ -67,7 +73,8 @@ async function verifyAndComplete(id: string, attemptId: string, transactionId: s
     if (receipt.exists) throw new HttpError(409, "このSquare取引はすでに別の会計に使用されています。");
     tx.create(receiptRef, { orderId: id, attemptId, transactionId, createdAt: Date.now() });
     tx.update(attemptRef, { status: "succeeded", transactionId, resolvedAt: Date.now() });
-    tx.update(ref, { paymentStatus: "paid", paymentMethod: "square", paidAt: Date.now(), paidBy: uid });
+    tx.update(ref, { paymentStatus: "paid", paymentMethod: "square", paidAt: Date.now(), paidBy: uid, ...(attempt.sessionId && { paidSessionId: attempt.sessionId }), ...(attempt.staffId && { paidStaffId: attempt.staffId, paidStaffName: attempt.staffName }) });
+    if (attempt.sessionId) tx.update(db.collection("registerSessions").doc(attempt.sessionId), { squareSales: FieldValue.increment(attempt.amount), salesCount: FieldValue.increment(1) });
   });
   return { ok: true, orderId: id, status: "paid" };
 }

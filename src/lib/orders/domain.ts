@@ -11,6 +11,7 @@ export function priceCart(items: {productId: string; quantity: number}[], produc
   return items.map(item => {
     const product = products.find(p => p.id === item.productId);
     if (!product?.isAvailable || product.isHidden) throw new Error("販売を終了した商品があります。カートを確認してください。");
+    if (typeof product.stock === "number" && product.stock < item.quantity) throw new Error(product.stock === 0 ? `「${product.name}」は売り切れました。カートを確認してください。` : `「${product.name}」は残り${product.stock}個です。数量を減らしてください。`);
     if (!Number.isSafeInteger(product.price) || product.price < 1 || product.price > 100_000) throw new Error("商品価格が不正です。");
     return { ...item, name: product.name, price: product.price };
   });

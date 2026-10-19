@@ -1,0 +1,99 @@
+import "server-only";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { firebaseAdmin } from "@/lib/firebase/admin";
+import { HttpError } from "@/lib/http";
+import { requireStaff } from "@/lib/staff/service";
+import { checkSchema, closeSchema, countCash, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
+import type { RegisterSession, RegisterState } from "@/types/order";
+
+const refs = () => {
+  const { db } = firebaseAdmin();
+  return { db, state: db.collection("registerState").doc("current"), session: (id: string) => db.collection("registerSessions").doc(id) };
+};
+/** 会計・注文の前に呼ぶ。トランザクション内の読み取りなので、書き込みより前に呼ぶこと。 */
+export async function requireOpenSession(tx: Transaction, message = "レジ開け前、または精算後のため操作できません。レジ点検・精算画面でレジ開けしてください。") {
+  const { state, session } = refs();
+  const sessionId = (await tx.get(state)).get("sessionId") as string | null | undefined;
+  if (!sessionId) throw new HttpError(409, message);
+  return session(sessionId);
+}
+/** 同じ requestId の再送は、最初の結果を返して二重に記録しない。 */
+async function current(tx: Transaction, requestId: string) {
+  const { state, session } = refs();
+  const stateDoc = await tx.get(state);
+  const data = (stateDoc.data() ?? { sessionId: null, lastCarryOver: 0 }) as RegisterState;
+  if (!data.sessionId) return { data, sessionRef: null, session: null, replay: false };
+  const sessionRef = session(data.sessionId);
+  const [sessionDoc, eventDoc] = await tx.getAll(sessionRef, sessionRef.collection("events").doc(requestId));
+  return { data, sessionRef, session: sessionDoc.data() as Omit<RegisterSession, "id">, replay: eventDoc.exists };
+}
+
+export async function openRegister(uid: string, input: unknown) {
+  const { requestId, staffId, denominations } = openSchema.parse(input);
+  const openingFloat = countCash(denominations);
+  const { db, state, session } = refs();
+  const ref = session(requestId);
+  return db.runTransaction(async tx => {
+    const [stateDoc, existing] = await tx.getAll(state, ref);
+    if (existing.exists) return { ok: true, sessionId: requestId };
+    if (stateDoc.get("sessionId")) throw new HttpError(409, "すでにレジ開け済みです。");
+    const staff = await requireStaff(tx, staffId);
+    const now = Date.now();
+    tx.create(ref, { status: "open", openedAt: now, openedBy: uid, openedStaffName: staff.staffName, openingFloat, openingDenominations: denominations, ...emptySession });
+    tx.create(ref.collection("events").doc(requestId), { type: "open", amount: openingFloat, denominations, createdAt: now, createdBy: uid, ...staff });
+    tx.set(state, { sessionId: requestId, openedAt: now, lastCarryOver: stateDoc.get("lastCarryOver") ?? 0, updatedAt: now });
+    return { ok: true, sessionId: requestId };
+  });
+}
+
+export async function recordMovement(uid: string, input: unknown) {
+  const { requestId, staffId, type, amount, reason } = movementSchema.parse(input);
+  const { db } = refs();
+  return db.runTransaction(async tx => {
+    const { sessionRef, replay } = await current(tx, requestId);
+    if (replay) return { ok: true };
+    if (!sessionRef) throw new HttpError(409, "レジ開け後に入出金できます。");
+    const staff = await requireStaff(tx, staffId);
+    tx.update(sessionRef, { [type === "pay-in" ? "payIn" : "payOut"]: FieldValue.increment(amount) });
+    tx.create(sessionRef.collection("events").doc(requestId), { type, amount, reason, createdAt: Date.now(), createdBy: uid, ...staff });
+    return { ok: true };
+  });
+}
+
+export async function checkRegister(uid: string, input: unknown) {
+  const { requestId, staffId, denominations } = checkSchema.parse(input);
+  const { db } = refs();
+  return db.runTransaction(async tx => {
+    const { sessionRef, session, replay } = await current(tx, requestId);
+    if (!sessionRef || !session) throw new HttpError(409, "レジ開け後に点検できます。");
+    const eventRef = sessionRef.collection("events").doc(requestId);
+    if (replay) return (await tx.get(eventRef)).data();
+    const staff = await requireStaff(tx, staffId);
+    const counted = countCash(denominations), expected = expectedCash(session);
+    const event = { type: "check", amount: counted, denominations, expected, difference: counted - expected, createdAt: Date.now(), createdBy: uid, ...staff };
+    tx.create(eventRef, event);
+    return event;
+  });
+}
+
+export async function closeRegister(uid: string, input: unknown) {
+  const { requestId, staffId, denominations, carryOver } = closeSchema.parse(input);
+  const { db, state, session: sessionRefOf } = refs();
+  return db.runTransaction(async tx => {
+    const { data, sessionRef, session } = await current(tx, requestId);
+    // 精算済みの再送は、締めた営業の結果をそのまま返す。
+    if (!sessionRef && data.lastCloseRequestId === requestId && data.lastSessionId) return { id: data.lastSessionId, ...(await tx.get(sessionRefOf(data.lastSessionId))).data() };
+    if (!sessionRef || !session) throw new HttpError(409, "レジ開けしていません。");
+    // Square決済の結果待ちが残ったまま締めると、その売上がどの営業にも入らなくなる。
+    const processing = await tx.get(db.collection("orders").where("paymentStatus", "==", "processing").limit(1));
+    if (!processing.empty) throw new HttpError(409, "Squareの決済結果を確認中の注文があります。受付・会計で照合してから精算してください。");
+    const staff = await requireStaff(tx, staffId);
+    let result;
+    try { result = settle(session, denominations, carryOver); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    const now = Date.now();
+    tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result });
+    tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, createdAt: now, createdBy: uid, ...staff });
+    tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, updatedAt: now });
+    return { id: sessionRef.id, ...session, status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result };
+  });
+}

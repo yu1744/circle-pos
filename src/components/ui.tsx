@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
-import { LayoutGrid, LogOut, ReceiptText, Wifi, WifiOff } from "lucide-react";
+import { CircleHelp, LayoutGrid, LogOut, ReceiptText, WifiOff, X } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
+import { useRegisterState } from "@/hooks/use-register";
+import { MANUALS, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
 import { useSession } from "./session";
 
@@ -14,6 +16,21 @@ export function Clock() {
     update(); const timer = setInterval(update, 1000); return () => clearInterval(timer);
   }, []);
   return <time className="clock">{time || "—:—"}</time>;
+}
+/** 営業中かどうかと営業日。ログイン中のスタッフ画面だけに出す（未ログインではレジの状態を読めない）。 */
+function RegisterStatus() {
+  const session = useSession();
+  if (!session.user || !session.role) return null;
+  return <RegisterStatusBadge/>;
+}
+function RegisterStatusBadge() {
+  const state = useRegisterState();
+  if (state.loading || state.error) return null;
+  const openedAt = state.data?.openedAt;
+  if (!state.data?.sessionId) return <span className="register-status closed">準備中</span>;
+  const day = openedAt ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", weekday: "short" }).format(openedAt) : "";
+  const at = openedAt ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }).format(openedAt) : "";
+  return <span className="register-status open"><b>営業中</b>{day && <span>営業日 {day}・{at} レジ開け</span>}</span>;
 }
 /** 誤操作を防ぐため、ログアウトは必ず確認をはさむ。未ログインの画面には出さない。 */
 function SignOut() {
@@ -33,13 +50,17 @@ function SignOut() {
 /**
  * 画面全体はビューポートに固定する。`fill` の画面は中の要素が個別にスクロールし、それ以外は本文だけがスクロールする。
  * `customerFacing` はお客様が触る画面。他の画面へ移動されないよう端末メニューへのリンクを出さない。
+ * `manual` を渡すと上部バーに「使い方」を出す。お客様が触る画面と呼出表示には出さない（一覧ページ /manual で読める）。
  */
-export function Shell({ title, subtitle, children, monitor = false, fill = false, customerFacing = false }: { title: string; subtitle: string; children: ReactNode; monitor?: boolean; fill?: boolean; customerFacing?: boolean }) {
+export function Shell({ title, subtitle, children, monitor = false, fill = false, customerFacing = false, manual }: { title: string; subtitle: string; children: ReactNode; monitor?: boolean; fill?: boolean; customerFacing?: boolean; manual?: ManualKey }) {
   const online = useOnline();
+  const [manualOpen, setManualOpen] = useState(false);
+  const showManual = manual && !monitor && !customerFacing;
   return <div className={monitor ? "app monitor-app" : "app"}>
-    <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><span>KRC <b>POS</b></span><span className="store-name">4A店</span></div><div className="topbar-right"><span className={`connection ${online ? "" : "offline"}`}>{online ? <Wifi size={15}/> : <WifiOff size={15}/>}<span>{online ? "接続中" : "オフライン"}</span></span><Clock/><div className="topbar-actions">{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
+    <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
     <main className="main"><div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div><div className={fill ? "page-body fill" : "page-body"}>{children}</div></main>
+    {showManual && <ManualDialog open={manualOpen} manual={MANUALS[manual]} onClose={() => setManualOpen(false)}/>}
   </div>;
 }
 export function LiveStatus({ loading, error, fresh }: { loading: boolean; error: string; fresh: boolean }) {
@@ -52,8 +73,8 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   return <div className="empty"><h2>{title}</h2><p>{children}</p></div>;
 }
 /** window.confirm の代わりに使う確認ダイアログ。背景の操作とEscでの取り消しはdialog要素に任せる。 */
-export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, onConfirm, onCancel, children }:
-  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
+export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, confirmDisabled = false, onConfirm, onCancel, children }:
+  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; confirmDisabled?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -70,8 +91,35 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめ
       <div className="modal-text">{children}</div>
       <div className="modal-actions">
         <button type="button" className="secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
-        <button type="button" disabled={busy} onClick={onConfirm}>{busy ? "更新中…" : confirmLabel}</button>
+        <button type="button" disabled={busy || confirmDisabled} onClick={onConfirm}>{busy ? "更新中…" : confirmLabel}</button>
       </div>
+    </div>
+  </dialog>;
+}
+export function ManualContent({ manual, headingLevel = 3 }: { manual: Manual; headingLevel?: 2 | 3 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+  return <div className="manual-content">
+    <p className="manual-account">使用アカウント：{manual.account}</p>
+    {manual.sections.map(section => <section key={section.heading}><Heading>{section.heading}</Heading><ol>{section.steps.map(step => <li key={step}>{step}</li>)}</ol></section>)}
+  </div>;
+}
+/** 操作中の画面の上に重ねて読む。閉じるとそのまま操作に戻れる。 */
+function ManualDialog({ open, manual, onClose }: { open: boolean; manual: Manual; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return <dialog className="modal manual-modal" ref={ref} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === ref.current) onClose(); }}>
+    <div className="modal-body">
+      <div className="manual-modal-head"><h2 id={titleId}>使い方：{manual.title}</h2><button type="button" className="text-button" aria-label="閉じる" onClick={onClose}><X size={22}/></button></div>
+      <ManualContent manual={manual}/>
+      <div className="manual-modal-foot"><a href="/manual" target="_blank" rel="noopener">すべてのマニュアルを見る</a><button type="button" onClick={onClose}>閉じる</button></div>
     </div>
   </dialog>;
 }

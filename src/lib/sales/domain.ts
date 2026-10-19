@@ -43,7 +43,7 @@ export type SalesReport = ReturnType<typeof summarizeSales> & { from: string; to
 export function salesCsv(report: SalesReport) {
   const rows: (string | number)[][] = [
     ["集計開始日（日本時間）", report.from, "集計終了日（日本時間）", report.to],
-    ["会計完了分・税込。Square側の返金は未反映。"],
+    ["会計完了分・税込。取り消した会計（現金返金）は除外。Square側の返金は未反映。"],
     ["売上", "会計件数", "現金", "Square"], [report.amount, report.count, report.cash, report.square], [],
     ["会計日", "会計件数", "売上", "現金", "Square"], ...report.daily.map(d => [d.date, d.count, d.amount, d.cash, d.square]), [],
     ["商品ID", "商品名（期間内の最新会計時）", "販売数", "売上"], ...report.products.map(p => [p.id, p.name, p.quantity, p.amount]),
