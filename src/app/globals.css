@@ -905,3 +905,11 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .payment-actions { gap: 10px; }
   .payment-actions > button { min-height: 56px; }
 }
+/* 呼出表示：見出しの行と下端の帯をなくし、案内文は小さな1行にして、番号の表示に高さを回す */
+.monitor-app .main.tabbed, .monitor-app .main { padding-top: 12px; }
+.monitor-toolbar { min-height: 0; margin-bottom: 10px; }
+.monitor-description { font-size: clamp(15px, 1.4vw, 20px); }
+.monitor-controls .speech-toggle { min-height: 48px; }
+.call-section-head { min-height: 40px; margin-bottom: 10px; }
+.call-card { gap: 0; padding: 8px; }
+@supports (font-size: 1cqh) { .call-card strong { font-size: clamp(40px, min(30cqw, 70cqh), 200px); } }
