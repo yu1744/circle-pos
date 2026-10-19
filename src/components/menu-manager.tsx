@@ -32,8 +32,8 @@ export function MenuManager() {
   const products = live.data.filter(p => `${p.name} ${p.category ?? ""}`.includes(filter));
   const paging = usePaging(products, { itemHeight: PRODUCT_ROW_HEIGHT }, filter);
   const keypad = useKeypadEnabled();
-  return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-    <CashierNav/>
+  return <><CashierNav/>
+    <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <p className="notice">変更は保存後に注文画面へ反映されます。過去の注文の商品名・価格は変わりません。</p>
     <LiveStatus {...live}/>
     {message && <p className="success-message" role="status">{message}</p>}
@@ -72,5 +72,5 @@ export function MenuManager() {
         <button type="submit" disabled={busy || !live.fresh || !online}>{busy ? "保存しています…" : "商品を保存"}</button>
       </form>}
     </section></div>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
 }
