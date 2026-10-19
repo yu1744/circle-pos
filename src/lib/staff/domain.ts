@@ -7,19 +7,19 @@ export const staffCodeSchema = z.string().regex(/^\d{1,8}$/, "IDは数字1〜8�
 export const staffPinSchema = z.string().regex(/^\d{4,8}$/, "パスは数字4〜8桁で入力してください。");
 /** 切り替え後に端末へ渡すトークン。お金を扱う操作ではこれを送り、サーバーが担当者を確かめる。 */
 export const staffTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
-/** pin は新規登録では必須、編集では空なら変更しない。 */
 export const staffInputSchema = z.object({
   name: z.string().trim().min(1).max(40),
   code: staffCodeSchema,
+  /** 新規登録ではパス（必須）、編集では責任者による上書き（空なら変えない）。 */
   pin: z.union([z.literal(""), staffPinSchema]),
-  /** パスを変えるときは、今のパスを入れてもらう。 */
-  currentPin: z.union([z.literal(""), staffPinSchema]).optional(),
   active: z.boolean(),
   /** 責任者。会計の取消・入出金・精算・担当者管理は責任者だけができる。 */
   manager: z.boolean(),
   sortOrder: z.number().int().min(0).max(100_000),
 }).strict();
 /** newPin は、初回のパス変更が必要な担当者が切り替えるときに送る。 */
+/** 本人によるパス変更。 */
+export const staffPinChangeSchema = z.object({ staffToken: staffTokenSchema, currentPin: staffPinSchema, newPin: staffPinSchema }).strict();
 export const staffSignInSchema = z.object({ code: staffCodeSchema, pin: staffPinSchema, newPin: staffPinSchema.optional() }).strict();
 /**
  * 責任者のパスとして弱すぎるもの（同じ数字の繰り返し・1ずつ増える／減る連番）。

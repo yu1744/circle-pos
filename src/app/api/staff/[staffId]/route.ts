@@ -6,14 +6,14 @@ export async function POST(request: Request, context: { params: Promise<{ staffI
     const user = await authorize(request, ["cashier"]);
     const { staffId } = await context.params;
     const { staffToken, ...input } = (await body(request)) as { staffToken?: unknown };
-    return saveStaff(staffId, user.uid, input, staffToken, user.role === "admin");
+    return saveStaff(staffId, user.uid, input, staffToken);
   });
 }
 export async function DELETE(request: Request, context: { params: Promise<{ staffId: string }> }) {
   return api(async () => {
-    const user = await authorize(request, ["cashier"]);
+    await authorize(request, ["cashier"]);
     const { staffId } = await context.params;
     const { staffToken } = (await body(request)) as { staffToken?: unknown };
-    return deleteStaff(staffId, staffToken, user.role === "admin");
+    return deleteStaff(staffId, staffToken);
   });
 }
