@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { loadSessionEvents, useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
 import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash, sessionCsv } from "@/lib/register/domain";
@@ -10,7 +10,9 @@ import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
-import { ConfirmDialog, yen } from "./ui";
+import { ConfirmDialog, Dialog, yen } from "./ui";
+import { Pager } from "./pager";
+import { usePaging } from "@/hooks/use-paging";
 import type { RegisterEvent, RegisterSession } from "@/types/order";
 
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
@@ -38,35 +40,58 @@ function useSubmit() {
   return { submit, busy, error, ready: !!staff, isManager };
 }
 
+type View = "open" | "movement" | "check" | "close" | "events" | "history";
+const VIEW_LABEL: Record<View, string> = { open: "レジ開け", movement: "入出金", check: "点検", close: "精算", events: "この営業の記録", history: "精算履歴" };
+
+/**
+ * レジ点検・精算。1画面に収めるため、操作ごとにタブで分ける（営業中：入出金・点検・精算・記録・履歴／準備中：レジ開け・履歴）。
+ */
 export function RegisterManager() {
   const online = useOnline();
   const state = useRegisterState();
   const { session, events } = useRegisterSession(state.data?.sessionId);
   const history = useRecentSessions();
+  const isOpen = !!state.data?.sessionId;
+  const views: View[] = isOpen ? ["movement", "check", "close", "events", "history"] : ["open", "history"];
+  const [view, setView] = useState<View>("check");
   const [report, setReport] = useState<RegisterSession | null>(null);
+  // 営業が始まった・締まったときは、その状態の最初の操作のタブに切り替える。
+  useEffect(() => { setView(isOpen ? "check" : "open"); }, [isOpen]);
+  const current = views.includes(view) ? view : views[0];
   // テンキーを出せる幅のときだけ右に場所を取る。出せないときは本文を全幅にする。
   const keypad = useKeypadEnabled();
   return <><CashierNav/>
-    <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
+    <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main register-main">
     {state.error && <p className="alert" role="alert">{state.error}</p>}
-    {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p>
-      : !state.data?.sessionId ? <>
-        <p className="notice"><span className="pill">準備中</span>レジ開けするまで、会計とセルフ注文は受け付けません。</p>
-        <OpenForm defaultFloat={state.data?.lastCarryOver ?? 0} online={online} onDone={() => setReport(null)}/>
-        {report && <section className="management-panel"><h2>精算レポート</h2><ReportActions session={report}/><SessionReport session={report}/></section>}
-      </>
-      : !session ? <p className="empty" role="status">営業データを読み込んでいます…</p>
-      : <>
-        {!keypad && <Summary session={session}/>}
-        <div className="management-layout register-forms">
-          <MovementForm online={online}/>
-          <CheckForm online={online} expected={expectedCash(session)}/>
-        </div>
-        <CloseForm online={online} session={session} onDone={setReport}/>
-        <EventList events={events}/>
-      </>}
-    <History sessions={history}/>
+    {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p> : isOpen && !session ? <p className="empty" role="status">営業データを読み込んでいます…</p> : <>
+      <div className="register-tabs" role="tablist" aria-label="レジの操作">
+        {!isOpen && <span className="pill">準備中</span>}
+        {views.map(v => <button type="button" key={v} role="tab" aria-selected={current === v} className={current === v ? "" : "secondary"} onClick={() => setView(v)}>{VIEW_LABEL[v]}</button>)}
+      </div>
+      {current === "open" && <OpenForm defaultFloat={state.data?.lastCarryOver ?? 0} online={online} onDone={() => setReport(null)}/>}
+      {current === "movement" && session && <MovementForm online={online} session={session} keypad={keypad}/>}
+      {current === "check" && session && <CheckForm online={online} expected={expectedCash(session)}/>}
+      {current === "close" && session && <CloseForm online={online} session={session} onDone={r => { setReport(r); setView("history"); }}/>}
+      {current === "events" && <EventList events={events}/>}
+      {current === "history" && <History sessions={history} onOpen={setReport}/>}
+    </>}
+    <Dialog open={!!report} title="精算レポート" wide onClose={() => setReport(null)}>
+      {report && <div className="report-print"><ReportActions session={report}/><SessionReport session={report}/></div>}
+      <div className="modal-actions single"><button type="button" onClick={() => setReport(null)}>閉じる</button></div>
+    </Dialog>
   </div>{keypad && <aside className="keypad-dock"><Keypad>{session ? <SessionInfo session={session}/> : <ClosedInfo carryOver={state.data?.lastCarryOver ?? 0} last={history[0]}/>}</Keypad></aside>}</div></>;
+}
+
+/** 金種の枚数を数える欄（左）と、結果・確定ボタン（右）の2列。 */
+function CountLayout({ title, note, count, onChange, children }: { title: string; note?: string; count: Record<string, number>; onChange: (value: Record<string, number>) => void; children: ReactNode }) {
+  return <div className="management-panel register-view register-count">
+    <div className="register-count-main">
+      <h2>{title}</h2>
+      {note && <p className="register-note-line">{note}</p>}
+      <DenominationInput value={count} onChange={onChange}/>
+    </div>
+    <div className="register-count-side">{children}</div>
+  </div>;
 }
 
 function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; online: boolean; onDone: () => void }) {
@@ -76,76 +101,75 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
   // 0円のレジ開けは打ち忘れのことが多いので、確認を挟んでから送る。
   const [confirmZero, setConfirmZero] = useState(false);
   const open = async () => { if (await submit("/api/register/open", { denominations: count })) onDone(); };
-  return <form className="management-panel management-form" onSubmit={e => { e.preventDefault(); if (total === 0) setConfirmZero(true); else void open(); }}>
+  return <CountLayout title="レジ開け" note="ドロアの釣銭を金種ごとに数えて入力します。" count={count} onChange={setCount}>
+    <dl className="register-diff stacked"><div className="strong"><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
+    {total === 0 ? <p className="alert" role="status">釣銭準備金が0円です。</p>
+      : total !== defaultFloat && <p className="alert" role="status">前回の精算で残した額と違います。数え直すか、差額の理由を確認してください。</p>}
+    {error && <p className="alert" role="alert">{error}</p>}
+    {/* 押せない理由を必ず出す。理由が見えないと、入力内容（0円など）のせいだと誤解されるため。 */}
+    {!ready ? <p className="button-reason">担当者を設定するとレジ開けできます。</p> : !online && <p className="button-reason">オフラインのためレジ開けできません。</p>}
+    <button className="register-submit" disabled={!online || busy || !ready} onClick={() => { if (total === 0) setConfirmZero(true); else void open(); }}>{busy ? "処理中…" : total === 0 ? "0円でレジ開けする" : "レジ開けする"}</button>
     <ConfirmDialog open={confirmZero} title="釣銭準備金0円でレジ開けしますか？" confirmLabel="0円でレジ開けする" cancelLabel="数え直す" busy={busy}
       onCancel={() => setConfirmZero(false)} onConfirm={async () => { setConfirmZero(false); await open(); }}>
       <p>金種の枚数がすべて0です。ドロアに釣銭を入れていない場合だけ、このままレジ開けしてください。</p>
     </ConfirmDialog>
-    <h2>レジ開け</h2>
-    <DenominationInput value={count} onChange={setCount}/>
-    <dl className="register-diff"><div><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
-    {total === 0 ? <p className="alert" role="status">釣銭準備金が0円です。釣銭を入れずに始める場合は、このままレジ開けできます。</p>
-      : total !== defaultFloat && <p className="alert" role="status">前回の精算で残した額と違います。数え直すか、差額の理由を確認してからレジ開けしてください。</p>}
-    {error && <p className="alert" role="alert">{error}</p>}
-    {/* 押せない理由を必ず出す。理由が見えないと、入力内容（0円など）のせいだと誤解されるため。 */}
-    {!ready ? <p className="button-reason">担当者が未設定です。画面上部の「IDとパスを入力」で担当者を設定するとレジ開けできます。</p> : !online && <p className="button-reason">オフラインのためレジ開けできません。</p>}
-    <button disabled={!online || busy || !ready}>{busy ? "処理中…" : total === 0 ? "0円でレジ開けする" : "レジ開けする"}</button>
-  </form>;
+  </CountLayout>;
 }
 
 function Summary({ session }: { session: RegisterSession }) {
-  return <section className="management-panel">
-    <h2>現在の営業</h2>
-    <div className="sales-stats">{[["理論在高（現金）", yen(expectedCash(session))], ["会計件数", `${session.salesCount}件`], ["現金売上", yen(session.cashSales)], ["Square売上", yen(session.squareSales)]].map(([label, value]) => <div className="register-stat" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
-    <p className="fine-print">理論在高 = 釣銭準備金 {yen(session.openingFloat)} ＋ 現金売上 {yen(session.cashSales)} ＋ 入金 {yen(session.payIn)} − 出金 {yen(session.payOut)} − 現金返金 {yen(session.cashRefunds)}</p>
-  </section>;
+  return <dl className="register-diff stacked">
+    <div className="strong"><dt>理論在高（現金）</dt><dd>{yen(expectedCash(session))}</dd></div>
+    <div><dt>入金／出金</dt><dd>{yen(session.payIn)}／−{yen(session.payOut)}</dd></div>
+  </dl>;
 }
 
-function MovementForm({ online }: { online: boolean }) {
+function MovementForm({ online, session, keypad }: { online: boolean; session: RegisterSession; keypad: boolean }) {
   const [type, setType] = useState<"pay-in" | "pay-out">("pay-in");
   const [amount, setAmount] = useState(""); const [reason, setReason] = useState("");
   const { submit, busy, error, ready, isManager } = useSubmit();
   const value = Number(amount); const valid = Number.isSafeInteger(value) && value >= 1 && reason.trim() !== "";
-  return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
+  return <form className="management-panel management-form register-view register-movement" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
     <h2>入出金</h2>
-    <p className="fine-print">両替・釣銭の補充・小口の支払いなど、売上以外の現金の出し入れを記録します。</p>
+    <p className="register-note-line">両替・釣銭の補充・小口の支払いなど、売上以外の現金の出し入れを記録します。</p>
     <div className="segmented" role="radiogroup" aria-label="入出金の種類">{(["pay-in", "pay-out"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => setType(t)}>{EVENT_LABEL[t]}</button>)}</div>
-    <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7}/></label>
+    <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7} autoFocus/></label>
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
+    {!keypad && <Summary session={session}/>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager={isManager} manager action="入出金を記録"/>
     <button disabled={!online || busy || !valid || !ready || !isManager}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
   </form>;
 }
 
+/** 金種の枚数。1画面に収めるため5行×2列の格子にする。 */
 function DenominationInput({ value, onChange }: { value: Record<string, number>; onChange: (value: Record<string, number>) => void }) {
-  return <div className="table-scroll"><table className="management-table denomination-table">
-    <thead><tr><th>金種</th><th>枚数（最大999）</th><th>金額</th></tr></thead>
-    <tbody>{DENOMINATIONS.map(d => <tr key={d}><th>{yen(d)}</th><td><NumericInput label={`${yen(d)}の枚数`} maxLength={3} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0"
-      onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), MAX_PIECES) })}/></td><td>{yen(d * (value[String(d)] || 0))}</td></tr>)}</tbody>
-    <tfoot><tr><th>合計</th><td></td><td><strong>{yen(countCash(value))}</strong></td></tr></tfoot>
-  </table></div>;
+  return <div className="denom-grid">
+    {DENOMINATIONS.map((d, i) => <label key={d} className="denom-cell">
+      <span className="denom-name">{yen(d)}</span>
+      <NumericInput label={`${yen(d)}の枚数`} maxLength={3} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0" autoFocus={i === 0}
+        onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), MAX_PIECES) })}/>
+      <span className="denom-amount">{yen(d * (value[String(d)] || 0))}</span>
+    </label>)}
+    <div className="denom-total"><span>合計（1金種999枚まで）</span><strong>{yen(countCash(value))}</strong></div>
+  </div>;
 }
 
 function CheckForm({ online, expected }: { online: boolean; expected: number }) {
   const [count, setCount] = useState(emptyCount);
   const [result, setResult] = useState<RegisterEvent | null>(null);
   const { submit, busy, error, ready } = useSubmit();
-  return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); const r = await submit<RegisterEvent>("/api/register/check", { denominations: count }); if (r) { setResult(r); setCount(emptyCount()); } }}>
-    <h2>点検（中間点検）</h2>
-    <p className="fine-print">現金を数えて理論在高との差を確かめます。売上は締めません。</p>
-    <DenominationInput value={count} onChange={value => { setCount(value); setResult(null); }}/>
+  return <CountLayout title="点検（中間点検）" note="現金を数えて理論在高との差を確かめます。売上は締めません。" count={count} onChange={value => { setCount(value); setResult(null); }}>
     <Difference counted={countCash(count)} expected={expected}/>
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager action="点検を記録"/>
-    <button disabled={!online || busy || !ready}>{busy ? "記録中…" : "点検を記録"}</button>
-  </form>;
+    <button className="register-submit" disabled={!online || busy || !ready} onClick={async () => { const r = await submit<RegisterEvent>("/api/register/check", { denominations: count }); if (r) { setResult(r); setCount(emptyCount()); } }}>{busy ? "記録中…" : "点検を記録"}</button>
+  </CountLayout>;
 }
 
 function Difference({ counted, expected }: { counted: number; expected: number }) {
   const difference = counted - expected;
-  return <dl className="register-diff"><div><dt>実現金残高</dt><dd>{yen(counted)}</dd></div><div><dt>理論在高</dt><dd>{yen(expected)}</dd></div><div className={difference ? "mismatch" : ""}><dt>過不足</dt><dd>{signed(difference)}</dd></div></dl>;
+  return <dl className="register-diff stacked"><div><dt>実現金残高</dt><dd>{yen(counted)}</dd></div><div><dt>理論在高</dt><dd>{yen(expected)}</dd></div><div className={difference ? "mismatch strong" : "strong"}><dt>過不足</dt><dd>{signed(difference)}</dd></div></dl>;
 }
 
 function CloseForm({ online, session, onDone }: { online: boolean; session: RegisterSession; onDone: (session: RegisterSession) => void }) {
@@ -157,17 +181,15 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   // 呼出番号は次の営業で A-01 から振り直すため、未完了の注文を残すと番号が重なる。
   const pending = useLive("orders");
   const carryOver = Number(carry); const valid = carry !== "" && Number.isSafeInteger(carryOver) && carryOver >= 0 && carryOver <= counted;
-  return <section className="management-panel management-form">
-    <h2>精算（レジ締め）</h2>
-    <p className="fine-print">精算後は会計とセルフ注文が止まり、金額は修正できません。</p>
-    {pending.data.length > 0 && <p className="alert" role="status">受け渡しが終わっていない注文が {pending.data.length} 件あります（{pending.data.slice(0, 5).map(o => o.callNumber).join("・")}{pending.data.length > 5 ? " ほか" : ""}）。次の営業では呼出番号が A-01 から振り直されるため、受け渡し・キャンセルを済ませてから精算してください。</p>}
-    <DenominationInput value={count} onChange={setCount}/>
+  return <CountLayout title="精算（レジ締め）" note="精算後は会計とセルフ注文が止まり、金額は修正できません。" count={count} onChange={setCount}>
+    {pending.data.length > 0 && <p className="alert" role="status">受け渡し前の注文が {pending.data.length} 件あります（{pending.data.slice(0, 3).map(o => o.callNumber).join("・")}{pending.data.length > 3 ? " ほか" : ""}）。次の営業は呼出番号が A-01 から始まります。</p>}
     <Difference counted={counted} expected={expected}/>
-    <label>繰越準備金（次の営業のためドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
-    <p className="register-deposit">銀行預入金（ドロアから抜く額）<strong>{valid ? yen(counted - carryOver) : "繰越準備金は実現金残高以下にしてください"}</strong></p>
+    <label className="register-field">繰越準備金（ドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
+    <p className="register-deposit">銀行預入金<strong>{valid ? yen(counted - carryOver) : "—"}</strong></p>
+    {!valid && counted > 0 && <p className="button-reason">繰越準備金は実現金残高（{yen(counted)}）以下にしてください。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager={isManager} manager action="精算"/>
-    <button className="wide" disabled={!online || busy || !valid || !ready || !isManager} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
+    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
     <ConfirmDialog open={confirming} title="精算して営業を締めますか？" confirmLabel="精算する" busy={busy}
       onCancel={() => setConfirming(false)}
       onConfirm={async () => { setConfirming(false); const r = await submit<RegisterSession>("/api/register/close", { denominations: count, carryOver }); if (r) onDone(r); }}>
@@ -175,14 +197,23 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
       <p>繰越準備金 {yen(carryOver)} ／ 銀行預入金 {yen(counted - carryOver)}</p>
       <p>精算後は会計とセルフ注文が止まります。再開するにはレジ開けが必要です。</p>
     </ConfirmDialog>
-  </section>;
+  </CountLayout>;
 }
 
+/** この営業の記録。行の高さをそろえてページ送りにする。 */
 function EventList({ events }: { events: RegisterEvent[] }) {
-  return <section className="management-panel"><h2>この営業の記録</h2><div className="table-scroll"><table className="management-table">
-    <thead><tr><th>内容</th><th>時刻</th><th>担当者</th><th>金額</th><th>過不足</th></tr></thead>
-    <tbody>{events.map(e => <tr key={e.id}><th>{EVENT_LABEL[e.type]}{(e.reason || e.callNumber) && <small className="register-note">{[e.callNumber, e.reason].filter(Boolean).join(" ／ ")}</small>}</th><td>{time(e.createdAt)}</td><td>{e.staffName ?? ""}</td><td>{e.type === "pay-out" || e.type === "refund" ? `−${yen(e.amount)}` : yen(e.amount)}</td><td>{e.difference === undefined ? "" : signed(e.difference)}</td></tr>)}</tbody>
-  </table></div></section>;
+  const paging = usePaging(events, { itemHeight: 60 });
+  return <section className="management-panel register-view register-list">
+    <div className="register-row register-head"><span>時刻</span><span>内容</span><span>担当者</span><span>金額</span><span>過不足</span></div>
+    <div className="register-rows" ref={paging.ref}>{!events.length ? <p className="empty">まだ記録はありません。</p> : paging.visible.map(e => <div key={e.id} className="register-row">
+      <span>{time(e.createdAt)}</span>
+      <span><b>{EVENT_LABEL[e.type]}</b>{(e.reason || e.callNumber) && <small className="register-note">{[e.callNumber, e.reason].filter(Boolean).join(" ／ ")}</small>}</span>
+      <span>{e.staffName ?? "—"}</span>
+      <span>{e.type === "pay-out" || e.type === "refund" ? `−${yen(e.amount)}` : yen(e.amount)}</span>
+      <span className={e.difference ? "mismatch" : ""}>{e.difference === undefined ? "" : signed(e.difference)}</span>
+    </div>)}</div>
+    {events.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
+  </section>;
 }
 
 function SessionReport({ session }: { session: RegisterSession }) {
@@ -197,13 +228,19 @@ function SessionReport({ session }: { session: RegisterSession }) {
   return <table className="management-table"><tbody>{rows.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>;
 }
 
-function History({ sessions }: { sessions: RegisterSession[] }) {
-  if (!sessions.length) return null;
-  return <section className="management-panel"><h2>精算履歴</h2>{sessions.map(s => <details key={s.id} className="register-history">
-    <summary><span>{time(s.openedAt)} 〜 {s.closedAt ? time(s.closedAt) : ""}</span><span>売上 {yen(s.cashSales + s.squareSales - s.cashRefunds)}</span><span className={s.difference ? "mismatch" : ""}>過不足 {signed(s.difference ?? 0)}</span></summary>
-    <ReportActions session={s}/>
-    <SessionReport session={s}/>
-  </details>)}</section>;
+/** 精算履歴。行を押すと精算レポート（印刷・CSV付き）をダイアログで開く。 */
+function History({ sessions, onOpen }: { sessions: RegisterSession[]; onOpen: (session: RegisterSession) => void }) {
+  const paging = usePaging(sessions, { itemHeight: 60 });
+  return <section className="management-panel register-view register-list">
+    <div className="register-row history register-head"><span>営業時間</span><span>精算の担当者</span><span>売上合計</span><span>過不足</span></div>
+    <div className="register-rows" ref={paging.ref}>{!sessions.length ? <p className="empty">まだ精算の記録はありません。</p> : paging.visible.map(s => <button type="button" key={s.id} className="register-row history" onClick={() => onOpen(s)}>
+      <span>{time(s.openedAt)} 〜 {s.closedAt ? time(s.closedAt) : ""}</span>
+      <span>{s.closedStaffName ?? "—"}</span>
+      <span>{yen(s.cashSales + s.squareSales - s.cashRefunds)}</span>
+      <span className={s.difference ? "mismatch" : ""}>{signed(s.difference ?? 0)}</span>
+    </button>)}</div>
+    {sessions.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
+  </section>;
 }
 
 /**
@@ -213,7 +250,8 @@ function ReportActions({ session }: { session: RegisterSession }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(session.openedAt);
-  function print() { const report = ref.current?.parentElement; if (report) printElement(report); }
+  // 印刷するのはレポートの枠（.report-print）だけ。
+  function print() { const report = ref.current?.closest(".report-print") as HTMLElement | null; if (report) printElement(report); }
   return <div className="report-actions" ref={ref}>
     <button type="button" className="secondary" onClick={print}><Printer size={18}/>印刷</button>
     <button type="button" className="secondary" disabled={busy} onClick={async () => {
@@ -260,6 +298,5 @@ function ClosedInfo({ carryOver, last }: { carryOver: number; last?: RegisterSes
         <div><dt>前回の売上合計</dt><dd>{yen(last.cashSales + last.squareSales - last.cashRefunds)}</dd></div>
       </>}
     </dl>
-    <p className="info-note">ドロアの釣銭を金種ごとに数えて、左の表に枚数を入れてください。</p>
   </>;
 }

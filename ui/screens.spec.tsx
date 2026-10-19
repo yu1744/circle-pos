@@ -70,12 +70,20 @@ test("担当者の切り替え", async ({ mount, page }) => {
   await check(page, "staff-sign-in");
 });
 test("レジ点検・精算（準備中）", async ({ mount, page }) => {
-  await mount(<Shell tabbed title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, history: [{ ...session, status: "closed", closedAt: session.openedAt + 8 * 3_600_000, counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500, closedStaffName: "相澤" }] } satisfies Fixtures });
-  await check(page, "register-closed");
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, history: [{ ...session, status: "closed", closedAt: session.openedAt + 8 * 3_600_000, counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500, closedStaffName: "相澤" }] } satisfies Fixtures });
+  await check(page, "register-closed", { noScroll: !phone() });
+  await page.getByRole("tab", { name: "精算履歴" }).click();
+  await check(page, "register-history", { noScroll: !phone() });
+  await page.locator(".register-rows .register-row").first().click();
+  await check(page, "register-report");
 });
 test("レジ点検・精算（営業中）", async ({ mount, page }) => {
-  await mount(<Shell tabbed title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
-  await check(page, "register-open");
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
+  await check(page, "register-open", { noScroll: !phone() });
+  for (const [tab, name] of [["入出金", "register-movement"], ["精算", "register-close"], ["この営業の記録", "register-events"]] as const) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    await check(page, name, { noScroll: !phone() });
+  }
 });
 test("担当者管理", async ({ mount, page }) => {
   await mount(<Shell tabbed fill title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
