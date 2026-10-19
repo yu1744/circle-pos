@@ -45,7 +45,11 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
       // 責任者がいない間に無効化すると、誰も担当者を管理できなくなる。黙って有効のままにせず理由を返す。
       if (!data.active) throw new HttpError(409, "責任者がまだいないため無効にできません。先にこの担当者か別の担当者を責任者にしてください。");
       data.manager = true;
-    } else await requireStaff(tx, staffToken, { manager: true });
+    } else {
+      const actor = await requireStaff(tx, staffToken, { manager: true });
+      // 自分を無効にすると、その場で操作できなくなる。ほかの責任者に頼んでもらう。
+      if (actor.staffId === staffId && !data.active) throw new HttpError(409, "自分自身は無効にできません。ほかの責任者に操作してもらってください。");
+    }
     const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
     const lastManager = managers.size === 1 && managers.docs[0].id === staffId;
     if (lastManager && (!data.manager || !data.active)) throw new HttpError(409, "最後の責任者は外せません。先にほかの担当者を責任者にしてください。");
@@ -98,7 +102,10 @@ export async function deleteStaff(staffId: string, staffToken: unknown) {
   const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
-    if (!managers.empty) await requireStaff(tx, staffToken, { manager: true });
+    if (!managers.empty) {
+      const actor = await requireStaff(tx, staffToken, { manager: true });
+      if (actor.staffId === staffId) throw new HttpError(409, "自分自身は削除できません。ほかの責任者に操作してもらってください。");
+    }
     const doc = await tx.get(staff(staffId));
     if (!doc.exists) return { ok: true };
     if (managers.size === 1 && managers.docs[0].id === staffId) throw new HttpError(409, "最後の責任者は削除できません。先にほかの担当者を責任者にしてください。");
