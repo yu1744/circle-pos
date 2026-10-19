@@ -171,10 +171,6 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .ticket footer button { width: 100%; }
 
 /* Register: queue on the left, receipt and tender on the right */
-.cashier-summary { display: flex; align-items: center; gap: 16px; padding: 10px 14px; margin-bottom: 16px; border: 1px solid var(--line); background: white; font-size: 13px; }
-.cashier-summary .pill { padding: 0; background: transparent; }
-.cashier-summary b { margin: 0 6px; font-size: 24px; font-variant-numeric: tabular-nums; }
-.cashier-summary p { color: var(--muted); }
 .cashier-layout { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(380px, .95fr); gap: 20px; align-items: start; }
 .page-body.fill > .cashier-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .order-list-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--line); background: white; }
@@ -338,9 +334,6 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
   .ticket-items > div { font-size: 13px; }
   .ticket-items strong { font-size: 20px; }
   .ticket footer { padding: 12px; }
-  .cashier-summary { padding: 10px 12px; gap: 12px; }
-  .cashier-summary p { font-size: 11px; }
-  .cashier-summary .pill { flex-shrink: 0; }
   .cashier-layout { grid-template-columns: 1fr; }
   .order-detail-panel { display: none; }
   .cashier-layout.has-selection .order-list-panel { display: none; }
@@ -367,8 +360,7 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 }
 
 /* Menu and sales management */
-.management-nav, .category-filter { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.management-nav a { color: var(--accent); padding: 8px 0; }
+.category-filter { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .management-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .management-panel { min-width: 0; padding: 20px; background: white; border: 1px solid var(--line); margin-bottom: 16px; }
 .management-panel h2 { font-size: 18px; margin-bottom: 12px; }
@@ -529,3 +521,16 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .pager-count b { font-size: 20px; color: var(--ink); }
 .order-list.paged { overflow: hidden; }
 .order-list.paged .order-row { height: 100px; min-height: 0; flex-shrink: 0; padding-top: 10px; padding-bottom: 10px; }
+
+/* 受付・会計アカウントの画面で共通の上部（タブと担当者欄）。どの画面でも同じ位置に置く。 */
+.section-nav { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; border-bottom: 2px solid var(--line); }
+.section-tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; }
+.section-tabs a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; margin-bottom: -2px; border-bottom: 3px solid transparent; color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: none; }
+.section-tabs a:hover { color: var(--ink); background: #e9eef4; }
+.section-tabs a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+.section-nav .staff-bar { margin: 0 0 6px; padding: 4px 10px; border-left-width: 4px; }
+@media (max-width: 700px) {
+  .section-tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+  .section-tabs a { padding: 0 12px; white-space: nowrap; font-size: 14px; }
+  .section-nav .staff-bar { width: 100%; }
+}

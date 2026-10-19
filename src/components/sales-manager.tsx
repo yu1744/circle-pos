@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { businessDate } from "@/lib/orders/domain";
 import { salesCsv, salesRangeSchema, type SalesReport } from "@/lib/sales/domain";
 import { useOnline } from "@/hooks/use-live";
 import { post } from "./session";
 import { yen } from "./ui";
+import { CashierNav } from "./section-nav";
 import { HourlySales } from "./hourly-sales";
 
 export function SalesManager() {
@@ -19,7 +19,7 @@ export function SalesManager() {
   useEffect(() => { const today = businessDate(new Date()); setFrom(today); setTo(today); }, []);
   const current = report && report.from === from && report.to === to ? report : null;
   return <>
-    <nav className="management-nav"><Link href="/cashier">受付・会計</Link><Link href="/menu">メニュー管理へ</Link></nav>
+    <CashierNav/>
     <p className="notice">日本時間の会計完了日で税込売上を集計します。未会計・決済確認待ち・取り消した会計（現金返金）は含みません。Square側で行った返金は反映されません。</p>
     <form className="management-panel sales-filter" onSubmit={async e => {
       e.preventDefault(); if (guard.current) return;

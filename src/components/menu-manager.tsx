@@ -1,11 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { productSchema, soldOut } from "@/lib/products/domain";
 import type { Product } from "@/types/order";
 import { post } from "./session";
 import { LiveStatus, yen } from "./ui";
+import { CashierNav } from "./section-nav";
 
 const blank = (): Product => ({ id: crypto.randomUUID(), name: "", price: 400, category: "", imageUrl: "", sortOrder: 0, isAvailable: true, isHidden: false, revision: 0, stock: null });
 const stockLabel = (p: Product) => typeof p.stock === "number" ? `残り ${p.stock}` : "残数制限なし";
@@ -19,7 +19,7 @@ export function MenuManager() {
   const guard = useRef(false);
   const [filter, setFilter] = useState("");
   return <>
-    <nav className="management-nav"><Link href="/cashier">受付・会計</Link><Link href="/sales">売上管理へ</Link></nav>
+    <CashierNav/>
     <p className="notice">変更は保存後に注文画面へ反映されます。過去の注文の商品名・価格は変わりません。</p>
     <LiveStatus {...live}/>
     {message && <p className="success-message" role="status">{message}</p>}
