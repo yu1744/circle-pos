@@ -546,3 +546,6 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .manager-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; background: #2f4a66; color: white; font-size: 11px; font-weight: 700; vertical-align: middle; }
 .staff-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto auto; }
 .staff-row .checkbox { align-self: center; color: var(--ink); font-size: 13px; }
+.management-panel label.checkbox { display: flex; align-items: center; gap: 8px; }
+.management-panel label.checkbox input { width: 22px; height: 22px; flex-shrink: 0; }
+.staff-row .checkbox, .management-form .checkbox { margin: 0; }
