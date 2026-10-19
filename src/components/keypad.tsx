@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Delete } from "lucide-react";
 
 /**
@@ -24,7 +24,9 @@ const KeypadContext = createContext<Context | null>(null);
 export function KeypadProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const targets = useRef(new Map<string, Target>());
-  return <KeypadContext.Provider value={{ activeId, activate: setActiveId, targets: targets.current }}>{children}</KeypadContext.Provider>;
+  // 値を作り直すと、下の autoFocus の処理が再描画のたびに走って入力先が最初の欄に戻ってしまう。
+  const value = useMemo(() => ({ activeId, activate: setActiveId, targets: targets.current }), [activeId]);
+  return <KeypadContext.Provider value={value}>{children}</KeypadContext.Provider>;
 }
 
 /** 数字だけを受け付ける入力欄。フォーカスした欄がテンキーの入力先になる。 */
@@ -40,7 +42,9 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
     context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label });
     return () => { context.targets.delete(id); };
   }, [context, id, maxLength, label]);
-  useEffect(() => { if (autoFocus && context) context.activate(id); }, [autoFocus, context, id]);
+  // 表示されたときに1回だけ入力先にする。activate は state の setter なので再描画では変わらない。
+  const activate = context?.activate;
+  useEffect(() => { if (autoFocus && activate) activate(id); }, [autoFocus, activate, id]);
   const active = context?.activeId === id;
   return <input id={id} aria-label={label} className={`${className ?? ""} ${active && keypad ? "keypad-target" : ""}`} type={password ? "password" : "text"}
     inputMode={keypad ? "none" : "numeric"} autoComplete="off" value={value} placeholder={placeholder} autoFocus={autoFocus && !keypad}

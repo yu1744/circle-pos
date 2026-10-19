@@ -89,7 +89,8 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめ
     onClick={event => { if (event.target === ref.current && !busy) onCancel(); }}>
     <div className="modal-body">
       <h2 id={titleId}>{title}</h2>
-      <div className="modal-text">{children}</div>
+      {/* 中身は開いている間だけ描画する。開くたびに入力欄が初期状態（最初の欄が入力先）から始まるようにするため。 */}
+      <div className="modal-text">{open && children}</div>
       <div className="modal-actions">
         <button type="button" className="secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
         <button type="button" disabled={busy || confirmDisabled} onClick={onConfirm}>{busy ? "更新中…" : confirmLabel}</button>
