@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
 import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
-import { post } from "./session";
+import { post, useSession } from "./session";
 import { ConfirmDialog } from "./ui";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
@@ -15,7 +15,10 @@ export function StaffManager() {
   const { staff: current, isManager, list } = useCurrentStaff();
   // 責任者がまだいないときは、最初の1人を誰でも登録できる（その人が責任者になる）。
   const noManager = !list.loading && !list.data.some(s => s.manager && s.active);
-  const canEdit = isManager || noManager;
+  // admin アカウントは、責任者のパスを忘れて締め出されたときの復旧用に、切り替えなしで編集できる。
+  const isAdmin = useSession().role === "admin";
+  const canEdit = isManager || noManager || isAdmin;
+  const managerNames = list.data.filter(s => s.manager && s.active).map(s => `${s.name}（ID ${s.code}）`).join("・");
   const online = useOnline();
   const [form, setForm] = useState({ name: "", code: "", pin: "", manager: false });
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,8 @@ export function StaffManager() {
   const keypad = useKeypadEnabled();
   return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <CashierNav/>
-    {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で責任者のIDとパスを入力してください。</p>}
+    {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部の「IDとパスを入力」で、責任者 {managerNames} のIDとパスに切り替えてください。責任者のパスが分からないときは、admin アカウントでログインすると切り替えなしで変更できます。</p>}
+    {isAdmin && !isManager && !noManager && <p className="notice">admin アカウントでログインしているため、責任者に切り替えなくても担当者を変更できます。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
     <p className="notice">担当者は、受付・会計とレジ点検・精算の画面上部でIDとパスを入力して切り替えます。会計・取消・キャンセル・レジ開け・入出金・点検・精算は、切り替え中の担当者の名前で記録されます。担当者を削除・無効にしても、過去の記録の名前は残ります。パスの変更には今のパスが必要です。</p>
     {error && <p className="alert" role="alert">{error}</p>}
