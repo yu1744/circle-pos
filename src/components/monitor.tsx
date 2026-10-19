@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownRight, Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
 import { useSpeech } from "@/hooks/use-speech";
 import { callAnnouncement } from "@/lib/calls/speech";
@@ -14,7 +14,7 @@ const CARD_GAP = 12;
 // 調理中は件数を見せたいので小さく詰め、お呼び出し中は遠くから読めるように大きく取る。
 const SECTION = {
   waiting: { width: 200, height: 132, maxColumns: 5, maxRows: 5 },
-  ready: { width: 280, height: 200, maxColumns: 4, maxRows: 4 },
+  ready: { width: 240, height: 170, maxColumns: 4, maxRows: 4 },
 } as const;
 
 export function PickupMonitor() {
@@ -58,7 +58,6 @@ export function PickupMonitor() {
       <CallSection tone="ready" title="お呼び出し中" note="お受け取りください" blank="できあがりましたら、こちらに番号を表示します。" calls={ready} highlighted={highlighted}/>
     </div>
     <p className="visually-hidden" role="status">{announced && `お呼出番号 ${announced} のお客様、窓口までお越しください。`}</p>
-    <div className="monitor-bottom"><span>お会計は受付で</span><strong>現金 / Square決済</strong><span>ご用意してお待ちください</span></div>
   </>;
 }
 
@@ -112,9 +111,8 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
       {calls.length
         ? <div className="call-grid" aria-label={title} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
           {visible.map(call => <div className={`call-card ${tone}${highlighted.includes(call.id) ? " is-new" : ""}`} key={call.id}>
-            {tone === "ready" && <span>お呼出番号</span>}
+            {/* 番号を大きく見せるため、カードの中は番号だけにする（「お受け取りください」は見出しにある）。 */}
             <strong>{call.callNumber}</strong>
-            {tone === "ready" && <span className="call-ready">お受け取りください <ArrowDownRight size={20}/></span>}
           </div>)}
         </div>
         : <p className="call-blank">{blank}</p>}

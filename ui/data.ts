@@ -1,4 +1,4 @@
-import type { Order, Product, RegisterEvent, RegisterSession, Staff } from "../src/types/order";
+import type { Call, Order, Product, RegisterEvent, RegisterSession, Staff } from "../src/types/order";
 
 const now = Date.parse("2026-10-19T12:00:00+09:00");
 const names = ["焼きそば", "たこ焼き（8個）", "フランクフルト", "チョコバナナ", "ラムネ", "かき氷 いちご", "からあげ", "ポテト", "わたあめ", "お茶"];
@@ -33,3 +33,4 @@ export const events: RegisterEvent[] = [
 ];
 export const openState = { sessionId: "r1", openedAt: session.openedAt, lastCarryOver: 30000, updatedAt: now };
 export const closedState = { sessionId: null, openedAt: null, lastCarryOver: 30000, updatedAt: now };
+export const calls: Call[] = Array.from({ length: 18 }, (_, i) => ({ id: `c${i}`, callNumber: `A-${String(i + 1).padStart(2, "0")}`, status: i < 6 ? "ready" as const : "queued" as const, queuedAt: now - (18 - i) * 60_000, readyAt: i < 6 ? now - i * 30_000 : null }));

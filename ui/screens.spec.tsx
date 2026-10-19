@@ -10,9 +10,11 @@ import { Kitchen } from "../src/components/kitchen";
 import { Kiosk } from "../src/components/kiosk";
 import Home from "../src/app/page";
 import { AuditLog } from "../src/components/audit-log";
+import { PickupMonitor } from "../src/components/monitor";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
-import { clerk, closedState, events, manager, openState, orders, products, session, staff } from "./data";
+import { businessDate } from "../src/lib/orders/domain";
+import { calls, clerk, closedState, events, manager, openState, orders, products, session, staff } from "./data";
 
 /**
  * 画面の配置ルールを確かめる。違反したら失敗し、どの画面でもスクリーンショットを test-results/screens に残す。
@@ -105,8 +107,11 @@ test("メニュー管理", async ({ mount, page }) => {
   await check(page, "menu", { noScroll: !phone() });
 });
 test("売上管理", async ({ mount, page }) => {
-  const day = Date.parse("2026-10-19T00:00:00+09:00");
-  const report = { ...summarizeSales(orders, day, day + 86_400_000), cancellations: summarizeCancellations([{ ...orders[1], fulfillmentStatus: "cancelled", cancelledAt: day + 3_600_000, cancelReason: "注文間違い", cancelStaffName: "佐藤" }], day, day + 86_400_000), from: "2026-10-19", to: "2026-10-19", generatedAt: day + 43_200_000 };
+  // 画面は今日の日付で開くので、集計結果も今日の日付で作る（日付を固定すると、日が変わったときに一致しない）。
+  const today = businessDate(new Date());
+  const day = Date.parse(`${today}T00:00:00+09:00`);
+  const shifted = orders.map(o => ({ ...o, paidAt: o.paidAt === null ? null : day + 43_200_000 - (o.paidAt % 3_600_000) }));
+  const report = { ...summarizeSales(shifted, day, day + 86_400_000), cancellations: summarizeCancellations([{ ...orders[1], fulfillmentStatus: "cancelled", cancelledAt: day + 3_600_000, cancelReason: "注文間違い", cancelStaffName: "佐藤" }], day, day + 86_400_000), from: today, to: today, generatedAt: day + 43_200_000 };
   await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager, responses: { "/api/sales": report } } satisfies Fixtures });
   await check(page, "sales");
   await page.getByRole("button", { name: "売上を集計・更新" }).click();
@@ -171,4 +176,10 @@ test("注文完了", async ({ mount, page }) => {
   await expect(page.getByText("番号札をお取りください")).toBeVisible();
   await page.waitForTimeout(2000);
   await check(page, "kiosk-done", { noScroll: !phone() });
+});
+
+test("呼出表示", async ({ mount, page }) => {
+  await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
+  await expect(page.getByRole("heading", { name: /お呼び出し中/ })).toBeVisible();
+  await check(page, "monitor", { noScroll: true });
 });
