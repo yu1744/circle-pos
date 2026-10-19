@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
+import { useCurrentStaff } from "@/hooks/use-staff";
 import { productSchema, soldOut } from "@/lib/products/domain";
 import { DEFAULT_TAX_RATE } from "@/lib/orders/tax";
 import type { Product } from "@/types/order";
@@ -22,6 +23,7 @@ const blank = (): Product => ({ id: crypto.randomUUID(), name: "", price: 400, c
 const stockLabel = (p: Product) => typeof p.stock === "number" ? `残り ${p.stock}` : "残数制限なし";
 export function MenuManager() {
   const live = useLive("products");
+  const { staff } = useCurrentStaff();
   const online = useOnline();
   const [selected, setSelected] = useState<Product | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export function MenuManager() {
           stock: String(form.get("stock") ?? "").trim() === "" ? null : Number(form.get("stock")), stockBase: selected.stock ?? null });
         if (!parsed.success) { setError("商品名、整数の価格・表示順・残数、HTTPSの画像URLを確認してください。"); return; }
         guard.current = true; setBusy(true); setError(""); setMessage("");
-        try { await post(`/api/products/${selected.id}`, parsed.data); setSelected(null); setMessage("商品を保存しました。"); }
+        try { await post(`/api/products/${selected.id}`, { ...parsed.data, staffToken: staff?.token }); setSelected(null); setMessage("商品を保存しました。"); }
         catch (e) { setError((e as Error).message); }
         finally { guard.current = false; setBusy(false); }
       }}>
@@ -67,7 +69,7 @@ export function MenuManager() {
           <label>販売状態<select name="availability" defaultValue={selected.isHidden ? "hidden" : selected.isAvailable ? "available" : "soldout"}><option value="available">販売中</option><option value="soldout">売り切れ（注文画面に表示）</option><option value="hidden">販売停止（注文画面から非表示）</option></select></label>
         </fieldset>
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="submit" disabled={busy || !live.fresh || !online}>{busy ? "保存しています…" : "商品を保存"}</button>
+        <button type="submit" disabled={busy || !live.fresh || !online || !staff}>{busy ? "保存しています…" : "商品を保存"}</button>
       </form>}
     </section></div>
   </div>{keypad && <aside className="keypad-dock"><Keypad><MenuInfo products={live.data}/></Keypad></aside>}</div></>;

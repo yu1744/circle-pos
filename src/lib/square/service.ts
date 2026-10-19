@@ -5,6 +5,7 @@ import { HttpError } from "@/lib/http";
 import { assertAction } from "@/lib/orders/domain";
 import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
+import { audit } from "@/lib/audit/service";
 import { FieldValue } from "firebase-admin/firestore";
 import { callbackSchema, squareUrl, validatePayments, type SquarePayment } from "./protocol";
 import type { Order } from "@/types/order";
@@ -37,6 +38,7 @@ export async function startSquare(id: string, platform: "ios" | "android", uid: 
     const staff = await requireStaff(tx, staffToken);
     tx.create(ref.collection("paymentAttempts").doc(attemptId), { status: "pending", stateTokenHash: hash(token), amount: order.totalAmount, createdAt: Date.now(), createdBy: uid, resolvedAt: null, sessionId: session.id, ...staff });
     tx.update(ref, { paymentStatus: "processing", paymentMethod: "square", activeAttemptId: attemptId });
+    audit(tx, "payment.square-start", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount } });
     return order;
   });
   return { url: squareUrl(platform, { ...cfg, amount: order.totalAmount, state, note: `KRC:${id}:${attemptId}` }), orderId: id };
@@ -75,6 +77,7 @@ async function verifyAndComplete(id: string, attemptId: string, transactionId: s
     tx.update(attemptRef, { status: "succeeded", transactionId, resolvedAt: Date.now() });
     tx.update(ref, { paymentStatus: "paid", paymentMethod: "square", paidAt: Date.now(), paidBy: uid, ...(attempt.sessionId && { paidSessionId: attempt.sessionId }), ...(attempt.staffId && { paidStaffId: attempt.staffId, paidStaffName: attempt.staffName }) });
     if (attempt.sessionId) tx.update(db.collection("registerSessions").doc(attempt.sessionId), { squareSales: FieldValue.increment(attempt.amount), salesCount: FieldValue.increment(1) });
+    audit(tx, "payment.square-complete", { uid, staffId: attempt.staffId, staffName: attempt.staffName, target: { type: "order", id, label: orderDoc.get("callNumber") }, details: { amount: attempt.amount, transactionId } });
   });
   return { ok: true, orderId: id, status: "paid" };
 }
@@ -120,6 +123,7 @@ export async function reconcileSquare(id: string, uid: string, input: { transact
     if (current.get("paymentStatus") !== "processing" || current.get("activeAttemptId") !== attemptId || currentAttempt.get("transactionId")) throw new HttpError(409, "決済状態が変わりました。再確認してください。");
     tx.update(attemptRef, { status: "canceled", resolvedAt: Date.now(), resolvedBy: uid, resolution: "staff_confirmed_no_charge" });
     tx.update(ref, { paymentStatus: "unpaid", paymentMethod: null, activeAttemptId: null });
+    audit(tx, "payment.square-no-charge", { uid, target: { type: "order", id, label: current.get("callNumber") }, details: { amount: current.get("totalAmount") } });
   });
   return { ok: true, orderId: id, status: "unpaid" };
 }

@@ -5,6 +5,7 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
+import { audit } from "@/lib/audit/service";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
 import { discountAmount, subtotalOf } from "./tax";
@@ -72,6 +73,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       tx.update(ref, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", refundedAt: now, refundedBy: uid, refundReason: details.reason.trim(), refundSessionId: session.id, refundStaffName: staff.staffName, cancelledAt: now, cancelledBy: uid, cancelStaffName: staff.staffName, cancelReason: `会計取消：${details.reason.trim()}` });
       tx.update(session, { cashRefunds: FieldValue.increment(order.totalAmount), refundCount: FieldValue.increment(1) });
       tx.create(session.collection("events").doc(`refund-${id}`), { type: "refund", amount: order.totalAmount, reason: details.reason.trim(), orderId: id, callNumber: order.callNumber, createdAt: now, createdBy: uid, ...staff });
+      audit(tx, "order.refund", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount, reason: details.reason.trim() } });
       tx.delete(db.collection("calls").doc(id));
       return { ok: true };
     }
@@ -86,12 +88,14 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     if (action === "cancel") {
       if (!details.reason?.trim()) throw new HttpError(400, "キャンセル理由を入力してください。");
       tx.update(ref, { fulfillmentStatus: "cancelled", cancelledAt: now, cancelledBy: uid, cancelStaffName: staff!.staffName, cancelReason: details.reason.trim() });
+      audit(tx, "order.cancel", { uid, ...staff!, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount, reason: details.reason!.trim() } });
       productDocs.forEach((doc, index) => { if (typeof doc.get("stock") === "number") tx.update(doc.ref, { stock: FieldValue.increment(order.items[index].quantity) }); });
       tx.delete(db.collection("calls").doc(id));
     } else if (action === "undo-ready") {
       if (order.kitchenStatus === "queued") return { ok: true };
       if (details.readyAt !== order.readyAt) throw new HttpError(409, "調理状態が変更されています。最新の注文を確認してください。");
       tx.update(ref, { kitchenStatus: "queued", readyAt: null, readyUndoneAt: now, readyUndoneBy: uid });
+      audit(tx, "order.undo-ready", { uid, target: { type: "order", id, label: order.callNumber } });
       tx.set(waitRef, { samples: removeWaitSample(samples, id) });
       // 消さずに「調理中」へ戻す。set なので、この変更より前に作られた注文の呼出データも補われる。
       tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
@@ -102,6 +106,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     } else if (action === "cash-payment") {
       tx.update(ref, { paymentStatus: "paid", paymentMethod: "cash", paidAt: now, paidBy: uid, paidSessionId: session!.id, paidStaffId: staff!.staffId, paidStaffName: staff!.staffName });
       tx.update(session!, { cashSales: FieldValue.increment(order.totalAmount), salesCount: FieldValue.increment(1) });
+      audit(tx, "payment.cash", { uid, ...staff!, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount } });
     } else {
       tx.update(ref, { fulfillmentStatus: "completed", completedAt: now, completedBy: uid });
       tx.delete(db.collection("calls").doc(id));
@@ -130,6 +135,7 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
     tx.update(ref, amount > 0
       ? { subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount }
       : { subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal });
+    audit(tx, "order.discount", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { subtotal, discount: amount, total: subtotal - amount, reason: input.reason.trim() } });
     return { ok: true, totalAmount: subtotal - amount };
   });
 }
@@ -145,6 +151,7 @@ export async function issueReceipt(id: string, uid: string, staffToken: string) 
     const staff = await requireStaff(tx, staffToken);
     const count = (doc.get("receiptCount") ?? 0) + 1;
     tx.update(ref, { receiptCount: count, receiptIssuedAt: Date.now(), receiptIssuedBy: uid, receiptStaffName: staff.staffName });
+    audit(tx, "order.receipt", { uid, ...staff, target: { type: "order", id, label: doc.get("callNumber") }, details: { count, amount: doc.get("totalAmount"), reissue: count > 1 } });
     return { ok: true, count };
   });
 }

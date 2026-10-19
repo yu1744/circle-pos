@@ -9,6 +9,7 @@ import { SalesManager } from "../src/components/sales-manager";
 import { Kitchen } from "../src/components/kitchen";
 import { Kiosk } from "../src/components/kiosk";
 import Home from "../src/app/page";
+import { AuditLog } from "../src/components/audit-log";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { clerk, closedState, events, manager, openState, orders, products, session, staff } from "./data";
@@ -123,4 +124,32 @@ test("割引と領収書", async ({ mount, page }) => {
   await page.getByRole("button", { name: new RegExp(paid.callNumber) }).first().click();
   await page.getByRole("button", { name: /領収書/ }).click();
   await check(page, "cashier-receipt");
+});
+
+test("操作ログ", async ({ mount, page }) => {
+  const at = Date.parse("2026-10-19T12:00:00+09:00");
+  const entries = [
+    { id: "a1", at, action: "payment.cash", uid: "u1", staffName: "佐藤", target: { type: "order", id: "o1", label: "A-01" }, details: { amount: 800 } },
+    { id: "a2", at: at - 60_000, action: "order.refund", uid: "u1", staffName: "相澤", target: { type: "order", id: "o3", label: "A-03" }, details: { amount: 1300, reason: "注文間違い" } },
+    { id: "a3", at: at - 120_000, action: "staff.sign-in-failed", uid: "u1", staffName: null, target: { type: "staff", id: "s2", label: "佐藤" }, details: { code: "0002", failures: 2 } },
+    { id: "a4", at: at - 180_000, action: "register.close", uid: "u1", staffName: "相澤", target: { type: "register", id: "r1" }, details: { counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500 } },
+    { id: "a5", at: at - 240_000, action: "product.save", uid: "u1", staffName: "相澤", target: { type: "product", id: "p0", label: "焼きそば" }, details: { price: "400 → 450" } },
+  ];
+  await mount(<Shell tabbed fill title="操作ログ" subtitle="重要な操作の記録" manual="audit"><AuditLog/></Shell>, { hooksConfig: { path: "/audit", staff, currentStaff: manager, responses: { "/api/audit": { entries } } } satisfies Fixtures });
+  await page.getByRole("button", { name: "ログを表示" }).click();
+  await check(page, "audit", { noScroll: !phone() });
+  await page.getByRole("radio", { name: "担当者" }).click();
+  await expect(page.locator(".audit-list .audit-row", { hasText: "切り替えの失敗" })).toBeVisible();
+  await page.getByRole("radio", { name: "すべて" }).click();
+  await page.locator(".audit-list .audit-row", { hasText: "会計取消（現金返金）" }).click();
+  await check(page, "audit-detail");
+});
+test("注文完了", async ({ mount, page }) => {
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12, responses: { "/api/orders": { callNumber: "A-25" } } } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await page.getByRole("button", { name: /注文内容を確認する/ }).click();
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  await expect(page.getByText("A-25")).toBeVisible();
+  await page.waitForTimeout(2000);
+  await check(page, "kiosk-done", { noScroll: !phone() });
 });

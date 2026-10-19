@@ -770,3 +770,72 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .main.tabbed .section-tabs { width: 100%; overflow-x: auto; }
   .section-nav .staff-bar { width: 100%; overflow-x: auto; }
 }
+/* 操作ログ */
+.audit-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.audit-filter label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.audit-groups { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.audit-groups button { min-height: 48px; }
+.audit-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 0; overflow: hidden; }
+.audit-list { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.audit-row { display: grid; grid-template-columns: 150px 170px 110px 140px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; height: 60px; flex-shrink: 0; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); font-weight: 400; text-align: left; font-size: 14px; }
+.audit-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-row.warn { background: #fff7e5; }
+.audit-head { height: 44px; background: #eef3f8; color: var(--muted); font-size: 12px; font-weight: 600; }
+.audit-detail { color: var(--muted); }
+.audit-uid { font-size: 12px; font-weight: 400; word-break: break-all; }
+.page-body.fill > .audit-panel { flex: 1; }
+@media (max-width: 900px) {
+  .audit-row { grid-template-columns: 110px 140px 90px minmax(0, 1fr); }
+  .audit-row > span:nth-child(5) { display: none; }
+}
+/* 注文完了のアニメーション */
+.order-done > * { animation: done-rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+.order-done > :nth-child(2) { animation-delay: .35s; }
+.order-done > :nth-child(3) { animation-delay: .45s; }
+.order-done > :nth-child(4) { animation-delay: .55s; }
+.order-done > .receipt-number { animation: done-number .7s cubic-bezier(.2, 1.4, .3, 1) .65s both, done-glow 1.6s ease-in-out 1.4s 3; border-radius: 12px; padding: 0 24px; }
+.order-done > :nth-child(n+6) { animation-delay: .9s; }
+.done-mark { position: relative; display: inline-flex; width: 96px; height: 96px; animation: done-pop .45s cubic-bezier(.2, 1.4, .3, 1) both; }
+.done-mark svg { position: relative; z-index: 1; }
+.done-ring { fill: #e8f5ec; stroke: var(--success); stroke-width: 5; stroke-dasharray: 264; stroke-dashoffset: 264; animation: done-draw .5s ease-out .1s forwards; }
+.done-check { fill: none; stroke: var(--success); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: done-draw .35s ease-out .5s forwards; }
+.done-spark { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--accent); opacity: 0; transform: rotate(var(--angle)) translateY(0); animation: done-spark .7s ease-out var(--delay) both; }
+.done-spark:nth-child(3n) { background: #f2a900; width: 8px; height: 8px; }
+.done-spark:nth-child(3n+1) { background: var(--success); }
+.return-timer { display: grid; gap: 8px; justify-items: center; width: min(360px, 100%); }
+.return-bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: #e4e9ee; overflow: hidden; }
+.return-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: done-countdown 8s linear forwards; }
+@keyframes done-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes done-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes done-draw { to { stroke-dashoffset: 0; } }
+@keyframes done-spark { 0% { opacity: 0; transform: rotate(var(--angle)) translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--angle)) translateY(-78px) scale(1); } }
+@keyframes done-number { from { opacity: 0; transform: translateY(30px) scale(.7); } to { opacity: 1; transform: none; } }
+@keyframes done-glow { 0%, 100% { background: transparent; } 50% { background: #fff3c4; } }
+@keyframes done-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .order-done *, .order-done { animation: none !important; }
+  .done-ring, .done-check { stroke-dashoffset: 0; }
+  .done-spark { display: none; }
+}
+/* 注文完了の画面は、タブレットの高さに収まるよう番号の大きさを高さに合わせる */
+.order-done { gap: 12px; padding: 24px; justify-content: center; }
+.order-done .receipt-number { font-size: clamp(72px, min(15vw, 15vh), 170px); line-height: 1.1; }
+.order-done h2 { font-size: clamp(22px, 3.4vh, 30px); }
+/* タブが多くても担当者欄は縮めない。収まらないときはタブの方を横にスクロールする。 */
+.section-nav .staff-bar { flex-shrink: 0; }
+.main.tabbed .section-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+@media (max-width: 1300px) {
+  .main.tabbed .section-tabs a { padding: 0 10px; font-size: 15px; }
+  .section-nav .staff-bar > svg { display: none; }
+  .section-nav .staff-bar-name { font-size: 0; }
+  .section-nav .staff-bar-name b, .section-nav .staff-bar-name .manager-badge { font-size: 15px; }
+  .section-nav .staff-bar-name .manager-badge { font-size: 11px; }
+}
+@media (max-width: 700px) {
+  .page-body.fill > .audit-panel { flex: none; height: 60vh; }
+  .page-body.fill:has(> .audit-panel) { overflow-y: auto; }
+}
+@media (max-width: 700px) {
+  .audit-row { grid-template-columns: 96px minmax(0, 1fr) 64px; gap: 8px; padding: 0 10px; font-size: 13px; }
+  .audit-row > span:nth-child(4), .audit-row > span:nth-child(5) { display: none; }
+}

@@ -2,7 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
-export type ManualKey = "overview" | "staff" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales";
+export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 
 export const MANUALS: Record<ManualKey, Manual> = {
@@ -51,6 +51,21 @@ export const MANUALS: Record<ManualKey, Manual> = {
         "自分のパスは、画面上部の担当者欄の「パス変更」で、今のパスと新しいパスを入れて変える。",
         "責任者は、一覧の「パス変更」で誰のパスでも上書きできる（今のパスは不要）。パスを忘れた人がいたら、責任者が新しいパスにして本人に伝える。",
         "使わなくなった担当者は「無効にする」か「削除」。削除しても過去の記録の名前は残る。無効にした担当者は「有効に戻す」で戻せる。最後の責任者と、いま操作している自分自身は無効化・削除できない。",
+      ] },
+    ],
+  },
+  audit: {
+    title: "操作ログ", account: "受付・会計アカウント（責任者）",
+    sections: [
+      { heading: "見る", steps: [
+        "責任者に切り替えてから「操作ログ」タブを開き、期間を選んで「ログを表示」。",
+        "上のボタンで、会計・注文・レジ・担当者・商品に絞り込める。行を押すと詳しい内容が出る。「CSV出力」で保存できる。",
+        "切り替えの失敗・ロックは色付きで表示される。心当たりのない失敗が続くときは、パスを変更する。",
+      ] },
+      { heading: "記録される操作", steps: [
+        "会計（現金・Square）、割引、会計の取消、注文のキャンセル、調理待ちに戻す、領収書の発行。",
+        "レジ開け・入出金・点検・精算。担当者の登録・変更・パスの変更・削除、切り替え（成功・失敗・ロック）。商品の登録・変更。",
+        "注文の受付・調理完了・受け渡しは記録しない。",
       ] },
     ],
   },
@@ -187,4 +202,4 @@ export const MANUALS: Record<ManualKey, Manual> = {
     ],
   },
 };
-export const MANUAL_ORDER: ManualKey[] = ["overview", "staff", "register", "cashier", "kitchen", "kiosk", "monitor", "menu", "sales"];
+export const MANUAL_ORDER: ManualKey[] = ["overview", "staff", "audit", "register", "cashier", "kitchen", "kiosk", "monitor", "menu", "sales"];

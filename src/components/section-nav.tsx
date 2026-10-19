@@ -10,6 +10,7 @@ const TABS = [
   { href: "/menu", label: "メニュー管理" },
   { href: "/sales", label: "売上管理" },
   { href: "/staff", label: "担当者管理" },
+  { href: "/audit", label: "操作ログ" },
 ];
 /** staffRequired のときは、担当者を設定するまで切り替えのダイアログを閉じられない。 */
 export function CashierNav({ staffRequired = true }: { staffRequired?: boolean }) {
