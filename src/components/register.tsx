@@ -4,6 +4,7 @@ import { useLive, useOnline } from "@/hooks/use-live";
 import { loadSessionEvents, useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
 import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash, sessionCsv } from "@/lib/register/domain";
 import { downloadCsv } from "@/lib/csv";
+import { printElement } from "@/lib/print";
 import { Printer, Download } from "lucide-react";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
@@ -78,9 +79,12 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
     <p className="fine-print">ドロアに入れた釣銭を金種ごとに数えて入力してください。合計が釣銭準備金になります。</p>
     <DenominationInput value={count} onChange={setCount}/>
     <dl className="register-diff"><div><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
-    {total !== defaultFloat && <p className="alert" role="status">前回の精算で残した額と違います。数え直すか、差額の理由を確認してからレジ開けしてください。</p>}
+    {total === 0 ? <p className="alert" role="status">釣銭準備金が0円です。釣銭を入れずに始める場合は、このままレジ開けできます。</p>
+      : total !== defaultFloat && <p className="alert" role="status">前回の精算で残した額と違います。数え直すか、差額の理由を確認してからレジ開けしてください。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    <button disabled={!online || busy || !ready}>{busy ? "処理中…" : "レジ開けする"}</button>
+    {/* 押せない理由を必ず出す。理由が見えないと、入力内容（0円など）のせいだと誤解されるため。 */}
+    {!ready ? <p className="button-reason">担当者が未設定です。画面上部の「IDとパスを入力」で担当者を設定するとレジ開けできます。</p> : !online && <p className="button-reason">オフラインのためレジ開けできません。</p>}
+    <button disabled={!online || busy || !ready}>{busy ? "処理中…" : total === 0 ? "0円でレジ開けする" : "レジ開けする"}</button>
   </form>;
 }
 
@@ -104,7 +108,7 @@ function MovementForm({ online }: { online: boolean }) {
     <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7}/></label>
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
     {error && <p className="alert" role="alert">{error}</p>}
-    {ready && !isManager && <p className="fine-print">入出金は責任者だけが記録できます。</p>}
+    <Reason ready={ready} isManager={isManager} manager action="入出金を記録"/>
     <button disabled={!online || busy || !valid || !ready || !isManager}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
   </form>;
 }
@@ -129,6 +133,7 @@ function CheckForm({ online, expected }: { online: boolean; expected: number }) 
     <Difference counted={countCash(count)} expected={expected}/>
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
+    <Reason ready={ready} isManager action="点検を記録"/>
     <button disabled={!online || busy || !ready}>{busy ? "記録中…" : "点検を記録"}</button>
   </form>;
 }
@@ -156,7 +161,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
     <label>繰越準備金（次の営業のためドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
     <p className="register-deposit">銀行預入金（ドロアから抜く額）<strong>{valid ? yen(counted - carryOver) : "繰越準備金は実現金残高以下にしてください"}</strong></p>
     {error && <p className="alert" role="alert">{error}</p>}
-    {ready && !isManager && <p className="fine-print">精算は責任者だけができます。責任者に切り替えてください。</p>}
+    <Reason ready={ready} isManager={isManager} manager action="精算"/>
     <button className="wide" disabled={!online || busy || !valid || !ready || !isManager} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
     <ConfirmDialog open={confirming} title="精算して営業を締めますか？" confirmLabel="精算する" busy={busy}
       onCancel={() => setConfirming(false)}
@@ -203,14 +208,7 @@ function ReportActions({ session }: { session: RegisterSession }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(session.openedAt);
-  function print() {
-    const report = ref.current?.parentElement;
-    if (!report) return;
-    report.classList.add("print-target"); document.body.classList.add("print-report");
-    const done = () => { report.classList.remove("print-target"); document.body.classList.remove("print-report"); window.removeEventListener("afterprint", done); };
-    window.addEventListener("afterprint", done);
-    window.print();
-  }
+  function print() { const report = ref.current?.parentElement; if (report) printElement(report); }
   return <div className="report-actions" ref={ref}>
     <button type="button" className="secondary" onClick={print}><Printer size={18}/>印刷</button>
     <button type="button" className="secondary" disabled={busy} onClick={async () => {
@@ -221,4 +219,11 @@ function ReportActions({ session }: { session: RegisterSession }) {
     }}><Download size={18}/>{busy ? "作成中…" : "CSV出力"}</button>
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;
+}
+
+/** ボタンを押せない理由。担当者が未設定・責任者でない、を同じ形で出す。 */
+function Reason({ ready, isManager, manager = false, action }: { ready: boolean; isManager: boolean; manager?: boolean; action: string }) {
+  if (!ready) return <p className="button-reason">担当者が未設定です。画面上部の「IDとパスを入力」で担当者を設定すると{action}できます。</p>;
+  if (manager && !isManager) return <p className="button-reason">{action}は責任者だけができます。責任者のIDとパスに切り替えてください。</p>;
+  return null;
 }

@@ -373,7 +373,7 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .management-product.selected { background: var(--accent-soft); }
 .management-product small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
 .sales-filter { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
-.sales-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.sales-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .sales-stats strong { display: block; font-size: clamp(20px, 2.5vw, 32px); margin-top: 8px; overflow-wrap: anywhere; }
 .table-scroll { overflow-x: auto; }
 .management-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
@@ -590,3 +590,4 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   body.print-report .print-target .report-actions, body.print-report .keypad { display: none; }
   body.print-report .print-target details > summary { list-style: none; }
 }
+.button-reason { margin: 0; padding: 8px 12px; background: #fff7e5; border-left: 4px solid #c08210; color: #795009; font-size: 13px; }
