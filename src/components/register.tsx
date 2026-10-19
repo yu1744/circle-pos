@@ -58,7 +58,6 @@ export function RegisterManager() {
       : !session ? <p className="empty" role="status">営業データを読み込んでいます…</p>
       : <>
         {!keypad && <Summary session={session}/>}
-        <p className="notice"><span className="pill">営業中</span>{time(session.openedAt)} にレジ開け。会計とセルフ注文を受け付けています。</p>
         <div className="management-layout">
           <MovementForm online={online}/>
           <CheckForm online={online} expected={expectedCash(session)}/>
@@ -81,10 +80,8 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
     <ConfirmDialog open={confirmZero} title="釣銭準備金0円でレジ開けしますか？" confirmLabel="0円でレジ開けする" cancelLabel="数え直す" busy={busy}
       onCancel={() => setConfirmZero(false)} onConfirm={async () => { setConfirmZero(false); await open(); }}>
       <p>金種の枚数がすべて0です。ドロアに釣銭を入れていない場合だけ、このままレジ開けしてください。</p>
-      <p>入れた釣銭の入力を忘れていると、精算のときに現金が多く出てしまいます。</p>
     </ConfirmDialog>
     <h2>レジ開け</h2>
-    <p className="fine-print">ドロアに入れた釣銭を金種ごとに数えて入力してください。合計が釣銭準備金になります。</p>
     <DenominationInput value={count} onChange={setCount}/>
     <dl className="register-diff"><div><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
     {total === 0 ? <p className="alert" role="status">釣銭準備金が0円です。釣銭を入れずに始める場合は、このままレジ開けできます。</p>
@@ -111,7 +108,7 @@ function MovementForm({ online }: { online: boolean }) {
   const value = Number(amount); const valid = Number.isSafeInteger(value) && value >= 1 && reason.trim() !== "";
   return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
     <h2>入出金</h2>
-    <p className="fine-print">売上以外でドロアの現金を出し入れしたときに記録します（両替・釣銭の補充・小口の支払いなど）。</p>
+    <p className="fine-print">両替・釣銭の補充・小口の支払いなど、売上以外の現金の出し入れを記録します。</p>
     <div className="segmented" role="radiogroup" aria-label="入出金の種類">{(["pay-in", "pay-out"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => setType(t)}>{EVENT_LABEL[t]}</button>)}</div>
     <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7}/></label>
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
@@ -136,7 +133,7 @@ function CheckForm({ online, expected }: { online: boolean; expected: number }) 
   const { submit, busy, error, ready } = useSubmit();
   return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); const r = await submit<RegisterEvent>("/api/register/check", { denominations: count }); if (r) { setResult(r); setCount(emptyCount()); } }}>
     <h2>点検（中間点検）</h2>
-    <p className="fine-print">ドロアの現金を金種ごとに数えて、理論在高との差を確かめます。売上は締めません。</p>
+    <p className="fine-print">現金を数えて理論在高との差を確かめます。売上は締めません。</p>
     <DenominationInput value={count} onChange={value => { setCount(value); setResult(null); }}/>
     <Difference counted={countCash(count)} expected={expected}/>
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。</p>}
@@ -162,7 +159,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const carryOver = Number(carry); const valid = carry !== "" && Number.isSafeInteger(carryOver) && carryOver >= 0 && carryOver <= counted;
   return <section className="management-panel management-form">
     <h2>精算（レジ締め）</h2>
-    <p className="fine-print">営業を締めます。精算後は会計とセルフ注文が止まり、この営業の金額は修正できません。Squareの決済確認待ちが残っていると精算できません。</p>
+    <p className="fine-print">精算後は会計とセルフ注文が止まり、金額は修正できません。</p>
     {pending.data.length > 0 && <p className="alert" role="status">受け渡しが終わっていない注文が {pending.data.length} 件あります（{pending.data.slice(0, 5).map(o => o.callNumber).join("・")}{pending.data.length > 5 ? " ほか" : ""}）。次の営業では呼出番号が A-01 から振り直されるため、受け渡し・キャンセルを済ませてから精算してください。</p>}
     <DenominationInput value={count} onChange={setCount}/>
     <Difference counted={counted} expected={expected}/>

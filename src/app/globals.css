@@ -497,9 +497,9 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 :root { --keypad-width: 336px; }
 .keypad { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 14px; background: white; border: 1px solid var(--line); user-select: none; }
 /* キーの上の空き：画面ごとの情報。入力中の欄と値は、その下に1行だけ出す。 */
-.keypad-info { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.keypad-info { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
 .keypad:not(:has(.keypad-info)) { justify-content: flex-end; }
-.keypad-display { flex-shrink: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; background: #f3f5f7; border: 1px solid var(--line); border-radius: 4px; }
+.keypad-display { flex: 0 0 auto; max-height: 64px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; background: #f3f5f7; border: 1px solid var(--line); border-radius: 4px; }
 .keypad-display-label { min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keypad-display strong { flex-shrink: 0; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .keypad-display strong.empty { color: #9aa4ae; }
