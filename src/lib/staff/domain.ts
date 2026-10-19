@@ -12,6 +12,8 @@ export const staffInputSchema = z.object({
   name: z.string().trim().min(1).max(40),
   code: staffCodeSchema,
   pin: z.union([z.literal(""), staffPinSchema]),
+  /** パスを変えるときは、今のパスを入れてもらう。 */
+  currentPin: z.union([z.literal(""), staffPinSchema]).optional(),
   active: z.boolean(),
   /** 責任者。会計の取消・入出金・精算・担当者管理は責任者だけができる。 */
   manager: z.boolean(),

@@ -28,10 +28,10 @@ export const useSession = () => useContext(Context);
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-export async function post<T = { ok: boolean }>(path: string, data: unknown = {}): Promise<T> {
+export async function post<T = { ok: boolean }>(path: string, data: unknown = {}, method: "POST" | "DELETE" = "POST"): Promise<T> {
   const user = firebaseClient().auth.currentUser;
   if (!user) throw new Error("ログインしてください。");
-  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(data), signal: AbortSignal.timeout(45_000) });
+  const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(data), signal: AbortSignal.timeout(45_000) });
   const result = await response.json();
   if (!response.ok) throw new ApiError(response.status, result.error || "処理できませんでした。");
   return result as T;

@@ -1,5 +1,5 @@
 import { api, authorize, body } from "@/lib/http";
-import { saveStaff } from "@/lib/staff/service";
+import { deleteStaff, saveStaff } from "@/lib/staff/service";
 export const runtime = "nodejs";
 export async function POST(request: Request, context: { params: Promise<{ staffId: string }> }) {
   return api(async () => {
@@ -7,5 +7,13 @@ export async function POST(request: Request, context: { params: Promise<{ staffI
     const { staffId } = await context.params;
     const { staffToken, ...input } = (await body(request)) as { staffToken?: unknown };
     return saveStaff(staffId, user.uid, input, staffToken);
+  });
+}
+export async function DELETE(request: Request, context: { params: Promise<{ staffId: string }> }) {
+  return api(async () => {
+    await authorize(request, ["cashier"]);
+    const { staffId } = await context.params;
+    const { staffToken } = (await body(request)) as { staffToken?: unknown };
+    return deleteStaff(staffId, staffToken);
   });
 }
