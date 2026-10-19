@@ -19,15 +19,17 @@ export function useKeypadEnabled() {
 
 /** amount は金額・枚数（先頭の0を残さない）、code はID・パス（「0001」のように先頭の0も意味を持つ）。 */
 type Kind = "amount" | "code";
-type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind; password: boolean; placeholder?: string };
-type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target> };
+type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind; password: boolean; placeholder?: string; autoFocus: boolean };
+type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target>; activeRef: { current: string | null } };
 const KeypadContext = createContext<Context | null>(null);
 
 export function KeypadProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const targets = useRef(new Map<string, Target>());
+  const activeRef = useRef<string | null>(null);
+  activeRef.current = activeId;
   // 値を作り直すと、下の autoFocus の処理が再描画のたびに走って入力先が最初の欄に戻ってしまう。
-  const value = useMemo(() => ({ activeId, activate: setActiveId, targets: targets.current }), [activeId]);
+  const value = useMemo(() => ({ activeId, activate: setActiveId, targets: targets.current, activeRef }), [activeId]);
   return <KeypadContext.Provider value={value}>{children}</KeypadContext.Provider>;
 }
 
@@ -39,16 +41,29 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
   const id = useId();
   const latest = useRef({ value, onChange, maxLength, label });
   latest.current = { value, onChange, maxLength, label };
+  // 入力先が切り替わっても登録をやり直さないよう、変わらない部品（一覧・切り替え関数・現在の入力先の参照）だけに依存する。
+  const targets = context?.targets, activateTarget = context?.activate, activeRef = context?.activeRef;
   useLayoutEffect(() => {
-    if (!context) return;
-    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label, kind, password, placeholder });
-    return () => { context.targets.delete(id); };
-  }, [context, id, maxLength, label, kind, password, placeholder]);
+    if (!targets || !activateTarget || !activeRef) return;
+    targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label, kind, password, placeholder, autoFocus });
+    return () => {
+      targets.delete(id);
+      // 入力先の欄が消えたら（ダイアログを閉じたなど）、残っている最初の入力先の欄に戻す。テンキーが押せないままにしない。
+      if (activeRef.current === id) activateTarget([...targets].reverse().find(([, t]) => t.autoFocus)?.[0] ?? null);
+    };
+  }, [targets, activateTarget, activeRef, id, maxLength, label, kind, password, placeholder, autoFocus]);
   // 表示されたときに1回だけ入力先にする。activate は state の setter なので再描画では変わらない。
   const activate = context?.activate;
-  useEffect(() => { if (autoFocus && activate) activate(id); }, [autoFocus, activate, id]);
+  // ダイアログの中の欄は、同時に表示された画面側の欄より優先する（少し遅らせて最後に入力先にする）。
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!autoFocus || !activate) return;
+    if (!inputRef.current?.closest("dialog")) { activate(id); return; }
+    const timer = setTimeout(() => activate(id), 0);
+    return () => clearTimeout(timer);
+  }, [autoFocus, activate, id]);
   const active = context?.activeId === id;
-  return <input id={id} aria-label={label} className={`${className ?? ""} ${active && keypad ? "keypad-target" : ""}`} type={password ? "password" : "text"}
+  return <input ref={inputRef} id={id} aria-label={label} className={`${className ?? ""} ${active && keypad ? "keypad-target" : ""}`} type={password ? "password" : "text"}
     inputMode={keypad ? "none" : "numeric"} autoComplete="off" value={value} placeholder={placeholder} autoFocus={autoFocus && !keypad}
     onFocus={() => context?.activate(id)}
     onChange={e => onChange(e.target.value.replace(/\D/g, "").slice(0, maxLength))}/>;
@@ -78,7 +93,8 @@ export function Keypad({ quick, children }: { quick?: { label: string; value: st
     {children && <div className="keypad-info">{children}</div>}
     <div className="keypad-display" aria-live="polite">
       <span className="keypad-display-label">{target ? target.label : "入力欄を選んでください"}</span>
-      <strong className={raw ? "" : "empty"}>{target ? shown || target.placeholder || "0" : ""}</strong>
+      {/* 入力欄の「例」の文言は出さない（長くてはみ出す）。空なら金額は0、ID・パスは空欄。 */}
+      <strong className={raw ? "" : "is-empty"}>{target ? shown || (code ? "" : "0") : ""}</strong>
     </div>
     {/* 早押し（ちょうど・千円など）は、使う画面でだけ出す。 */}
     {quick && quick.length > 0 && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}
