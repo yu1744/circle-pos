@@ -46,7 +46,7 @@ export async function createOrder(uid: string, input: unknown) {
   });
 }
 
-export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete" | "refund", uid: string, details: { reason?: string; readyAt?: number; staffId?: string } = {}) {
+export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete" | "refund", uid: string, details: { reason?: string; readyAt?: number; staffToken?: string } = {}) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
@@ -64,7 +64,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       if (order.paymentStatus !== "paid" || order.paymentMethod !== "cash") throw new HttpError(409, "取り消せるのは現金で会計済みの注文だけです。Square決済の取消はSquare側で行ってください。");
       if (!details.reason?.trim()) throw new HttpError(400, "取消理由を入力してください。");
       const session = await requireOpenSession(tx, "返金はドロアの現金から行うため、レジ開け後に取り消してください。");
-      const staff = await requireStaff(tx, details.staffId);
+      const staff = await requireStaff(tx, details.staffToken);
       const now = Date.now();
       // 返品された商品は再販売しないため、残数は戻さない。
       tx.update(ref, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", refundedAt: now, refundedBy: uid, refundReason: details.reason.trim(), refundSessionId: session.id, refundStaffName: staff.staffName, cancelledAt: now, cancelledBy: uid, cancelStaffName: staff.staffName, cancelReason: `会計取消：${details.reason.trim()}` });
@@ -75,7 +75,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     }
     try { assertAction(order, action); } catch (e) { throw new HttpError(409, (e as Error).message); }
     const session = action === "cash-payment" ? await requireOpenSession(tx) : null;
-    const staff = action === "cash-payment" || action === "cancel" ? await requireStaff(tx, details.staffId) : null;
+    const staff = action === "cash-payment" || action === "cancel" ? await requireStaff(tx, details.staffToken) : null;
     // 未会計のキャンセルは商品を作らずに終わるので、残数を戻す。
     const productDocs = action === "cancel" ? await tx.getAll(...order.items.map(i => db.collection("products").doc(i.productId))) : [];
     const waitRef = db.collection("waitStats").doc("current");

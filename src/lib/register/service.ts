@@ -29,7 +29,7 @@ async function current(tx: Transaction, requestId: string) {
 }
 
 export async function openRegister(uid: string, input: unknown) {
-  const { requestId, staffId, denominations } = openSchema.parse(input);
+  const { requestId, staffToken, denominations } = openSchema.parse(input);
   const openingFloat = countCash(denominations);
   const { db, state, session } = refs();
   const ref = session(requestId);
@@ -37,7 +37,7 @@ export async function openRegister(uid: string, input: unknown) {
     const [stateDoc, existing] = await tx.getAll(state, ref);
     if (existing.exists) return { ok: true, sessionId: requestId };
     if (stateDoc.get("sessionId")) throw new HttpError(409, "すでにレジ開け済みです。");
-    const staff = await requireStaff(tx, staffId);
+    const staff = await requireStaff(tx, staffToken);
     const now = Date.now();
     tx.create(ref, { status: "open", openedAt: now, openedBy: uid, openedStaffName: staff.staffName, openingFloat, openingDenominations: denominations, ...emptySession });
     tx.create(ref.collection("events").doc(requestId), { type: "open", amount: openingFloat, denominations, createdAt: now, createdBy: uid, ...staff });
@@ -47,13 +47,13 @@ export async function openRegister(uid: string, input: unknown) {
 }
 
 export async function recordMovement(uid: string, input: unknown) {
-  const { requestId, staffId, type, amount, reason } = movementSchema.parse(input);
+  const { requestId, staffToken, type, amount, reason } = movementSchema.parse(input);
   const { db } = refs();
   return db.runTransaction(async tx => {
     const { sessionRef, replay } = await current(tx, requestId);
     if (replay) return { ok: true };
     if (!sessionRef) throw new HttpError(409, "レジ開け後に入出金できます。");
-    const staff = await requireStaff(tx, staffId);
+    const staff = await requireStaff(tx, staffToken);
     tx.update(sessionRef, { [type === "pay-in" ? "payIn" : "payOut"]: FieldValue.increment(amount) });
     tx.create(sessionRef.collection("events").doc(requestId), { type, amount, reason, createdAt: Date.now(), createdBy: uid, ...staff });
     return { ok: true };
@@ -61,14 +61,14 @@ export async function recordMovement(uid: string, input: unknown) {
 }
 
 export async function checkRegister(uid: string, input: unknown) {
-  const { requestId, staffId, denominations } = checkSchema.parse(input);
+  const { requestId, staffToken, denominations } = checkSchema.parse(input);
   const { db } = refs();
   return db.runTransaction(async tx => {
     const { sessionRef, session, replay } = await current(tx, requestId);
     if (!sessionRef || !session) throw new HttpError(409, "レジ開け後に点検できます。");
     const eventRef = sessionRef.collection("events").doc(requestId);
     if (replay) return (await tx.get(eventRef)).data();
-    const staff = await requireStaff(tx, staffId);
+    const staff = await requireStaff(tx, staffToken);
     const counted = countCash(denominations), expected = expectedCash(session);
     const event = { type: "check", amount: counted, denominations, expected, difference: counted - expected, createdAt: Date.now(), createdBy: uid, ...staff };
     tx.create(eventRef, event);
@@ -77,7 +77,7 @@ export async function checkRegister(uid: string, input: unknown) {
 }
 
 export async function closeRegister(uid: string, input: unknown) {
-  const { requestId, staffId, denominations, carryOver } = closeSchema.parse(input);
+  const { requestId, staffToken, denominations, carryOver } = closeSchema.parse(input);
   const { db, state, session: sessionRefOf } = refs();
   return db.runTransaction(async tx => {
     const { data, sessionRef, session } = await current(tx, requestId);
@@ -87,7 +87,7 @@ export async function closeRegister(uid: string, input: unknown) {
     // Square決済の結果待ちが残ったまま締めると、その売上がどの営業にも入らなくなる。
     const processing = await tx.get(db.collection("orders").where("paymentStatus", "==", "processing").limit(1));
     if (!processing.empty) throw new HttpError(409, "Squareの決済結果を確認中の注文があります。受付・会計で照合してから精算してください。");
-    const staff = await requireStaff(tx, staffId);
+    const staff = await requireStaff(tx, staffToken);
     let result;
     try { result = settle(session, denominations, carryOver); } catch (e) { throw new HttpError(400, (e as Error).message); }
     const now = Date.now();

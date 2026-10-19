@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { staffTokenSchema } from "@/lib/staff/domain";
 import type { RegisterSession } from "@/types/order";
 
 /** 日本円の金種。点検・精算ではこの順に枚数を入力する。 */
@@ -6,11 +7,10 @@ export const DENOMINATIONS = [10000, 5000, 2000, 1000, 500, 100, 50, 10, 5, 1] a
 const amount = z.number().int().min(0).max(10_000_000);
 export const denominationsSchema = z.object(Object.fromEntries(DENOMINATIONS.map(d => [String(d), z.number().int().min(0).max(10_000)]))) as z.ZodType<Record<string, number>>;
 const requestId = z.uuid();
-export const staffIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
-export const openSchema = z.object({ requestId, staffId: staffIdSchema, denominations: denominationsSchema });
-export const movementSchema = z.object({ requestId, staffId: staffIdSchema, type: z.enum(["pay-in", "pay-out"]), amount: amount.min(1), reason: z.string().trim().min(1).max(200) });
-export const checkSchema = z.object({ requestId, staffId: staffIdSchema, denominations: denominationsSchema });
-export const closeSchema = z.object({ requestId, staffId: staffIdSchema, denominations: denominationsSchema, carryOver: amount });
+export const openSchema = z.object({ requestId, staffToken: staffTokenSchema, denominations: denominationsSchema });
+export const movementSchema = z.object({ requestId, staffToken: staffTokenSchema, type: z.enum(["pay-in", "pay-out"]), amount: amount.min(1), reason: z.string().trim().min(1).max(200) });
+export const checkSchema = z.object({ requestId, staffToken: staffTokenSchema, denominations: denominationsSchema });
+export const closeSchema = z.object({ requestId, staffToken: staffTokenSchema, denominations: denominationsSchema, carryOver: amount });
 
 export function countCash(denominations: Record<string, number>) {
   return DENOMINATIONS.reduce((sum, d) => sum + d * (denominations[String(d)] ?? 0), 0);

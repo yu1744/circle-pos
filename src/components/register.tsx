@@ -28,7 +28,7 @@ function useSubmit() {
   async function submit<T>(path: string, data: object): Promise<T | null> {
     if (guard.current) return null;
     guard.current = true; setBusy(true); setError("");
-    try { const result = await post<T>(path, { ...data, requestId: requestId.current, staffId: staff?.id }); requestId.current = crypto.randomUUID(); return result; }
+    try { const result = await post<T>(path, { ...data, requestId: requestId.current, staffToken: staff?.token }); requestId.current = crypto.randomUUID(); return result; }
     catch (e) { setError((e as Error).message); return null; }
     finally { guard.current = false; setBusy(false); }
   }
