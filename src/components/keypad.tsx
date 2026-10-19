@@ -69,8 +69,8 @@ export function Keypad({ quick }: { quick?: { label: string; value: string }[] }
   const digit = (d: string) => (value: string) => (!code && value === "0" ? "" : value) + d;
   return <div className="keypad" role="group" aria-label="テンキー">
     <p className="keypad-target-label">{target ? <>入力先：<b>{target.label}</b></> : "入力欄を選んでください"}</p>
-    {/* 形を変えないよう、早押しの段はボタンがなくても4枠ぶん常に置く。 */}
-    <div className="keypad-quick">{Array.from({ length: 4 }, (_, i) => quick?.[i]).map((q, i) => <span key={q?.label ?? `blank-${i}`}>{q ? key(q.label, () => q.value, "quick") : <button type="button" className="keypad-key quick blank" disabled aria-hidden="true" tabIndex={-1}/>}</span>)}</div>
+    {/* 早押し（ちょうど・千円など）は、使う画面でだけ出す。 */}
+    {quick && quick.length > 0 && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}
     <div className="keypad-grid">
       {["7", "8", "9", "4", "5", "6", "1", "2", "3"].map(d => <span key={d}>{key(d, digit(d))}</span>)}
       {key("0", digit("0"))}

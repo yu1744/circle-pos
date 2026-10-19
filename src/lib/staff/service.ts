@@ -2,7 +2,7 @@ import "server-only";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
-import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
+import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffPinChangeSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 
 /**
@@ -33,11 +33,11 @@ export async function requireStaff(tx: Transaction, staffToken: unknown, options
 /**
  * 担当者の登録・変更は責任者だけができる。ただし責任者がまだ1人もいないときは、最初の登録として誰でもでき、その人を責任者にする。
  * 最後の有効な責任者を無効にしたり責任者から外したりはできない（誰も担当者を管理できなくなるため）。
- * 責任者のパスを忘れて締め出されたときのため、admin アカウント（Firebaseの権限で付ける運営用）は責任者に切り替えなくても操作できる。
+ * パスは、責任者以外は本人だけが今のパスを確かめて変えられる（changeOwnPin）。責任者はここで誰のパスでも上書きできる。
  */
-export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown, isAdmin = false) {
+export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown) {
   staffIdSchema.parse(staffId);
-  const { pin, currentPin, ...data } = staffInputSchema.parse(input);
+  const { pin, ...data } = staffInputSchema.parse(input);
   const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
@@ -45,38 +45,60 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
       // 責任者がいない間に無効化すると、誰も担当者を管理できなくなる。黙って有効のままにせず理由を返す。
       if (!data.active) throw new HttpError(409, "責任者がまだいないため無効にできません。先にこの担当者か別の担当者を責任者にしてください。");
       data.manager = true;
-    } else if (!isAdmin) await requireStaff(tx, staffToken, { manager: true });
-    const [doc, codeDoc, secretDoc] = await tx.getAll(staff(staffId), code(data.code), secret(staffId));
-    // 登録済みのパスを変えるときは、今のパスが合っているときだけ受け付ける。
-    if (pin && secretDoc.exists) {
-      if (!currentPin) throw new HttpError(400, "パスを変えるときは、今のパスを入力してください。");
-      if (!verifyPin(currentPin, secretDoc.get("salt"), secretDoc.get("hash"))) throw new HttpError(401, "今のパスが違います。");
-    }
-    if (pin && data.manager && weakPin(pin)) throw new HttpError(400, "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。");
+    } else await requireStaff(tx, staffToken, { manager: true });
+    const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
     const lastManager = managers.size === 1 && managers.docs[0].id === staffId;
     if (lastManager && (!data.manager || !data.active)) throw new HttpError(409, "最後の責任者は外せません。先にほかの担当者を責任者にしてください。");
     if (codeDoc.exists && codeDoc.get("staffId") !== staffId) throw new HttpError(409, `ID「${data.code}」はほかの担当者が使っています。`);
-    if (!doc.exists && !pin) throw new HttpError(400, "パスを入力してください。");
+    if (!doc.exists && !pin) throw new HttpError(400, "初期パスを入力してください。");
+    if (pin && data.manager && weakPin(pin)) throw new HttpError(400, "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。");
     const now = Date.now();
     const previousCode = doc.get("code") as string | undefined;
     if (previousCode && previousCode !== data.code) tx.delete(code(previousCode));
     tx.set(code(data.code), { staffId });
     if (pin) tx.set(secret(staffId), { ...hashPin(pin), failures: 0, lockedUntil: 0, updatedAt: now });
-    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(pin ? { mustChangePin: false } : {}), ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
+    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(pin ? { mustChangePin: false } : {}),
+      ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
     return { ok: true };
   });
+}
+
+/** 本人がパスを変える。今のパスを確かめ、責任者は弱いパスを使えない。 */
+export async function changeOwnPin(input: unknown) {
+  const { staffToken, currentPin, newPin } = staffPinChangeSchema.parse(input);
+  const { db, staff, secret } = refs();
+  type Result = { error: string; status: number } | { ok: true };
+  const result = await db.runTransaction(async (tx): Promise<Result> => {
+    const me = await requireStaff(tx, staffToken);
+    const [staffDoc, secretDoc] = await tx.getAll(staff(me.staffId), secret(me.staffId));
+    const now = Date.now();
+    if ((secretDoc.get("lockedUntil") ?? 0) > now) return { error: "パスの入力に続けて失敗したため、しばらく変更できません。", status: 429 };
+    if (!secretDoc.exists || !verifyPin(currentPin, secretDoc.get("salt"), secretDoc.get("hash"))) {
+      // 切り替えと同じく、続けて間違えたらしばらく止める（失敗を記録してから断る）。
+      const failures = (secretDoc.get("failures") ?? 0) + 1;
+      if (secretDoc.exists) tx.update(secret(me.staffId), failures >= STAFF_MAX_FAILURES ? { failures: 0, lockedUntil: now + STAFF_LOCK_MS } : { failures });
+      return { error: "今のパスが違います。", status: 401 };
+    }
+    if (newPin === currentPin) return { error: "今と同じパスは使えません。", status: 400 };
+    if (staffDoc.get("manager") && weakPin(newPin)) return { error: "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。", status: 400 };
+    tx.update(secret(me.staffId), { ...hashPin(newPin), failures: 0, lockedUntil: 0, updatedAt: now });
+    tx.update(staff(me.staffId), { mustChangePin: false, updatedAt: now });
+    return { ok: true };
+  });
+  if ("error" in result) throw new HttpError(result.status, result.error);
+  return result;
 }
 
 /**
  * 担当者を削除する。過去の記録には操作した時点の名前を残しているので、削除しても記録の名前は消えない。
  * 発行済みのトークンは、担当者が見つからなくなるため以後の操作で使えなくなる。
  */
-export async function deleteStaff(staffId: string, staffToken: unknown, isAdmin = false) {
+export async function deleteStaff(staffId: string, staffToken: unknown) {
   staffIdSchema.parse(staffId);
   const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
-    if (!managers.empty && !isAdmin) await requireStaff(tx, staffToken, { manager: true });
+    if (!managers.empty) await requireStaff(tx, staffToken, { manager: true });
     const doc = await tx.get(staff(staffId));
     if (!doc.exists) return { ok: true };
     if (managers.size === 1 && managers.docs[0].id === staffId) throw new HttpError(409, "最後の責任者は削除できません。先にほかの担当者を責任者にしてください。");

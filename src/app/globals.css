@@ -488,14 +488,6 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .staff-sign-in { display: grid; gap: 12px; }
 .staff-bar a { color: var(--accent); }
 .staff-list { display: grid; gap: 8px; }
-.staff-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.staff-row label { font-size: 12px; color: var(--muted); }
-.staff-row-actions { display: flex; gap: 8px; }
-.staff-row.inactive input { color: var(--muted); text-decoration: line-through; }
-@media (max-width: 1100px) {
-  .staff-row { grid-template-columns: 1fr 1fr; }
-  .staff-row label:first-child, .staff-row-actions { grid-column: 1 / -1; }
-}
 
 /*
  * 画面上のテンキー（PC・タブレット）。どの画面・ダイアログでも右下の同じ位置に、同じ大きさで出す。
@@ -550,19 +542,12 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 }
 .management-table td.cell-text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
 .manager-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; background: #2f4a66; color: white; font-size: 11px; font-weight: 700; vertical-align: middle; }
-.staff-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto auto; }
-.staff-row .checkbox { align-self: center; color: var(--ink); font-size: 13px; }
 .management-panel label.checkbox { display: flex; align-items: center; gap: 8px; }
 .management-panel label.checkbox input { width: 22px; height: 22px; flex-shrink: 0; }
-.staff-row .checkbox, .management-form .checkbox { margin: 0; }
-.staff-row { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr) auto auto; }
-.staff-row-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
-.staff-row .alert.staff-row-note { color: #795009; }
 .inactive-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; background: #b9c1ca; color: #2d3742; font-size: 11px; font-weight: 700; }
 button.danger { color: #a3460b; border-color: #e0b48f; }
-.keypad-key.quick.blank { background: #f7f8fa; border-style: dashed; }
 /* 厨房の伝票：高さ固定でページ送り */
-.page-body.fill > .kitchen-grid.paged { overflow: hidden; align-content: start; }
+.page-body.fill > .kitchen-grid.paged { overflow: hidden; align-content: stretch; }
 .kitchen-grid.paged .ticket { height: 100%; min-height: 0; overflow: hidden; }
 .kitchen-grid.paged .ticket-items { overflow: hidden; }
 .ticket-more { width: 100%; min-height: 44px; margin-top: 6px; background: #eef3f8; color: var(--accent); border: 1px dashed #afc9e0; font-size: 14px; }
@@ -625,3 +610,15 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   body.print-report dialog { position: static; }
 }
 @media print { body.print-report dialog::backdrop { display: none; } }
+
+/* 担当者の一覧：左に名前・ID・状態、右にボタン。変更はモーダルで行う。 */
+.staff-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.staff-row-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.staff-row-info b { font-size: 16px; }
+.staff-row-info small { width: 100%; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.staff-row-info .manager-badge, .staff-row-info .inactive-badge { margin-left: 0; }
+.staff-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-row-actions button { min-height: 44px; padding: 8px 12px; }
+.staff-row.inactive .staff-row-info b { color: var(--muted); text-decoration: line-through; }
+.staff-row-note { width: 100%; margin: 0; font-size: 12px; }
+.management-form .checkbox, .modal-body .checkbox { margin: 0; }

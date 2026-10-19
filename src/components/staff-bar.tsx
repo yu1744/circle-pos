@@ -4,7 +4,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { setCurrentStaff, useCurrentStaff, type CurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
-import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
+import { staffCodeSchema, staffPinSchema, weakPin } from "@/lib/staff/domain";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { Keypad, NumericInput } from "./keypad";
@@ -41,6 +41,19 @@ export function StaffBar({ required = true }: { required?: boolean }) {
     } catch (e) { setError((e as Error).message); if (!changing) setPin(""); }
     finally { guard.current = false; setBusy(false); }
   }
+  // 自分のパスの変更（今のパスが必要）。
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState(""); const [nextPin, setNextPin] = useState(""); const [nextConfirm, setNextConfirm] = useState("");
+  const [changeError, setChangeError] = useState(""); const [changed, setChanged] = useState(false);
+  const nextWeak = isManager && staffPinSchema.safeParse(nextPin).success && weakPin(nextPin);
+  const changeValid = staffPinSchema.safeParse(currentPin).success && staffPinSchema.safeParse(nextPin).success && nextPin === nextConfirm && !nextWeak;
+  async function changePin() {
+    if (guard.current || !staff) return;
+    guard.current = true; setBusy(true); setChangeError("");
+    try { await post("/api/staff/change-pin", { staffToken: staff.token, currentPin, newPin: nextPin }); setChangeOpen(false); setChanged(true); }
+    catch (e) { setChangeError((e as Error).message); setCurrentPin(""); }
+    finally { guard.current = false; setBusy(false); }
+  }
   function signOut() {
     if (staff) void post("/api/staff/sign-out", { staffToken: staff.token }).catch(() => undefined);
     setCurrentStaff(null);
@@ -51,9 +64,21 @@ export function StaffBar({ required = true }: { required?: boolean }) {
     <UserRound size={20}/>
     <span className="staff-bar-name">担当者：<b>{staff ? staff.staffName : "未設定"}</b>{isManager && <span className="manager-badge">責任者</span>}</span>
     <button type="button" className={staff ? "secondary" : ""} disabled={!online} onClick={() => { reset(); setOpen(true); }}>{staff ? "担当者を切り替える" : "IDとパスを入力"}</button>
+    {staff && <button type="button" className="secondary" onClick={() => { setCurrentPin(""); setNextPin(""); setNextConfirm(""); setChangeError(""); setChanged(false); setChangeOpen(true); }}>パス変更</button>}
     {staff && <button type="button" className="secondary" onClick={signOut}>担当を外れる</button>}
+    {changed && <span role="status">パスを変更しました。</span>}
     {!staff && !required && <span>担当者のIDとパスを入力すると、会計やレジ操作ができます。</span>}
     {list.error && <span role="alert">{list.error}</span>}
+    <ConfirmDialog open={changeOpen && !!staff} title={`${staff?.staffName ?? ""}さんのパスを変更`} confirmLabel="パスを変更する" busy={busy} confirmDisabled={!changeValid || !online}
+      onCancel={() => setChangeOpen(false)} onConfirm={changePin}>
+      <label className="modal-field">今のパス<NumericInput label="今のパス" kind="code" value={currentPin} onChange={setCurrentPin} password autoFocus/></label>
+      <label className="modal-field">新しいパス（数字4〜8桁）<NumericInput label="新しいパス" kind="code" value={nextPin} onChange={setNextPin} password/></label>
+      <label className="modal-field">新しいパス（確認）<NumericInput label="新しいパス（確認）" kind="code" value={nextConfirm} onChange={setNextConfirm} password/></label>
+      {nextConfirm && nextPin !== nextConfirm && <p className="button-reason">新しいパスが一致しません。</p>}
+      {nextWeak && <p className="button-reason">責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。</p>}
+      <Keypad/>
+      {changeError && <p className="alert" role="alert">{changeError}</p>}
+    </ConfirmDialog>
     <ConfirmDialog open={open || locked} title={changing ? "新しいパスを設定してください" : "担当者のIDとパスを入力してください"} confirmLabel={changing ? "パスを変更して切り替える" : "切り替える"}
       hideCancel={locked} busy={busy} confirmDisabled={!valid || !online}
       onCancel={() => { if (!locked) { setOpen(false); reset(); } }} onConfirm={signIn}>
