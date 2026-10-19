@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { productSchema, soldOut } from "@/lib/products/domain";
+import { DEFAULT_TAX_RATE } from "@/lib/orders/tax";
 import type { Product } from "@/types/order";
 import { post } from "./session";
 import { LiveStatus, yen } from "./ui";
@@ -39,14 +40,14 @@ export function MenuManager() {
     <div className="management-layout"><section className="management-panel">
       <div className="section-title"><h2>登録商品（{live.data.length}件）</h2><button disabled={busy || !live.fresh || !online} onClick={() => { setSelected(blank()); setError(""); setMessage(""); }}>商品を追加</button></div>
       <label>商品名・カテゴリで検索<input value={filter} onChange={e => setFilter(e.target.value)}/></label>
-      <div className="management-products paged" ref={paging.ref}>{paging.visible.map(p => <button className={`management-product ${selected?.id === p.id ? "selected" : ""}`} key={p.id} disabled={busy} onClick={() => { setSelected({ ...p }); setError(""); setMessage(""); }}><span><strong>{p.name}</strong><small>{p.category || "未分類"} · 表示順 {p.sortOrder} · {stockLabel(p)}</small></span><span>{yen(p.price)}<small>{p.isHidden ? "販売停止（非表示）" : soldOut(p) ? "売り切れ" : "販売中"}</small></span></button>)}</div>
+      <div className="management-products paged" ref={paging.ref}>{paging.visible.map(p => <button className={`management-product ${selected?.id === p.id ? "selected" : ""}`} key={p.id} disabled={busy} onClick={() => { setSelected({ ...p }); setError(""); setMessage(""); }}><span><strong>{p.name}</strong><small>{p.category || "未分類"} · 税率{p.taxRate ?? DEFAULT_TAX_RATE}% · 表示順 {p.sortOrder} · {stockLabel(p)}</small></span><span>{yen(p.price)}<small>{p.isHidden ? "販売停止（非表示）" : soldOut(p) ? "売り切れ" : "販売中"}</small></span></button>)}</div>
       {products.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
       {!live.loading && !live.data.length && <p className="empty">「商品を追加」からメニューを登録してください。</p>}
     </section><section className="management-panel">
       {!selected ? <p className="empty">編集する商品を選択してください。</p> : <form key={selected.id + ":" + (selected.revision ?? 0)} className="management-form" onSubmit={async e => {
         e.preventDefault(); if (guard.current) return;
         const form = new FormData(e.currentTarget);
-        const parsed = productSchema.safeParse({ name: form.get("name"), price: Number(form.get("price")), category: form.get("category"), imageUrl: form.get("imageUrl"), sortOrder: Number(form.get("sortOrder")), isAvailable: form.get("availability") === "available", isHidden: form.get("availability") === "hidden", revision: selected.revision ?? 0,
+        const parsed = productSchema.safeParse({ name: form.get("name"), price: Number(form.get("price")), category: form.get("category"), imageUrl: form.get("imageUrl"), sortOrder: Number(form.get("sortOrder")), isAvailable: form.get("availability") === "available", isHidden: form.get("availability") === "hidden", revision: selected.revision ?? 0, taxRate: Number(form.get("taxRate")) === 10 ? 10 : 8,
           stock: String(form.get("stock") ?? "").trim() === "" ? null : Number(form.get("stock")), stockBase: selected.stock ?? null });
         if (!parsed.success) { setError("商品名、整数の価格・表示順・残数、HTTPSの画像URLを確認してください。"); return; }
         guard.current = true; setBusy(true); setError(""); setMessage("");
@@ -64,6 +65,7 @@ export function MenuManager() {
           {typeof selected.stock === "number" && <p className="fine-print">開いた時点の残数です。編集中に注文が入って減った分は、残数を変えずに保存すればそのまま残ります。</p>}
           <NumericField name="sortOrder" label="表示順（小さい順）" defaultValue={selected.sortOrder}/>
           <label>画像URL（任意・HTTPS）<input name="imageUrl" type="url" defaultValue={selected.imageUrl ?? ""} maxLength={2048}/></label>
+          <label>消費税率<select name="taxRate" defaultValue={String(selected.taxRate ?? DEFAULT_TAX_RATE)}><option value="8">8%（軽減税率：持ち帰りの飲食料品など）</option><option value="10">10%（標準税率：酒類・飲食料品以外・店内飲食など）</option></select></label>
           <label>販売状態<select name="availability" defaultValue={selected.isHidden ? "hidden" : selected.isAvailable ? "available" : "soldout"}><option value="available">販売中</option><option value="soldout">売り切れ（注文画面に表示）</option><option value="hidden">販売停止（注文画面から非表示）</option></select></label>
         </fieldset>
         {error && <p className="alert" role="alert">{error}</p>}

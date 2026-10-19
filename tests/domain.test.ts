@@ -6,7 +6,7 @@ import { callAnnouncement, speakableCallNumber } from "../src/lib/calls/speech";
 const products = [{ id: "yakisoba", name: "焼きそば", price: 400, isAvailable: true, sortOrder: 1 }];
 test("注文時の価格をサーバーの商品マスターから確定する", () => {
   const items = priceCart([{ productId: "yakisoba", quantity: 2 }], products);
-  assert.deepEqual(items, [{ productId: "yakisoba", name: "焼きそば", price: 400, quantity: 2 }]);
+  assert.deepEqual(items, [{ productId: "yakisoba", name: "焼きそば", price: 400, quantity: 2, taxRate: 8 }], "税率未設定の商品は8%で確定");
   products[0].name = "ソース焼きそば";
   assert.equal(items[0].name, "焼きそば");
 });

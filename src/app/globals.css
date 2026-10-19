@@ -592,3 +592,36 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 }
 .button-reason { margin: 0; padding: 8px 12px; background: #fff7e5; border-left: 4px solid #c08210; color: #795009; font-size: 13px; }
 .modal-actions.single { grid-template-columns: 1fr; }
+
+/* 割引・領収書 */
+.discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.modal-wide { width: min(640px, calc(100vw - 32px)); }
+.receipt-panel { display: grid; gap: 14px; margin-top: 14px; }
+.receipt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.receipt-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.receipt-paper { padding: 24px; border: 1px solid var(--line); background: white; color: var(--ink); display: grid; gap: 10px; font-size: 14px; }
+.receipt-paper h3 { font-size: 24px; text-align: center; letter-spacing: .3em; }
+.receipt-reissue { font-size: 14px; letter-spacing: 0; color: #a3460b; margin-left: 8px; }
+.receipt-to { font-size: 18px; border-bottom: 1px solid var(--ink); padding-bottom: 4px; }
+.receipt-to b::after { content: " 様"; font-weight: 400; }
+.receipt-total { font-size: 32px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.receipt-total small { font-size: 13px; font-weight: 400; margin-left: 6px; }
+.receipt-lines { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.receipt-lines th, .receipt-lines td { padding: 4px 0; border-bottom: 1px dotted #c5ccd4; font-weight: 400; }
+.receipt-lines th { text-align: left; }
+.receipt-lines td { text-align: right; white-space: nowrap; }
+.receipt-lines small { color: var(--muted); }
+.receipt-lines .receipt-sub th, .receipt-lines .receipt-sub td { font-weight: 700; border-bottom: 1px solid var(--ink); }
+.receipt-lines .receipt-tax th, .receipt-lines .receipt-tax td { font-size: 12px; color: var(--muted); border-bottom: 0; }
+.receipt-fine { font-size: 11px; color: var(--muted); }
+.receipt-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 0; font-size: 12px; }
+.receipt-meta div { display: flex; gap: 8px; }
+.receipt-meta dt { color: var(--muted); }
+.receipt-meta dd { margin: 0; }
+.receipt-issuer { text-align: right; font-size: 13px; }
+@media print {
+  body.print-report .receipt-paper.print-target { position: absolute; inset: 0 auto auto 0; width: 80mm; padding: 4mm; border: 0; font-size: 11px; }
+  body.print-report dialog { position: static; }
+}
+@media print { body.print-report dialog::backdrop { display: none; } }
