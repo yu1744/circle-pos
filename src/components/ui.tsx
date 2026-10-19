@@ -4,6 +4,7 @@ import { signOut } from "firebase/auth";
 import { CircleHelp, LayoutGrid, LogOut, ReceiptText, WifiOff, X } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
+import { KeypadProvider } from "./keypad";
 import { MANUALS, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
 import { useSession } from "./session";
@@ -59,7 +60,7 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
   return <div className={monitor ? "app monitor-app" : "app"}>
     <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
-    <main className="main"><div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div><div className={fill ? "page-body fill" : "page-body"}>{children}</div></main>
+    <KeypadProvider><main className="main"><div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div><div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
     {showManual && <ManualDialog open={manualOpen} manual={MANUALS[manual]} onClose={() => setManualOpen(false)}/>}
   </div>;
 }

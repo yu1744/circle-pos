@@ -7,6 +7,7 @@ import { DENOMINATIONS, countCash, expectedCash } from "@/lib/register/domain";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
 import { StaffBar } from "./staff";
+import { Keypad, NumericInput } from "./keypad";
 import { ConfirmDialog, yen } from "./ui";
 import type { RegisterEvent, RegisterSession } from "@/types/order";
 
@@ -41,7 +42,7 @@ export function RegisterManager() {
   const { session, events } = useRegisterSession(state.data?.sessionId);
   const history = useRecentSessions();
   const [report, setReport] = useState<RegisterSession | null>(null);
-  return <>
+  return <div className="keypad-layout"><div className="keypad-layout-main">
     <nav className="management-nav"><Link href="/cashier">受付・会計</Link><Link href="/sales">売上管理へ</Link><Link href="/staff">担当者管理へ</Link></nav>
     <StaffBar/>
     {state.error && <p className="alert" role="alert">{state.error}</p>}
@@ -63,7 +64,7 @@ export function RegisterManager() {
         <EventList events={events}/>
       </>}
     <History sessions={history}/>
-  </>;
+  </div><aside className="keypad-dock"><Keypad/></aside></div>;
 }
 
 function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; online: boolean; onDone: () => void }) {
@@ -98,7 +99,7 @@ function MovementForm({ online }: { online: boolean }) {
     <h2>入出金</h2>
     <p className="fine-print">売上以外でドロアの現金を出し入れしたときに記録します（両替・釣銭の補充・小口の支払いなど）。</p>
     <div className="segmented" role="radiogroup" aria-label="入出金の種類">{(["pay-in", "pay-out"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => setType(t)}>{EVENT_LABEL[t]}</button>)}</div>
-    <label>金額<input inputMode="numeric" type="number" min={1} step={1} value={amount} onChange={e => setAmount(e.target.value)}/></label>
+    <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7}/></label>
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
     {error && <p className="alert" role="alert">{error}</p>}
     <button disabled={!online || busy || !valid || !ready}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
@@ -108,8 +109,8 @@ function MovementForm({ online }: { online: boolean }) {
 function DenominationInput({ value, onChange }: { value: Record<string, number>; onChange: (value: Record<string, number>) => void }) {
   return <div className="table-scroll"><table className="management-table denomination-table">
     <thead><tr><th>金種</th><th>枚数</th><th>金額</th></tr></thead>
-    <tbody>{DENOMINATIONS.map(d => <tr key={d}><th>{yen(d)}</th><td><input aria-label={`${yen(d)}の枚数`} inputMode="numeric" type="number" min={0} max={10000} step={1} value={value[String(d)] || ""} placeholder="0"
-      onChange={e => { const n = Number(e.target.value); onChange({ ...value, [String(d)]: Number.isSafeInteger(n) && n >= 0 ? Math.min(n, 10000) : 0 }); }}/></td><td>{yen(d * (value[String(d)] || 0))}</td></tr>)}</tbody>
+    <tbody>{DENOMINATIONS.map(d => <tr key={d}><th>{yen(d)}</th><td><NumericInput label={`${yen(d)}の枚数`} maxLength={5} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0"
+      onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), 10000) })}/></td><td>{yen(d * (value[String(d)] || 0))}</td></tr>)}</tbody>
     <tfoot><tr><th>合計</th><td></td><td><strong>{yen(countCash(value))}</strong></td></tr></tfoot>
   </table></div>;
 }
@@ -146,7 +147,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
     <p className="fine-print">営業を締めます。精算後は会計とセルフ注文が止まり、この営業の金額は修正できません。Squareの決済確認待ちが残っていると精算できません。</p>
     <DenominationInput value={count} onChange={setCount}/>
     <Difference counted={counted} expected={expected}/>
-    <label>繰越準備金（次の営業のためドロアに残す額）<input inputMode="numeric" type="number" min={0} max={counted} step={1} value={carry} onChange={e => setCarry(e.target.value)}/></label>
+    <label>繰越準備金（次の営業のためドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
     <p className="register-deposit">銀行預入金（ドロアから抜く額）<strong>{valid ? yen(counted - carryOver) : "繰越準備金は実現金残高以下にしてください"}</strong></p>
     {error && <p className="alert" role="alert">{error}</p>}
     <button className="wide" disabled={!online || busy || !valid || !ready} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>

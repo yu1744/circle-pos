@@ -1,0 +1,74 @@
+"use client";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Delete } from "lucide-react";
+
+/**
+ * 画面上のテンキー。PC・タブレットではOSのキーボードを出さず、決まった位置のテンキーで数字を入れる。
+ * スマートフォン幅ではテンキーを出さず、OSの数字キーボードに任せる（画面が狭く、テンキーを置く場所がないため）。
+ * 物理キーボードからの入力はどちらでもそのまま使える。
+ */
+const WIDE = "(min-width: 701px)";
+function subscribe(callback: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+export function useKeypadEnabled() {
+  return useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => false);
+}
+
+type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string };
+type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target> };
+const KeypadContext = createContext<Context | null>(null);
+
+export function KeypadProvider({ children }: { children: ReactNode }) {
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const targets = useRef(new Map<string, Target>());
+  return <KeypadContext.Provider value={{ activeId, activate: setActiveId, targets: targets.current }}>{children}</KeypadContext.Provider>;
+}
+
+/** 数字だけを受け付ける入力欄。フォーカスした欄がテンキーの入力先になる。 */
+export function NumericInput({ value, onChange, label, maxLength = 8, password = false, autoFocus = false, placeholder, className }:
+  { value: string; onChange: (value: string) => void; label: string; maxLength?: number; password?: boolean; autoFocus?: boolean; placeholder?: string; className?: string }) {
+  const context = useContext(KeypadContext);
+  const keypad = useKeypadEnabled();
+  const id = useId();
+  const latest = useRef({ value, onChange, maxLength, label });
+  latest.current = { value, onChange, maxLength, label };
+  useLayoutEffect(() => {
+    if (!context) return;
+    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label });
+    return () => { context.targets.delete(id); };
+  }, [context, id, maxLength, label]);
+  useEffect(() => { if (autoFocus && context) context.activate(id); }, [autoFocus, context, id]);
+  const active = context?.activeId === id;
+  return <input id={id} aria-label={label} className={`${className ?? ""} ${active && keypad ? "keypad-target" : ""}`} type={password ? "password" : "text"}
+    inputMode={keypad ? "none" : "numeric"} autoComplete="off" value={value} placeholder={placeholder} autoFocus={autoFocus && !keypad}
+    onFocus={() => context?.activate(id)}
+    onChange={e => onChange(e.target.value.replace(/\D/g, "").slice(0, maxLength))}/>;
+}
+
+/** テンキー本体。押してもフォーカスを奪わず、最後に選んだ入力欄へ数字を入れる。 */
+export function Keypad({ quick }: { quick?: { label: string; value: string }[] }) {
+  const context = useContext(KeypadContext);
+  const keypad = useKeypadEnabled();
+  if (!context || !keypad) return null;
+  const target = context.activeId ? context.targets.get(context.activeId) : undefined;
+  const apply = (next: (value: string) => string) => { if (target) target.onChange(next(target.value()).replace(/\D/g, "").slice(0, target.maxLength)); };
+  const key = (label: ReactNode, next: (value: string) => string, className = "", aria?: string) =>
+    <button type="button" className={`keypad-key ${className}`} aria-label={aria} disabled={!target}
+      onPointerDown={e => e.preventDefault()} onClick={() => apply(next)}>{label}</button>;
+  // 先頭の0は残さない（「0」→「05」にならないように）。
+  const digit = (d: string) => (value: string) => (value === "0" ? "" : value) + d;
+  return <div className="keypad" role="group" aria-label="テンキー">
+    <p className="keypad-target-label">{target ? <>入力先：<b>{target.label}</b></> : "入力欄を選んでください"}</p>
+    {quick && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}
+    <div className="keypad-grid">
+      {["7", "8", "9", "4", "5", "6", "1", "2", "3"].map(d => <span key={d}>{key(d, digit(d))}</span>)}
+      {key("0", digit("0"))}
+      {key("00", value => value === "" || value === "0" ? value : value + "00")}
+      {key(<Delete size={22}/>, value => value.slice(0, -1), "", "1文字消す")}
+    </div>
+    {key("クリア", () => "", "clear")}
+  </div>;
+}

@@ -7,6 +7,7 @@ import { useOnline } from "@/hooks/use-live";
 import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
+import { Keypad, NumericInput } from "./keypad";
 import type { Staff } from "@/types/order";
 
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 8);
@@ -46,8 +47,9 @@ export function StaffBar() {
       confirmDisabled={!staffCodeSchema.safeParse(code).success || !staffPinSchema.safeParse(pin).success}
       onCancel={() => setOpen(false)} onConfirm={signIn}>
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); if (staffCodeSchema.safeParse(code).success && staffPinSchema.safeParse(pin).success) void signIn(); }}>
-        <label className="modal-field">ID<input inputMode="numeric" autoComplete="off" value={code} onChange={e => setCode(digits(e.target.value))} autoFocus/></label>
-        <label className="modal-field">パス<input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e => setPin(digits(e.target.value))}/></label>
+        <label className="modal-field">ID<NumericInput label="ID" value={code} onChange={setCode} autoFocus/></label>
+        <label className="modal-field">パス<NumericInput label="パス" value={pin} onChange={setPin} password/></label>
+        <Keypad/>
         <button type="submit" hidden/>
       </form>
       {error && <p className="alert" role="alert">{error}</p>}

@@ -6,10 +6,14 @@ import { useLive, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { StaffBar } from "./staff";
+import { Keypad, NumericInput } from "./keypad";
+import { Pager } from "./pager";
+import { usePaging } from "@/hooks/use-paging";
 import { post } from "./session";
 import { ConfirmDialog, Elapsed, Empty, LiveStatus, yen } from "./ui";
 import type { Order } from "@/types/order";
 
+const ORDER_ROW_HEIGHT = 100;
 export function Cashier() {
   const live = useLive("orders", true); const online = useOnline();
   const register = useRegisterState(); const registerOpen = !!register.data?.sessionId;
@@ -20,7 +24,9 @@ export function Cashier() {
   const ready = live.data.filter(o => o.kitchenStatus === "ready" && o.fulfillmentStatus === "pending");
   const orders = live.data.filter(o => o.callNumber.toLowerCase().includes(search.toLowerCase()));
   const order = live.data.find(o => o.id === selected);
-  return <><StaffBar/><div className="cashier-summary"><span className="pill">全注文 <b>{live.data.length}</b> 件 ／ 受取待ち {ready.length} 件</span><p>呼出番号を確認してから、お会計に進んでください。</p></div><LiveStatus {...live}/>{!register.loading && !registerOpen && <p className="alert" role="status">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</p>}{register.error && <p className="alert" role="alert">{register.error}</p>}{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><input placeholder="呼出番号で検索（例: A-01）" aria-label="呼出番号で検索" value={search} onChange={e => setSearch(e.target.value)}/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list">{orders.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : o.paymentStatus === "refunded" ? "取消済み" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} registerOpen={registerOpen} staffToken={staff?.token ?? null} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選択します。</Empty>}</section></div></>;
+  // 一覧はスクロールさせず、ページ送りで切り替える。行の高さは CSS の .order-row と揃える。
+  const paging = usePaging(orders, ORDER_ROW_HEIGHT, search);
+  return <><StaffBar/><div className="cashier-summary"><span className="pill">全注文 <b>{live.data.length}</b> 件 ／ 受取待ち {ready.length} 件</span><p>呼出番号を確認してから、お会計に進んでください。</p></div><LiveStatus {...live}/>{!register.loading && !registerOpen && <p className="alert" role="status">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</p>}{register.error && <p className="alert" role="alert">{register.error}</p>}{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><input placeholder="呼出番号で検索（例: A-01）" aria-label="呼出番号で検索" value={search} onChange={e => setSearch(e.target.value)}/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list paged" ref={paging.ref}>{paging.visible.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : o.paymentStatus === "refunded" ? "取消済み" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}{orders.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} registerOpen={registerOpen} staffToken={staff?.token ?? null} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選択します。</Empty>}</section></div></>;
 }
 function PaymentPanel({ order, enabled, registerOpen, staffToken, onBack, onComplete }: { order: Order; enabled: boolean; registerOpen: boolean; staffToken: string | null; onBack: () => void; onComplete: () => void }) {
   const [busy, setBusy] = useState(false); const guard = useRef(false);
@@ -71,7 +77,8 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, onBack, onComp
       onCancel={() => setCashConfirm(false)}
       onConfirm={async () => { if (await action("cash-payment", withStaff())) setCashConfirm(false); }}>
       <p><strong className="modal-number">{order.callNumber}</strong> ／ お会計 <strong>{yen(order.totalAmount)}</strong></p>
-      <label className="modal-field">お預かり金額（任意）<input inputMode="numeric" type="number" min={order.totalAmount} step="1" value={cash} onChange={e => setCash(e.target.value)} placeholder={String(order.totalAmount)} autoFocus/></label>
+      <label className="modal-field">お預かり金額（任意）<NumericInput label="お預かり金額" value={cash} onChange={setCash} maxLength={7} placeholder={String(order.totalAmount)} autoFocus/></label>
+      <Keypad quick={[{ label: "ちょうど", value: String(order.totalAmount) }, ...[1000, 5000, 10000].filter(v => v > order.totalAmount).map(v => ({ label: yen(v), value: String(v) }))]}/>
       {cash && <p className="modal-change">お釣り <strong>{cashValid ? yen(received - order.totalAmount) : "お預かり額が不足しています"}</strong></p>}
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
