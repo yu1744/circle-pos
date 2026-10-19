@@ -41,6 +41,11 @@ service cloud.firestore {
       allow read: if roleIn(['kiosk']);
       allow write: if false;
     }
+    // 番号札プリンタの状態（最後の問い合わせ時刻・印刷待ちの件数）。印刷予約（printJobs）自体はサーバーのみ。
+    match /printerStatus/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

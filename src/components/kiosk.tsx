@@ -26,7 +26,7 @@ export function Kiosk() {
   const shown = visibleProducts.filter(p => !activeCategory || (p.category || "未分類") === activeCategory);
   const paging = usePaging(shown, { itemHeight: visibleProducts.some(p => p.imageUrl) ? 260 : 150, minWidth: 220, gap: 12 }, activeCategory);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [receipt, setReceipt] = useState<{ callNumber: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ callNumber: string; printing?: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [remaining, setRemaining] = useState(8);
   const [busy, setBusy] = useState(false);
@@ -63,7 +63,7 @@ export function Kiosk() {
     try {
       const request = pending ?? { requestId: crypto.randomUUID(), items: entries.map(([productId, quantity]) => ({ productId, quantity })) };
       sessionStorage.setItem("krc-pending-order", JSON.stringify(request)); setPending(request);
-      const result = await post<{ callNumber: string }>("/api/orders", request);
+      const result = await post<{ callNumber: string; printing?: boolean }>("/api/orders", request);
       sessionStorage.removeItem("krc-pending-order"); setPending(null); setReceipt(result); setConfirming(false); setRemaining(8);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 400 || e.status === 409)) {
@@ -72,7 +72,7 @@ export function Kiosk() {
     }
     finally { guard.current = false; setBusy(false); }
   }
-  if (receipt) return <section className="receipt order-done" aria-live="polite"><DoneMark/><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number">{receipt.callNumber}</strong><p>番号を覚えて、お呼出しまでお待ちください。<br/><b>お会計は商品のお受け取り時です。</b></p>{waitMinutes !== null && <p className="wait-estimate"><Clock3 size={20}/>調理完了まで 約{waitMinutes}分（目安）</p>}<div className="return-timer"><span className="pill">{Math.max(0, remaining)}秒後に注文画面へ戻ります</span><span className="return-bar" aria-hidden="true"><i/></span></div></section>;
+  if (receipt) return <section className="receipt order-done" aria-live="polite"><DoneMark/><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number">{receipt.callNumber}</strong>{receipt.printing ? <p className="ticket-notice"><b>番号札をお取りください</b></p> : null}<p>番号を覚えて、お呼出しまでお待ちください。<br/><b>お会計は商品のお受け取り時です。</b></p>{waitMinutes !== null && <p className="wait-estimate"><Clock3 size={20}/>調理完了まで 約{waitMinutes}分（目安）</p>}<div className="return-timer"><span className="pill">{Math.max(0, remaining)}秒後に注文画面へ戻ります</span><span className="return-bar" aria-hidden="true"><i/></span></div></section>;
   // 結果未確認の注文があるときは、その確認を優先する（サーバー側で同じ注文として扱われる）。
   if (!register.loading && !register.data?.sessionId && !pending) return <section className="kiosk-closed" role="status"><Store size={72} strokeWidth={1.5}/><h2>ただいま準備中です</h2><p>{register.error ? "受付状況を確認できません。スタッフにお声がけください。" : "注文の受付開始まで、しばらくお待ちください。"}</p></section>;
   if (confirming) return <section className="order-confirm management-panel"><h2>ご注文内容の確認</h2><p>商品・数量・合計金額をご確認ください。まだ注文は確定していません。</p><LiveStatus {...live}/><div className="detail-items">{entries.map(([id, quantity]) => { const product = live.data.find(p => p.id === id); return <div key={id}><span>{product?.name || "販売終了の商品"}<small>× {quantity}</small></span><b>{yen((product?.price ?? 0) * quantity)}</b></div>; })}</div><div className="cart-total"><span>合計（税込）</span><strong>{yen(total)}</strong></div>{invalid && <p className="alert">販売終了の商品があります。商品選択に戻って確認してください。</p>}{error && <p className="alert" role="alert">{error}</p>}<div className="payment-actions"><button disabled={busy || !!pending} className="secondary" onClick={() => setConfirming(false)}>商品選択に戻る</button><button disabled={busy || !online || !restored || !count || (!pending && (!live.fresh || invalid))} onClick={submit}>{busy ? "注文を確認しています…" : pending ? "注文結果を確認" : "注文を確定する"}</button></div><p className="fine-print">お支払いは受付・レジでお願いします。</p></section>;

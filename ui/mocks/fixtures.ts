@@ -9,6 +9,7 @@ export type Fixtures = {
   registerState?: RegisterState; session?: RegisterSession | null; events?: RegisterEvent[]; history?: RegisterSession[];
   staff?: Staff[]; currentStaff?: CurrentStaff | null;
   waitMinutes?: number | null;
+  printers?: { id: string; lastSeenAt: number; waiting?: number; lastError?: string; lastErrorAt?: number }[];
   /** post() が返す値。パスごとに指定する。 */
   responses?: Record<string, unknown>;
 };
