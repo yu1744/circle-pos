@@ -34,7 +34,6 @@ export function MenuManager() {
   const keypad = useKeypadEnabled();
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-    <p className="notice">変更は保存後に注文画面へ反映されます。過去の注文の商品名・価格は変わりません。</p>
     <LiveStatus {...live}/>
     {message && <p className="success-message" role="status">{message}</p>}
     <div className="management-layout"><section className="management-panel">
@@ -62,7 +61,6 @@ export function MenuManager() {
           <label>カテゴリ<input name="category" defaultValue={selected.category ?? ""} maxLength={50} list="menu-categories"/></label>
           <datalist id="menu-categories">{[...new Set(live.data.map(p => p.category).filter(Boolean))].map(c => <option key={c} value={c}/>)}</datalist>
           <NumericField name="stock" label="残数（空欄で制限なし）" defaultValue={selected.stock} placeholder="制限なし"/>
-          {typeof selected.stock === "number" && <p className="fine-print">開いた時点の残数です。編集中に注文が入って減った分は、残数を変えずに保存すればそのまま残ります。</p>}
           <NumericField name="sortOrder" label="表示順（小さい順）" defaultValue={selected.sortOrder}/>
           <label>画像URL（任意・HTTPS）<input name="imageUrl" type="url" defaultValue={selected.imageUrl ?? ""} maxLength={2048}/></label>
           <label>消費税率<select name="taxRate" defaultValue={String(selected.taxRate ?? DEFAULT_TAX_RATE)}><option value="8">8%（軽減税率：持ち帰りの飲食料品など）</option><option value="10">10%（標準税率：酒類・飲食料品以外・店内飲食など）</option></select></label>

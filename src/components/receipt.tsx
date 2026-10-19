@@ -42,7 +42,7 @@ export function ReceiptPanel({ order, staffToken, onClose }: { order: Order; sta
       <label>宛名<input value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="空欄なら「上様」"/></label>
       <label>但し書き<input value={note} maxLength={40} onChange={e => setNote(e.target.value)}/></label>
     </div>
-    {(!STORE_NAME || !REGISTRATION_NUMBER) && <p className="alert" role="status">店舗名または登録番号が未設定です（NEXT_PUBLIC_STORE_NAME / NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER）。設定するまで、インボイスの記載事項を満たしません。</p>}
+    {(!STORE_NAME || !REGISTRATION_NUMBER) && <p className="alert" role="status">店舗名または登録番号が未設定です。インボイスとして使えないため、管理者に設定を依頼してください。</p>}
     <div className="receipt-paper" ref={ref}>
       <h3>領収書{count > 1 && <span className="receipt-reissue">（再発行）</span>}</h3>
       <p className="receipt-to"><b>{name.trim() || "上様"}</b></p>

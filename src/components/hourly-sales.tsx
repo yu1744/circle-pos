@@ -12,7 +12,7 @@ export function HourlySales({ report }: { report: SalesReport }) {
   const selected = hours[selectedHour];
   return <section className="management-panel">
     <div className="section-title"><h2>1時間ごとの売上</h2><label>表示日<input type="date" value={date} min={report.from} max={report.to} onChange={event => setDate(event.target.value)}/></label></div>
-    <p>会計完了時刻（日本時間）で集計。棒を選ぶと内訳を表示します。</p>
+    <p>棒を選ぶと内訳を表示します。</p>
     {validDate ? <>
       <p className="hourly-scale">売上（税込）／グラフ上端：{yen(maximum === 1 && !hours.some(row => row.amount) ? 0 : maximum)}</p>
       <div className="table-scroll"><div className="hourly-chart" role="group" aria-label={`${date}の時間別売上グラフ`}>

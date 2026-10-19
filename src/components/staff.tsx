@@ -46,7 +46,6 @@ export function StaffManager() {
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で、責任者 {managerNames} のIDとパスに切り替えてください。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
-    <p className="notice">会計・取消・キャンセル・レジ開け・入出金・点検・精算は、切り替え中の担当者の名前で記録されます。担当者を削除・無効にしても、過去の記録の名前は残ります。自分のパスは、画面上部の「パス変更」から今のパスを入れて変更できます。</p>
     {error && <p className="alert" role="alert">{error}</p>}
     {message && <p className="success-message" role="status">{message}</p>}
     <div className="management-layout">
