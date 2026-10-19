@@ -5,7 +5,7 @@ import { useOnline } from "@/hooks/use-live";
 import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
-import { Keypad, NumericInput } from "./keypad";
+import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import type { Staff } from "@/types/order";
 
 
@@ -29,7 +29,9 @@ export function StaffManager() {
   }
   const nextOrder = list.data.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
   const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success;
-  return <>
+  // テンキーは本文の下ではなく右の列に置く（下に積むと画面がスクロールしてしまう）。
+  const keypad = useKeypadEnabled();
+  return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <CashierNav/>
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で責任者のIDとパスを入力してください。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
@@ -50,10 +52,9 @@ export function StaffManager() {
         <label>パス（数字4〜8桁）<NumericInput label="新しい担当者のパス" kind="code" password value={form.pin} onChange={pin => setForm({ ...form, pin })}/></label>
         <label className="checkbox"><input type="checkbox" checked={form.manager || noManager} disabled={noManager} onChange={e => setForm({ ...form, manager: e.target.checked })}/>責任者（会計の取消・入出金・精算・担当者管理ができる）</label>
         <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : "登録する"}</button>
-        <Keypad/>
       </form>
     </div>
-  </>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
 }
 function StaffRow({ staff, disabled, onSave }: { staff: Staff; disabled: boolean; onSave: (data: Input) => Promise<boolean> }) {
   const [name, setName] = useState(staff.name);
