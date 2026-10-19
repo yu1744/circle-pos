@@ -63,7 +63,7 @@ export function MenuManager() {
           <NumericField name="stock" label="残数（空欄で制限なし）" defaultValue={selected.stock} placeholder="制限なし"/>
           <NumericField name="sortOrder" label="表示順（小さい順）" defaultValue={selected.sortOrder}/>
           <label>画像URL（任意・HTTPS）<input name="imageUrl" type="url" defaultValue={selected.imageUrl ?? ""} maxLength={2048}/></label>
-          <label>消費税率<select name="taxRate" defaultValue={String(selected.taxRate ?? DEFAULT_TAX_RATE)}><option value="8">8%（軽減税率：持ち帰りの飲食料品など）</option><option value="10">10%（標準税率：酒類・飲食料品以外・店内飲食など）</option></select></label>
+          <label>消費税率<select name="taxRate" defaultValue={String(selected.taxRate ?? DEFAULT_TAX_RATE)}><option value="8">8%（軽減税率）</option><option value="10">10%（標準税率）</option></select></label>
           <label>販売状態<select name="availability" defaultValue={selected.isHidden ? "hidden" : selected.isAvailable ? "available" : "soldout"}><option value="available">販売中</option><option value="soldout">売り切れ（注文画面に表示）</option><option value="hidden">販売停止（注文画面から非表示）</option></select></label>
         </fieldset>
         {error && <p className="alert" role="alert">{error}</p>}

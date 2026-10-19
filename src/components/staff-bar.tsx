@@ -63,9 +63,9 @@ export function StaffBar({ required = true }: { required?: boolean }) {
   return <div className={`staff-bar ${staff ? "" : "unselected"}`}>
     <UserRound size={20}/>
     <span className="staff-bar-name">担当者：<b>{staff ? staff.staffName : "未設定"}</b>{isManager && <span className="manager-badge">責任者</span>}</span>
-    <button type="button" className={staff ? "secondary" : ""} disabled={!online} onClick={() => { reset(); setOpen(true); }}>{staff ? "担当者を切り替える" : "IDとパスを入力"}</button>
+    <button type="button" className={staff ? "secondary" : ""} disabled={!online} onClick={() => { reset(); setOpen(true); }}>{staff ? "切り替え" : "IDとパスを入力"}</button>
     {staff && <button type="button" className="secondary" onClick={() => { setCurrentPin(""); setNextPin(""); setNextConfirm(""); setChangeError(""); setChanged(false); setChangeOpen(true); }}>パス変更</button>}
-    {staff && <button type="button" className="secondary" onClick={signOut}>担当を外れる</button>}
+    {staff && <button type="button" className="secondary" onClick={signOut}>外れる</button>}
     {changed && <span role="status">パスを変更しました。</span>}
     {!staff && !required && <span>担当者のIDとパスを入力すると、会計やレジ操作ができます。</span>}
     {list.error && <span role="alert">{list.error}</span>}

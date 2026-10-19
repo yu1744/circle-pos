@@ -7,6 +7,11 @@ import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
+import { Pager } from "./pager";
+import { usePaging } from "@/hooks/use-paging";
+
+/** 一覧の1行の高さ。ページ送りの件数計算とCSSで同じ値を使う。 */
+const STAFF_ROW_HEIGHT = 120;
 import type { Staff } from "@/types/order";
 
 type Input = { name: string; code: string; pin: string; active: boolean; manager: boolean; sortOrder: number };
@@ -36,6 +41,7 @@ export function StaffManager() {
     finally { guard.current = false; setBusy(false); }
   }
   const save = (id: string, data: Input, done: string) => request(`/api/staff/${id}`, data, "POST", done);
+  const paging = usePaging(list.data, { itemHeight: STAFF_ROW_HEIGHT });
   const nextOrder = list.data.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
   const weakNew = (form.manager || noManager) && staffPinSchema.safeParse(form.pin).success && weakPin(form.pin);
   const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success && !weakNew;
@@ -53,8 +59,9 @@ export function StaffManager() {
         <h2>登録済みの担当者（{list.data.length}人）</h2>
         {list.error && <p className="alert" role="alert">{list.error}</p>}
         {!list.loading && !list.data.length && <p className="empty">まだ登録されていません。</p>}
-        <div className="staff-list">{list.data.map(s => <StaffRow key={s.id} staff={s} self={s.id === current?.staffId} disabled={!online || busy || !canEdit} busy={busy}
+        <div className="staff-list paged" ref={paging.ref}>{paging.visible.map(s => <StaffRow key={s.id} staff={s} self={s.id === current?.staffId} disabled={!online || busy || !canEdit} busy={busy} onError={setError}
           onSave={(data, done) => save(s.id, data, done)} onDelete={() => request(`/api/staff/${s.id}`, {}, "DELETE", `「${s.name}」を削除しました。`)}/>)}</div>
+        {list.data.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
       </section>
       <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (!validNew) return; const failed = await save(crypto.randomUUID(), { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder }, `「${form.name.trim()}」を登録しました。`); if (failed) setError(failed); else setForm({ name: "", code: "", pin: "", manager: false }); }}>
         <h2>担当者を登録</h2>
@@ -70,14 +77,15 @@ export function StaffManager() {
 }
 
 type Modal = "edit" | "pin" | "delete" | null;
-function StaffRow({ staff, self, disabled, busy, onSave, onDelete }: { staff: Staff; self: boolean; disabled: boolean; busy: boolean; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
+function StaffRow({ staff, self, disabled, busy, onSave, onDelete, onError }: { staff: Staff; self: boolean; disabled: boolean; busy: boolean; onError: (message: string) => void; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
   const [modal, setModal] = useState<Modal>(null);
   const [name, setName] = useState(staff.name); const [code, setCode] = useState(staff.code ?? ""); const [manager, setManager] = useState(Boolean(staff.manager));
   const [pin, setPin] = useState(""); const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
   const base: Input = { name: staff.name, code: staff.code, pin: "", active: staff.active, manager: Boolean(staff.manager), sortOrder: staff.sortOrder };
   function open(next: Modal) { setName(staff.name); setCode(staff.code ?? ""); setManager(Boolean(staff.manager)); setPin(""); setConfirmPin(""); setError(""); setModal(next); }
-  async function run(action: () => Promise<string | null>) { setError(""); const failed = await action(); if (failed) setError(failed); else setModal(null); }
+  // モーダルの中の操作はモーダルに、一覧から直接の操作（無効化など）は画面上部にエラーを出す（行の高さを変えない）。
+  async function run(action: () => Promise<string | null>) { setError(""); const failed = await action(); if (failed) { if (modal) setError(failed); else onError(failed); } else setModal(null); }
   const editValid = name.trim() !== "" && staffCodeSchema.safeParse(code).success && (name.trim() !== staff.name || code !== staff.code || manager !== Boolean(staff.manager));
   const pinWeak = Boolean(staff.manager) && staffPinSchema.safeParse(pin).success && weakPin(pin);
   const pinValid = staffPinSchema.safeParse(pin).success && pin === confirmPin && !pinWeak;
@@ -96,8 +104,6 @@ function StaffRow({ staff, self, disabled, busy, onSave, onDelete }: { staff: St
       <button type="button" className="secondary" disabled={disabled || !staff.code || (self && staff.active)} title={self && staff.active ? "自分自身は無効にできません" : undefined} onClick={() => run(() => onSave({ ...base, active: !staff.active }, `「${staff.name}」を${staff.active ? "無効" : "有効"}にしました。`))}>{staff.active ? "無効にする" : "有効に戻す"}</button>
       <button type="button" className="secondary danger" disabled={disabled || self} title={self ? "自分自身は削除できません" : undefined} onClick={() => open("delete")}>削除</button>
     </div>
-    {self && <p className="staff-row-note">いま操作している担当者です。自分自身は無効化・削除できません。</p>}
-    {error && !modal && <p className="alert staff-row-note" role="alert">{error}</p>}
     <ConfirmDialog open={modal === "edit"} title={`「${staff.name}」を編集`} confirmLabel="保存する" busy={busy} confirmDisabled={!editValid}
       onCancel={() => setModal(null)} onConfirm={() => run(() => onSave({ ...base, name: name.trim(), code, manager }, `「${name.trim()}」を保存しました。`))}>
       <label className="modal-field">名前<input value={name} maxLength={40} onChange={e => setName(e.target.value)}/></label>

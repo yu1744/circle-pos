@@ -124,8 +124,8 @@ function ManualDialog({ open, initial, onClose }: { open: boolean; initial: Manu
     onClick={event => { if (event.target === ref.current) onClose(); }}>
     <div className="modal-body">
       <div className="manual-modal-head"><h2 id={titleId}>使い方：{manual.title}</h2><button type="button" className="text-button" aria-label="閉じる" onClick={onClose}><X size={22}/></button></div>
-      <nav className="manual-switch" aria-label="ほかの画面の使い方">{MANUAL_ORDER.map(k => <button type="button" key={k} className={k === key ? "" : "secondary"} aria-pressed={k === key} onClick={() => { setKey(k); if (ref.current) ref.current.scrollTop = 0; }}>{MANUALS[k].title}</button>)}</nav>
-      <ManualContent manual={manual}/>
+      <nav className="manual-switch" aria-label="ほかの画面の使い方">{MANUAL_ORDER.map(k => <button type="button" key={k} className={k === key ? "" : "secondary"} aria-pressed={k === key} onClick={() => { setKey(k); ref.current?.querySelector(".manual-scroll")?.scrollTo({ top: 0 }); }}>{MANUALS[k].title}</button>)}</nav>
+      <div className="manual-scroll"><ManualContent manual={manual}/></div>
       <div className="manual-modal-foot"><button type="button" onClick={onClose}>閉じる</button></div>
     </div>
   </dialog>;

@@ -398,11 +398,13 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .hourly-detail { margin: 16px 0; padding: 12px; background: var(--accent-soft); }
 
 /* Confirmation modal (window.confirm の置き換え) */
-.modal { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink); overflow: hidden auto; }
+/* ダイアログは内容によらず同じ大きさに固定する（ボタンの位置が毎回同じになり、タッチで押しやすい）。中身が多いときは中だけをスクロールする。 */
+.modal { width: min(880px, calc(100vw - 32px)); height: min(700px, calc(100dvh - 32px)); margin: auto; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink); overflow: hidden; }
 .modal::backdrop { background: rgba(14, 22, 33, .58); }
-.modal-body { padding: 24px; background: white; border: 1px solid var(--line); border-top: 4px solid #bc7711; }
+.modal-body { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; padding: 24px; background: white; border: 1px solid var(--line); border-top: 4px solid #bc7711; }
+.modal-body > * { flex-shrink: 0; }
 .modal-body h2 { font-size: 19px; }
-.modal-text { display: grid; gap: 10px; margin: 14px 0 22px; color: var(--muted); font-size: 14px; }
+.modal-text { flex: 1 1 0; min-height: 0; overflow: hidden auto; display: grid; gap: 10px; align-content: start; margin: 14px 0 16px; color: var(--muted); font-size: 14px; }
 .modal-number { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; }
 .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions button { min-height: 56px; }
@@ -441,7 +443,6 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 }
 
 /* Manual (操作マニュアル) */
-.manual-modal { width: min(720px, calc(100vw - 32px)); }
 .manual-modal .modal-body { border-top-color: var(--accent); }
 .manual-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .manual-modal-head .text-button { padding: 8px; color: var(--muted); }
@@ -484,7 +485,8 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .staff-bar.unselected { border-left-color: #c08210; background: #fff7e5; }
 .staff-bar-name { font-size: 15px; }
 .staff-bar-name b { font-size: 17px; }
-.staff-bar button { min-height: 44px; padding: 8px 14px; }
+/* 担当者欄の直下のボタンだけに効かせる（中のダイアログのテンキーのキーには効かせない） */
+.staff-bar > button { min-height: 44px; padding: 8px 14px; }
 .staff-sign-in { display: grid; gap: 12px; }
 .staff-bar a { color: var(--accent); }
 .staff-list { display: grid; gap: 8px; }
@@ -497,12 +499,14 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 :root { --keypad-width: 336px; }
 .keypad { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 14px; background: white; border: 1px solid var(--line); user-select: none; }
 /* キーの上の空き：画面ごとの情報。入力中の欄と値は、その下に1行だけ出す。 */
-.keypad-info { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.keypad > * { flex-shrink: 0; }
+.keypad > .keypad-info { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
 .keypad:not(:has(.keypad-info)) { justify-content: flex-end; }
 .keypad-display { flex: 0 0 auto; max-height: 64px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 12px; background: #f3f5f7; border: 1px solid var(--line); border-radius: 4px; }
 .keypad-display-label { min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keypad-display strong { flex-shrink: 0; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.keypad-display strong.empty { color: #9aa4ae; }
+/* 「データなし」表示の .empty と名前が衝突しないよう is-empty にする */
+.keypad-display strong.is-empty { color: #9aa4ae; }
 .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .keypad-grid span, .keypad-quick span { display: contents; }
 .keypad-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -517,10 +521,10 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .keypad-layout-main { min-width: 0; }
 .keypad-dock { position: sticky; top: 84px; height: calc(100dvh - 184px); min-height: 520px; }
 /* ダイアログ：中身を左、テンキーを右の列に置く */
-.modal:has(.modal-text > .keypad) { width: min(860px, calc(100vw - 32px)); }
 .modal-text:has(> .keypad) { display: grid; grid-template-columns: minmax(0, 1fr) var(--keypad-width); column-gap: 20px; row-gap: 10px; align-content: start; }
 .modal-text:has(> .keypad) > * { grid-column: 1; }
-.modal-text > .keypad { grid-column: 2; grid-row: 1 / span 20; height: auto; min-height: 480px; padding: 0; border: 0; }
+.modal-text:has(> .keypad) { overflow: hidden; }
+.modal-text > .keypad { grid-column: 2; grid-row: 1 / span 20; height: 100%; min-height: 0; padding: 0; border: 0; }
 @media (max-width: 700px) {
   .keypad-layout { grid-template-columns: 1fr; }
 }
@@ -590,7 +594,6 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 /* 割引・領収書 */
 .discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
-.modal-wide { width: min(640px, calc(100vw - 32px)); }
 .receipt-panel { display: grid; gap: 14px; margin-top: 14px; }
 .receipt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .receipt-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -679,11 +682,91 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .detail-items > div { font-size: 17px; }
   .denomination-table input { min-height: 56px; max-width: 160px; font-size: 22px; }
   .management-table { font-size: 15px; }
-  .section-nav .staff-bar button, .staff-bar button { min-height: 48px; font-size: 15px; }
+  .staff-bar > button { min-height: 48px; font-size: 15px; }
   .alert, .success-message, .button-reason { font-size: 15px; }
   .modal-text { font-size: 15px; }
 }
 /* マニュアルのダイアログ内で、ほかの画面の使い方に切り替える */
 .manual-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.manual-switch button { min-height: 40px; padding: 6px 12px; font-size: 13px; }
+.manual-switch button { min-height: 48px; padding: 8px 14px; font-size: 14px; }
 .manual-modal-foot { justify-content: flex-end; }
+
+/* マニュアル・領収書など、中身の多いダイアログは中だけをスクロールする */
+.manual-scroll, .modal-body > .receipt-panel { flex: 1 1 0; min-height: 0; overflow: hidden auto; }
+.manual-modal-foot { margin-top: 16px; }
+/* タブの行に入る担当者欄は小さくまとめ、タブと1行に収める（ボタンはタッチできる高さを保つ） */
+.main.tabbed .section-nav { flex-wrap: nowrap; }
+.main.tabbed .section-tabs { flex-wrap: nowrap; min-width: 0; }
+.main.tabbed .section-tabs a { padding: 0 14px; white-space: nowrap; }
+.section-nav .staff-bar { flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
+.section-nav .staff-bar > span:not(.staff-bar-name) { display: none; }
+.section-nav .staff-bar > button { min-height: 48px; padding: 6px 12px; font-size: 14px; }
+.section-nav .staff-bar-name b { font-size: 16px; }
+@media (max-width: 1100px) {
+  .main.tabbed .section-tabs a { padding: 0 10px; font-size: 15px; }
+  .section-nav .staff-bar > svg { display: none; }
+}
+/* 受付・会計の明細：タブレットの高さで支払いボタンまで収まるよう詰める。3列のときは一覧が見えているので「一覧に戻る」は出さない。 */
+@media (min-width: 701px) {
+  .order-detail-panel { padding: 20px; }
+  .detail-heading { padding-bottom: 12px; }
+  .detail-heading h2 { font-size: 34px; }
+  .detail-items { min-height: 0; padding: 4px 0 12px; }
+  .detail-items > div { padding: 10px 0; }
+  .payment-total { padding: 14px 20px; margin: 0 -20px 16px; }
+  .payment-total strong { font-size: 40px; }
+  .receipt-columns { margin: 0 -20px; padding: 8px 20px; }
+}
+@media (min-width: 1101px) {
+  .cashier-layout.with-keypad .order-detail-panel > .back { display: none; }
+}
+/* メニュー管理の編集フォームは2列にして、1画面に収める */
+@media (min-width: 701px) {
+  .management-form fieldset { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .management-form fieldset > label:first-child { grid-column: 1 / -1; }
+}
+/* 入力表示の値は1行に収め、はみ出す分は … で切る */
+.keypad-display strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 情報欄は、収まらない部分を下に向かって薄くして、途中で切れた行が重なって見えないようにする */
+.keypad > .keypad-info { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+/*
+ * 画面の高さぴったりに収める画面（メニュー管理・担当者管理）：本文とテンキーの列を画面の高さに合わせ、
+ * 一覧は残りの高さでページ送りする。
+ */
+.page-body.fill > .keypad-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.page-body.fill > .keypad-layout > .keypad-layout-main { display: flex; flex-direction: column; min-height: 0; }
+.page-body.fill > .keypad-layout > .keypad-layout-main > * { flex-shrink: 0; }
+.page-body.fill > .keypad-layout > .keypad-layout-main > .management-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.page-body.fill .management-layout > .management-panel { display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; overflow: hidden; }
+.page-body.fill .management-layout > .management-panel > * { flex-shrink: 0; }
+.page-body.fill .management-products.paged { flex: 1; height: auto; min-height: 0; }
+.page-body.fill .management-layout > .management-panel > .staff-list { flex: 1; min-height: 0; overflow: hidden; }
+.page-body.fill .management-layout > form.management-panel { overflow: hidden; }
+.page-body.fill .keypad-dock { position: static; height: auto; min-height: 0; }
+/* 明細の下のボタン（割引・キャンセル）は高さと位置をそろえる */
+.cancel-order { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.cancel-order > button { min-height: 52px; margin: 0; }
+.cancel-order > .fine-print { width: 100%; text-align: left; margin-top: 0; }
+/* 入力表示のラベルと値の縦位置をそろえる */
+.keypad-display { align-items: center; }
+/* ダイアログ左のお会計情報 */
+.modal-text > .info-list { color: var(--ink); }
+/* 担当者の一覧：行の高さをそろえてページ送り */
+.staff-list.paged { display: flex; flex-direction: column; overflow: hidden; }
+.staff-list.paged .staff-row { height: 120px; flex-shrink: 0; box-sizing: border-box; align-content: center; overflow: hidden; }
+/* レジ点検・精算：タブレットでは入出金と点検を縦に並べ、金種の表に十分な幅を取る */
+@media (max-width: 1400px) {
+  .register-forms { grid-template-columns: 1fr; }
+}
+/* 金種の表の列幅は、狭い枠でも金種が崩れない値にする */
+@media (min-width: 701px) {
+  .denomination-table th:nth-child(2), .denomination-table td:nth-child(2) { width: 150px; }
+  .denomination-table th:nth-child(3), .denomination-table td:nth-child(3) { width: 130px; }
+  .denomination-table th:first-child { white-space: nowrap; }
+}
+/* スマートフォン幅では、タブと担当者欄を2段に分ける（1行には収まらない） */
+@media (max-width: 700px) {
+  .main.tabbed .section-nav { flex-wrap: wrap; }
+  .main.tabbed .section-tabs { width: 100%; overflow-x: auto; }
+  .section-nav .staff-bar { width: 100%; overflow-x: auto; }
+}

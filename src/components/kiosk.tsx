@@ -24,7 +24,7 @@ export function Kiosk() {
   const [cart, setCart] = useState<Record<string, number>>({});
   // 商品一覧はスクロールさせずページ送りにする。カードの高さは揃え、画像のある商品が1つでもあれば画像の分を取る。
   const shown = visibleProducts.filter(p => !activeCategory || (p.category || "未分類") === activeCategory);
-  const paging = usePaging(shown, { itemHeight: visibleProducts.some(p => p.imageUrl) ? 300 : 180, minWidth: 220, gap: 12 }, activeCategory);
+  const paging = usePaging(shown, { itemHeight: visibleProducts.some(p => p.imageUrl) ? 260 : 150, minWidth: 220, gap: 12 }, activeCategory);
   const [pending, setPending] = useState<Pending | null>(null);
   const [receipt, setReceipt] = useState<{ callNumber: string } | null>(null);
   const [confirming, setConfirming] = useState(false);

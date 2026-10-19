@@ -10,6 +10,7 @@ import { Kitchen } from "../src/components/kitchen";
 import { Kiosk } from "../src/components/kiosk";
 import Home from "../src/app/page";
 import type { Fixtures } from "./mocks/fixtures";
+import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { clerk, closedState, events, manager, openState, orders, products, session, staff } from "./data";
 
 /**
@@ -62,7 +63,9 @@ test("受付・会計（営業中）", async ({ mount, page }) => {
 });
 test("担当者の切り替え", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: null, registerState: openState } satisfies Fixtures });
-  await page.getByRole("button", { name: "IDとパスを入力" }).click();
+  // 担当者が未設定なら、切り替えのダイアログが最初から開いていて閉じられない。
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("button", { name: "やめる" })).toHaveCount(0);
   await check(page, "staff-sign-in");
 });
 test("レジ点検・精算（準備中）", async ({ mount, page }) => {
@@ -74,17 +77,22 @@ test("レジ点検・精算（営業中）", async ({ mount, page }) => {
   await check(page, "register-open");
 });
 test("担当者管理", async ({ mount, page }) => {
-  await mount(<Shell tabbed title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
+  await mount(<Shell tabbed fill title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
   await check(page, "staff", { noScroll: !phone() });
 });
 test("メニュー管理", async ({ mount, page }) => {
-  await mount(<Shell tabbed title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
+  await mount(<Shell tabbed fill title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
   await page.getByRole("button", { name: /焼きそば/ }).first().click();
   await check(page, "menu", { noScroll: !phone() });
 });
 test("売上管理", async ({ mount, page }) => {
-  await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager } satisfies Fixtures });
+  const day = Date.parse("2026-10-19T00:00:00+09:00");
+  const report = { ...summarizeSales(orders, day, day + 86_400_000), cancellations: summarizeCancellations([{ ...orders[1], fulfillmentStatus: "cancelled", cancelledAt: day + 3_600_000, cancelReason: "注文間違い", cancelStaffName: "佐藤" }], day, day + 86_400_000), from: "2026-10-19", to: "2026-10-19", generatedAt: day + 43_200_000 };
+  await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager, responses: { "/api/sales": report } } satisfies Fixtures });
   await check(page, "sales");
+  await page.getByRole("button", { name: "売上を集計・更新" }).click();
+  await expect(page.getByRole("heading", { name: "担当者別売上" })).toBeVisible();
+  await check(page, "sales-report");
 });
 test("調理管理", async ({ mount, page }) => {
   await mount(<Shell title="調理管理" subtitle="注文順に表示" fill manual="kitchen"><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders, registerState: openState } satisfies Fixtures });
@@ -103,10 +111,15 @@ test("セルフ注文（準備中）", async ({ mount, page }) => {
 test("割引と領収書", async ({ mount, page }) => {
   const paid = orders.find(o => o.paymentStatus === "paid")!;
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: orders.map(o => o.id === "o1" ? { ...o, subtotal: 800, discountAmount: 100, discountReason: "クーポン", totalAmount: 700 } : o), staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  const search = page.getByRole("textbox", { name: "呼出番号で検索" });
+  await search.fill("01");
   await page.getByRole("button", { name: /A-01/ }).first().click();
   await page.getByRole("button", { name: "割引を変更" }).click();
   await check(page, "cashier-discount-modal");
-  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "戻る" }).click();
+  // スマートフォン幅では注文を選ぶと一覧が隠れるので、一覧に戻ってから探す。
+  if (phone()) await page.getByRole("button", { name: "一覧に戻る" }).click();
+  await search.fill(paid.callNumber.replace(/\D/g, ""));
   await page.getByRole("button", { name: new RegExp(paid.callNumber) }).first().click();
   await page.getByRole("button", { name: /領収書/ }).click();
   await check(page, "cashier-receipt");

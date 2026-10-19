@@ -58,7 +58,7 @@ export function RegisterManager() {
       : !session ? <p className="empty" role="status">営業データを読み込んでいます…</p>
       : <>
         {!keypad && <Summary session={session}/>}
-        <div className="management-layout">
+        <div className="management-layout register-forms">
           <MovementForm online={online}/>
           <CheckForm online={online} expected={expectedCash(session)}/>
         </div>
