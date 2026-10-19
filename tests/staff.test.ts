@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { staffCodeSchema, staffInputSchema, staffPinSchema, staffSignInSchema, staffTokenSchema } from "../src/lib/staff/domain";
+import { staffCodeSchema, staffInputSchema, staffPinSchema, staffSignInSchema, staffTokenSchema, weakPin } from "../src/lib/staff/domain";
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "../src/lib/staff/pin";
 
 test("IDは数字1〜8桁、パスは数字4〜8桁", () => {
@@ -31,4 +31,9 @@ test("トークンは推測できない長さで、保存するのはハッシ�
   assert.notEqual(newStaffToken(), token);
   assert.notEqual(hashStaffToken(token), token);
   assert.equal(hashStaffToken(token), hashStaffToken(token));
+});
+
+test("責任者に使わせない弱いパス（繰り返し・連番）を見分ける", () => {
+  for (const pin of ["0000", "1111", "1234", "4321", "0123", "9876", "7890", "12345678"]) assert.equal(weakPin(pin), true, pin);
+  for (const pin of ["1357", "2580", "1123", "0912", "4729"]) assert.equal(weakPin(pin), false, pin);
 });

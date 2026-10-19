@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
-import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
+import { staffCodeSchema, staffPinSchema, weakPin } from "@/lib/staff/domain";
 import { post, useSession } from "./session";
 import { ConfirmDialog } from "./ui";
 import { CashierNav } from "./section-nav";
@@ -35,11 +35,13 @@ export function StaffManager() {
   const save = (id: string, data: Input) => request(`/api/staff/${id}`, data, "POST", `「${data.name}」を保存しました。`);
   const remove = (staff: Staff) => request(`/api/staff/${staff.id}`, {}, "DELETE", `「${staff.name}」を削除しました。`);
   const nextOrder = list.data.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
-  const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success;
+  const weakNew = (form.manager || noManager) && staffPinSchema.safeParse(form.pin).success && weakPin(form.pin);
+  const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success && !weakNew;
   // テンキーは本文の下ではなく右の列に置く（下に積むと画面がスクロールしてしまう）。
   const keypad = useKeypadEnabled();
   return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-    <CashierNav/>
+    {/* 最初の登録（責任者がいない）と admin での復旧は、担当者なしで操作できるようにする。 */}
+    <CashierNav staffRequired={!noManager && !isAdmin}/>
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部の「IDとパスを入力」で、責任者 {managerNames} のIDとパスに切り替えてください。責任者のパスが分からないときは、admin アカウントでログインすると切り替えなしで変更できます。</p>}
     {isAdmin && !isManager && !noManager && <p className="notice">admin アカウントでログインしているため、責任者に切り替えなくても担当者を変更できます。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
@@ -59,6 +61,7 @@ export function StaffManager() {
         <label>ID（数字1〜8桁）<NumericInput label="新しい担当者のID" kind="code" value={form.code} onChange={code => setForm({ ...form, code })} placeholder="例：0001"/></label>
         <label>パス（数字4〜8桁）<NumericInput label="新しい担当者のパス" kind="code" password value={form.pin} onChange={pin => setForm({ ...form, pin })}/></label>
         <label className="checkbox"><input type="checkbox" checked={form.manager || noManager} disabled={noManager} onChange={e => setForm({ ...form, manager: e.target.checked })}/>責任者（会計の取消・入出金・精算・担当者管理ができる）</label>
+        {weakNew && <p className="button-reason">責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。</p>}
         <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : "登録する"}</button>
       </form>
     </div>

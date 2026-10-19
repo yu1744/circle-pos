@@ -2,7 +2,7 @@ import "server-only";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
-import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffSignInSchema, staffTokenSchema } from "./domain";
+import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 
 /**
@@ -25,6 +25,7 @@ export async function requireStaff(tx: Transaction, staffToken: unknown, options
   if (!sessionDoc.exists || sessionDoc.get("expiresAt") < Date.now()) throw new HttpError(401, "担当者の切り替えの有効期限が切れました。IDとパスを入力し直してください。");
   const doc = await tx.get(staff(sessionDoc.get("staffId")));
   if (!doc.exists || !doc.get("active")) throw new HttpError(409, "この担当者は無効になっています。別の担当者に切り替えてください。");
+  if (doc.get("mustChangePin")) throw new HttpError(403, "パスの変更が必要です。IDとパスを入力し直して、新しいパスを設定してください。");
   if (options.manager && !doc.get("manager")) throw new HttpError(403, "この操作は責任者だけができます。責任者に切り替えてください。");
   return { staffId: doc.id, staffName: doc.get("name") as string };
 }
@@ -51,6 +52,7 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
       if (!currentPin) throw new HttpError(400, "パスを変えるときは、今のパスを入力してください。");
       if (!verifyPin(currentPin, secretDoc.get("salt"), secretDoc.get("hash"))) throw new HttpError(401, "今のパスが違います。");
     }
+    if (pin && data.manager && weakPin(pin)) throw new HttpError(400, "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。");
     const lastManager = managers.size === 1 && managers.docs[0].id === staffId;
     if (lastManager && (!data.manager || !data.active)) throw new HttpError(409, "最後の責任者は外せません。先にほかの担当者を責任者にしてください。");
     if (codeDoc.exists && codeDoc.get("staffId") !== staffId) throw new HttpError(409, `ID「${data.code}」はほかの担当者が使っています。`);
@@ -60,7 +62,7 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
     if (previousCode && previousCode !== data.code) tx.delete(code(previousCode));
     tx.set(code(data.code), { staffId });
     if (pin) tx.set(secret(staffId), { ...hashPin(pin), failures: 0, lockedUntil: 0, updatedAt: now });
-    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
+    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(pin ? { mustChangePin: false } : {}), ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
     return { ok: true };
   });
 }
@@ -86,11 +88,11 @@ export async function deleteStaff(staffId: string, staffToken: unknown, isAdmin 
 }
 
 export async function signInStaff(uid: string, input: unknown) {
-  const { code: staffCode, pin } = staffSignInSchema.parse(input);
+  const { code: staffCode, pin, newPin } = staffSignInSchema.parse(input);
   const { db, staff, secret, code, session } = refs();
   const wrong = "IDまたはパスが違います。";
   // 失敗回数は記録してから断る。トランザクション内で例外を投げると記録も取り消されるため、結果を返して外で判定する。
-  type Result = { error: string; status?: number } | { token: string; staffId: string; staffName: string; expiresAt: number };
+  type Result = { error: string; status?: number } | { pinChangeRequired: true } | { token: string; staffId: string; staffName: string; expiresAt: number };
   const result = await db.runTransaction(async (tx): Promise<Result> => {
     const codeDoc = await tx.get(code(staffCode));
     if (!codeDoc.exists) return { error: wrong };
@@ -105,8 +107,17 @@ export async function signInStaff(uid: string, input: unknown) {
       return { error: wrong };
     }
     if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。" };
+    // 初期パスのまま使わせない。正しいパスを確かめたうえで、新しいパスを受け取るまでトークンを出さない。
+    let pinChange = {};
+    if (staffDoc.get("mustChangePin")) {
+      if (!newPin) { tx.update(secret(staffId), { failures: 0 }); return { pinChangeRequired: true }; }
+      if (newPin === pin) return { error: "今と同じパスは使えません。", status: 400 };
+      if (staffDoc.get("manager") && weakPin(newPin)) return { error: "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。", status: 400 };
+      pinChange = hashPin(newPin);
+      tx.update(staff(staffId), { mustChangePin: false, updatedAt: now, updatedBy: uid });
+    }
     const token = newStaffToken(), expiresAt = now + STAFF_SESSION_MS;
-    tx.update(secret(staffId), { failures: 0, lockedUntil: 0 });
+    tx.update(secret(staffId), { failures: 0, lockedUntil: 0, ...pinChange });
     tx.set(session(token), { staffId, createdAt: now, createdBy: uid, expiresAt });
     return { token, staffId, staffName: staffDoc.get("name") as string, expiresAt };
   });
