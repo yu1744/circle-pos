@@ -623,3 +623,12 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .staff-row-note { width: 100%; margin: 0; font-size: 12px; }
 .management-form .checkbox, .modal-body .checkbox { margin: 0; }
 .self-badge { display: inline-block; padding: 1px 6px; border-radius: 2px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; }
+/* 読み上げ用にだけ残す見出し */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* タブが見出しを兼ねる画面：タブを本文の一番上に置き、タブと本文を1つのまとまりに見せる */
+.main.tabbed { padding-top: 12px; }
+.main.tabbed .section-nav { margin-bottom: 16px; padding: 0 4px; background: white; border: 1px solid var(--line); border-bottom: 2px solid var(--line); }
+.main.tabbed .section-tabs a { min-height: 56px; font-size: 16px; }
+.main.tabbed .section-tabs a[aria-current="page"] { color: var(--ink); background: var(--accent-soft); border-bottom-color: var(--accent); }
+.main.tabbed .section-nav .staff-bar { align-self: center; margin: 6px 4px; }
+.main.tabbed .section-nav { position: sticky; top: 0; z-index: 5; }

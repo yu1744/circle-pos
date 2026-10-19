@@ -52,15 +52,16 @@ function SignOut() {
  * 画面全体はビューポートに固定する。`fill` の画面は中の要素が個別にスクロールし、それ以外は本文だけがスクロールする。
  * `customerFacing` はお客様が触る画面。他の画面へ移動されないよう端末メニューへのリンクを出さない。
  * `manual` を渡すと上部バーに「使い方」を出す。お客様が触る画面と呼出表示には出さない（一覧ページ /manual で読める）。
+ * `tabbed` の画面は本文の先頭のタブが見出しを兼ねるので、見出しの行を出さない（見出しは読み上げ用にだけ残す）。
  */
-export function Shell({ title, subtitle, children, monitor = false, fill = false, customerFacing = false, manual }: { title: string; subtitle: string; children: ReactNode; monitor?: boolean; fill?: boolean; customerFacing?: boolean; manual?: ManualKey }) {
+export function Shell({ title, subtitle, children, monitor = false, fill = false, customerFacing = false, manual, tabbed = false }: { title: string; subtitle: string; children: ReactNode; monitor?: boolean; fill?: boolean; customerFacing?: boolean; manual?: ManualKey; tabbed?: boolean }) {
   const online = useOnline();
   const [manualOpen, setManualOpen] = useState(false);
   const showManual = manual && !monitor && !customerFacing;
   return <div className={monitor ? "app monitor-app" : "app"}>
     <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
-    <KeypadProvider><main className="main"><div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div><div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
+    <KeypadProvider><main className={tabbed ? "main tabbed" : "main"}>{tabbed ? <h1 className="sr-only">{title}</h1> : <div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div>}<div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
     {showManual && <ManualDialog open={manualOpen} manual={MANUALS[manual]} onClose={() => setManualOpen(false)}/>}
   </div>;
 }

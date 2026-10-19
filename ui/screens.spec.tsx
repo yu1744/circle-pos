@@ -53,7 +53,7 @@ test("端末メニュー", async ({ mount, page }) => {
   await check(page, "home", { noScroll: !phone() });
 });
 test("受付・会計（営業中）", async ({ mount, page }) => {
-  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   await check(page, "cashier", { noScroll: !phone() });
   await page.getByRole("button", { name: /A-02/ }).first().click();
   await check(page, "cashier-selected", { noScroll: !phone() });
@@ -61,29 +61,29 @@ test("受付・会計（営業中）", async ({ mount, page }) => {
   await check(page, "cashier-cash-modal");
 });
 test("担当者の切り替え", async ({ mount, page }) => {
-  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: null, registerState: openState } satisfies Fixtures });
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: null, registerState: openState } satisfies Fixtures });
   await page.getByRole("button", { name: "IDとパスを入力" }).click();
   await check(page, "staff-sign-in");
 });
 test("レジ点検・精算（準備中）", async ({ mount, page }) => {
-  await mount(<Shell title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, history: [{ ...session, status: "closed", closedAt: session.openedAt + 8 * 3_600_000, counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500, closedStaffName: "相澤" }] } satisfies Fixtures });
+  await mount(<Shell tabbed title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, history: [{ ...session, status: "closed", closedAt: session.openedAt + 8 * 3_600_000, counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500, closedStaffName: "相澤" }] } satisfies Fixtures });
   await check(page, "register-closed");
 });
 test("レジ点検・精算（営業中）", async ({ mount, page }) => {
-  await mount(<Shell title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
+  await mount(<Shell tabbed title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
   await check(page, "register-open");
 });
 test("担当者管理", async ({ mount, page }) => {
-  await mount(<Shell title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
+  await mount(<Shell tabbed title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
   await check(page, "staff", { noScroll: !phone() });
 });
 test("メニュー管理", async ({ mount, page }) => {
-  await mount(<Shell title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
+  await mount(<Shell tabbed title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
   await page.getByRole("button", { name: /焼きそば/ }).first().click();
   await check(page, "menu", { noScroll: !phone() });
 });
 test("売上管理", async ({ mount, page }) => {
-  await mount(<Shell title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager } satisfies Fixtures });
+  await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager } satisfies Fixtures });
   await check(page, "sales");
 });
 test("調理管理", async ({ mount, page }) => {
@@ -102,7 +102,7 @@ test("セルフ注文（準備中）", async ({ mount, page }) => {
 
 test("割引と領収書", async ({ mount, page }) => {
   const paid = orders.find(o => o.paymentStatus === "paid")!;
-  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: orders.map(o => o.id === "o1" ? { ...o, subtotal: 800, discountAmount: 100, discountReason: "クーポン", totalAmount: 700 } : o), staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: orders.map(o => o.id === "o1" ? { ...o, subtotal: 800, discountAmount: 100, discountReason: "クーポン", totalAmount: 700 } : o), staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   await page.getByRole("button", { name: /A-01/ }).first().click();
   await page.getByRole("button", { name: "割引を変更" }).click();
   await check(page, "cashier-discount-modal");
