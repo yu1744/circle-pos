@@ -44,8 +44,8 @@ export function StaffBar() {
       confirmDisabled={!staffCodeSchema.safeParse(code).success || !staffPinSchema.safeParse(pin).success}
       onCancel={() => setOpen(false)} onConfirm={signIn}>
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); if (staffCodeSchema.safeParse(code).success && staffPinSchema.safeParse(pin).success) void signIn(); }}>
-        <label className="modal-field">ID<NumericInput label="ID" value={code} onChange={setCode} autoFocus/></label>
-        <label className="modal-field">パス<NumericInput label="パス" value={pin} onChange={setPin} password/></label>
+        <label className="modal-field">ID<NumericInput label="ID" kind="code" value={code} onChange={setCode} autoFocus/></label>
+        <label className="modal-field">パス<NumericInput label="パス" kind="code" value={pin} onChange={setPin} password/></label>
         <Keypad/>
         <button type="submit" hidden/>
       </form>
