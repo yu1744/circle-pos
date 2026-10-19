@@ -11,7 +11,7 @@ import { Keypad, NumericInput } from "./keypad";
 
 /** お金を扱う画面の上に置く担当者欄。IDとパスで切り替える。未選択の間は会計などの操作を止める。 */
 export function StaffBar() {
-  const { staff, list } = useCurrentStaff();
+  const { staff, isManager, list } = useCurrentStaff();
   const online = useOnline();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState(""); const [pin, setPin] = useState("");
@@ -35,7 +35,7 @@ export function StaffBar() {
   const noStaff = !list.loading && !list.data.some(s => s.active && s.hasPin);
   return <div className={`staff-bar ${staff ? "" : "unselected"}`}>
     <UserRound size={20}/>
-    <span className="staff-bar-name">担当者：<b>{staff ? staff.staffName : "未設定"}</b></span>
+    <span className="staff-bar-name">担当者：<b>{staff ? staff.staffName : "未設定"}</b>{isManager && <span className="manager-badge">責任者</span>}</span>
     <button type="button" className={staff ? "secondary" : ""} disabled={!online} onClick={() => { setCode(""); setPin(""); setError(""); setOpen(true); }}>{staff ? "担当者を切り替える" : "IDとパスを入力"}</button>
     {staff && <button type="button" className="secondary" onClick={signOut}>担当を外れる</button>}
     {!staff && <span>{noStaff ? <>担当者が登録されていません。<Link href="/staff">担当者管理</Link>で登録してください。</> : "担当者のIDとパスを入力すると、会計やレジ操作ができます。"}</span>}

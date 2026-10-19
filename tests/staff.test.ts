@@ -10,11 +10,13 @@ test("IDは数字1〜8桁、パスは数字4〜8桁", () => {
   for (const pin of ["123", "123456789", "abcd"]) assert.equal(staffPinSchema.safeParse(pin).success, false);
 });
 test("担当者の編集はパス空欄（変更しない）を許す", () => {
-  const base = { name: "山田", code: "01", active: true, sortOrder: 1 };
+  const base = { name: "山田", code: "0001", active: true, manager: false, sortOrder: 1 };
   assert.equal(staffInputSchema.safeParse({ ...base, pin: "" }).success, true);
   assert.equal(staffInputSchema.safeParse({ ...base, pin: "1234" }).success, true);
   assert.equal(staffInputSchema.safeParse({ ...base, pin: "12" }).success, false);
   assert.equal(staffSignInSchema.safeParse({ code: "01", pin: "" }).success, false);
+  assert.equal(staffInputSchema.safeParse({ name: "山田", code: "0001", pin: "", active: true, sortOrder: 1 }).success, false, "責任者かどうかは必須");
+  assert.equal(staffCodeSchema.parse("0001"), "0001", "先頭の0を残す");
 });
 test("パスはハッシュで照合し、ソルトが毎回変わる", () => {
   const a = hashPin("1234"), b = hashPin("1234");

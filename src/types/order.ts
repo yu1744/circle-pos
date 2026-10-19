@@ -9,7 +9,7 @@ export type Product = {
   stock?: number | null;
 };
 /** 担当者。削除せず無効にすることで、過去の記録の担当者名を残す。 */
-export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; sortOrder: number; createdAt: number };
+export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; sortOrder: number; createdAt: number };
 export type OrderItem = { productId: string; name: string; price: number; quantity: number };
 export type Order = {
   id: string; callNumber: string; businessDate: string; items: OrderItem[];

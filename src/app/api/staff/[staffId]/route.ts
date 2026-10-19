@@ -5,6 +5,7 @@ export async function POST(request: Request, context: { params: Promise<{ staffI
   return api(async () => {
     const user = await authorize(request, ["cashier"]);
     const { staffId } = await context.params;
-    return saveStaff(staffId, user.uid, await body(request));
+    const { staffToken, ...input } = (await body(request)) as { staffToken?: unknown };
+    return saveStaff(staffId, user.uid, input, staffToken);
   });
 }
