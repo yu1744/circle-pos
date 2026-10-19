@@ -4,8 +4,10 @@ import type { RegisterSession } from "@/types/order";
 
 /** 日本円の金種。点検・精算ではこの順に枚数を入力する。 */
 export const DENOMINATIONS = [10000, 5000, 2000, 1000, 500, 100, 50, 10, 5, 1] as const;
+/** 1金種あたりの枚数の上限。打ち間違い（桁の多い入力）をそのまま通さないため、現実的な枚数に抑える。 */
+export const MAX_PIECES = 999;
 const amount = z.number().int().min(0).max(10_000_000);
-export const denominationsSchema = z.object(Object.fromEntries(DENOMINATIONS.map(d => [String(d), z.number().int().min(0).max(10_000)]))) as z.ZodType<Record<string, number>>;
+export const denominationsSchema = z.object(Object.fromEntries(DENOMINATIONS.map(d => [String(d), z.number().int().min(0).max(MAX_PIECES)]))) as z.ZodType<Record<string, number>>;
 const requestId = z.uuid();
 export const openSchema = z.object({ requestId, staffToken: staffTokenSchema, denominations: denominationsSchema });
 export const movementSchema = z.object({ requestId, staffToken: staffTokenSchema, type: z.enum(["pay-in", "pay-out"]), amount: amount.min(1), reason: z.string().trim().min(1).max(200) });
