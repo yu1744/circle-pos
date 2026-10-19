@@ -1,12 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useOnline } from "@/hooks/use-live";
 import { useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
 import { DENOMINATIONS, countCash, expectedCash } from "@/lib/register/domain";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
-import { StaffBar } from "./staff";
+import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput } from "./keypad";
 import { ConfirmDialog, yen } from "./ui";
 import type { RegisterEvent, RegisterSession } from "@/types/order";
@@ -43,8 +42,7 @@ export function RegisterManager() {
   const history = useRecentSessions();
   const [report, setReport] = useState<RegisterSession | null>(null);
   return <div className="keypad-layout"><div className="keypad-layout-main">
-    <nav className="management-nav"><Link href="/cashier">受付・会計</Link><Link href="/sales">売上管理へ</Link><Link href="/staff">担当者管理へ</Link></nav>
-    <StaffBar/>
+    <CashierNav/>
     {state.error && <p className="alert" role="alert">{state.error}</p>}
     {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p>
       : !state.data?.sessionId ? <>
