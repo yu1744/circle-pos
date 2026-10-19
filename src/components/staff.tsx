@@ -54,7 +54,7 @@ export function StaffManager() {
         <h2>登録済みの担当者（{list.data.length}人）</h2>
         {list.error && <p className="alert" role="alert">{list.error}</p>}
         {!list.loading && !list.data.length && <p className="empty">まだ登録されていません。</p>}
-        <div className="staff-list">{list.data.map(s => <StaffRow key={s.id} staff={s} disabled={!online || busy || !canEdit} busy={busy}
+        <div className="staff-list">{list.data.map(s => <StaffRow key={s.id} staff={s} self={s.id === current?.staffId} disabled={!online || busy || !canEdit} busy={busy}
           onSave={(data, done) => save(s.id, data, done)} onDelete={() => request(`/api/staff/${s.id}`, {}, "DELETE", `「${s.name}」を削除しました。`)}/>)}</div>
       </section>
       <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (!validNew) return; const failed = await save(crypto.randomUUID(), { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder }, `「${form.name.trim()}」を登録しました。`); if (failed) setError(failed); else setForm({ name: "", code: "", pin: "", manager: false }); }}>
@@ -71,7 +71,7 @@ export function StaffManager() {
 }
 
 type Modal = "edit" | "pin" | "delete" | null;
-function StaffRow({ staff, disabled, busy, onSave, onDelete }: { staff: Staff; disabled: boolean; busy: boolean; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
+function StaffRow({ staff, self, disabled, busy, onSave, onDelete }: { staff: Staff; self: boolean; disabled: boolean; busy: boolean; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
   const [modal, setModal] = useState<Modal>(null);
   const [name, setName] = useState(staff.name); const [code, setCode] = useState(staff.code ?? ""); const [manager, setManager] = useState(Boolean(staff.manager));
   const [pin, setPin] = useState(""); const [confirmPin, setConfirmPin] = useState("");
@@ -84,7 +84,7 @@ function StaffRow({ staff, disabled, busy, onSave, onDelete }: { staff: Staff; d
   const pinValid = staffPinSchema.safeParse(pin).success && pin === confirmPin && !pinWeak;
   return <div className={`staff-row ${staff.active ? "" : "inactive"}`}>
     <div className="staff-row-info">
-      <b>{staff.name}</b>
+      <b>{staff.name}</b>{self && <span className="self-badge">自分</span>}
       {staff.manager && <span className="manager-badge">責任者</span>}
       {!staff.active && <span className="inactive-badge">無効</span>}
       {staff.mustChangePin && <span className="inactive-badge">パス変更待ち</span>}
@@ -94,9 +94,10 @@ function StaffRow({ staff, disabled, busy, onSave, onDelete }: { staff: Staff; d
     <div className="staff-row-actions">
       <button type="button" className="secondary" disabled={disabled} onClick={() => open("edit")}>編集</button>
       <button type="button" className="secondary" disabled={disabled} onClick={() => open("pin")}>パス変更</button>
-      <button type="button" className="secondary" disabled={disabled || !staff.code} onClick={() => run(() => onSave({ ...base, active: !staff.active }, `「${staff.name}」を${staff.active ? "無効" : "有効"}にしました。`))}>{staff.active ? "無効にする" : "有効に戻す"}</button>
-      <button type="button" className="secondary danger" disabled={disabled} onClick={() => open("delete")}>削除</button>
+      <button type="button" className="secondary" disabled={disabled || !staff.code || (self && staff.active)} title={self && staff.active ? "自分自身は無効にできません" : undefined} onClick={() => run(() => onSave({ ...base, active: !staff.active }, `「${staff.name}」を${staff.active ? "無効" : "有効"}にしました。`))}>{staff.active ? "無効にする" : "有効に戻す"}</button>
+      <button type="button" className="secondary danger" disabled={disabled || self} title={self ? "自分自身は削除できません" : undefined} onClick={() => open("delete")}>削除</button>
     </div>
+    {self && <p className="staff-row-note">いま操作している担当者です。自分自身は無効化・削除できません。</p>}
     {error && !modal && <p className="alert staff-row-note" role="alert">{error}</p>}
     <ConfirmDialog open={modal === "edit"} title={`「${staff.name}」を編集`} confirmLabel="保存する" busy={busy} confirmDisabled={!editValid}
       onCancel={() => setModal(null)} onConfirm={() => run(() => onSave({ ...base, name: name.trim(), code, manager }, `「${name.trim()}」を保存しました。`))}>
