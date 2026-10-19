@@ -21,6 +21,8 @@ export type Order = {
   cancelledAt?: number; cancelReason?: string;
   createdAt: number; readyAt: number | null; paidAt: number | null; completedAt: number | null;
   activeAttemptId: string | null;
+  /** 注文を受け付けたレジ営業のID。呼出番号はこの営業ごとに振る。 */
+  sessionId?: string;
   /** 会計を記録したレジ営業（registerSessions）のID。この機能より前の注文にはない。 */
   paidSessionId?: string; paidStaffId?: string; paidStaffName?: string;
   refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;

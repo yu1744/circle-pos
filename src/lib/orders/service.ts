@@ -15,11 +15,12 @@ export async function createOrder(uid: string, input: unknown) {
   const id = createHash("sha256").update(`${uid}:${cart.requestId}`).digest("hex");
   const ref = db.collection("orders").doc(id);
   const date = businessDate(new Date());
-  const counter = db.collection("dailyCounters").doc(date);
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
     if (existing.exists) return { id, callNumber: existing.get("callNumber") };
-    await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
+    const session = await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
+    // 呼出番号は営業（レジ開け〜精算）ごとに A-01 から振る。日付で区切ると、前の営業の未完了注文と番号が重なるため。
+    const counter = db.collection("callCounters").doc(session.id);
     const counterDoc = await tx.get(counter);
     const productDocs = await tx.getAll(...cart.items.map(i => db.collection("products").doc(i.productId)));
     let items;
@@ -39,7 +40,7 @@ export async function createOrder(uid: string, input: unknown) {
       const stock = doc.get("stock");
       if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
     });
-    tx.create(ref, { ...order, createdBy: uid });
+    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid });
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
     return { id, callNumber: order.callNumber };

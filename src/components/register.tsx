@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { useOnline } from "@/hooks/use-live";
+import { useLive, useOnline } from "@/hooks/use-live";
 import { useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
 import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash } from "@/lib/register/domain";
 import { useCurrentStaff } from "@/hooks/use-staff";
@@ -141,10 +141,13 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const [confirming, setConfirming] = useState(false);
   const { submit, busy, error, ready } = useSubmit();
   const counted = countCash(count), expected = expectedCash(session);
+  // 呼出番号は次の営業で A-01 から振り直すため、未完了の注文を残すと番号が重なる。
+  const pending = useLive("orders");
   const carryOver = Number(carry); const valid = carry !== "" && Number.isSafeInteger(carryOver) && carryOver >= 0 && carryOver <= counted;
   return <section className="management-panel management-form">
     <h2>精算（レジ締め）</h2>
     <p className="fine-print">営業を締めます。精算後は会計とセルフ注文が止まり、この営業の金額は修正できません。Squareの決済確認待ちが残っていると精算できません。</p>
+    {pending.data.length > 0 && <p className="alert" role="status">受け渡しが終わっていない注文が {pending.data.length} 件あります（{pending.data.slice(0, 5).map(o => o.callNumber).join("・")}{pending.data.length > 5 ? " ほか" : ""}）。次の営業では呼出番号が A-01 から振り直されるため、受け渡し・キャンセルを済ませてから精算してください。</p>}
     <DenominationInput value={count} onChange={setCount}/>
     <Difference counted={counted} expected={expected}/>
     <label>繰越準備金（次の営業のためドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>

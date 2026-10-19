@@ -201,7 +201,7 @@ npm run build
 | `products` | 商品。kiosk/kitchen/cashierが読取可能 |
 | `orders` | 商品明細・合計・調理/支払/受取状態。kitchen/cashierのみ読取 |
 | `orders/{id}/paymentAttempts` | Square試行・照合トークンのハッシュ・監査情報。サーバーのみ |
-| `dailyCounters` | 日本時間の営業日別採番。サーバーのみ |
+| `callCounters` | 営業（レジ開け〜精算）ごとの呼出番号の採番。サーバーのみ（以前の `dailyCounters` は使わない） |
 | `calls` | 呼出番号・状態（`queued`/`ready`）・受付/調理完了日時のみ。monitor/kitchen/cashier/kioskが読取（kioskは調理待ちの件数を数えるため） |
 | `squareReceipts` | Square取引の二重消込防止。サーバーのみ |
 | `registerState/current` | 今の営業のID（`sessionId`、精算後は `null`）・レジ開け日時・前回の繰越準備金。kiosk/kitchen/monitor/cashierが読取 |
@@ -215,7 +215,7 @@ npm run build
 
 注文IDは端末UIDとリクエストUUIDから生成。同じ注文要求の再送は同じ呼出番号を返します。未確認の要求をsessionStorageに保存し、通信失敗やリロードで二重注文にならないようにしています。未確認のままタブを閉じたりブラウザの保存領域を消さないでください。
 
-呼出番号は営業日ごとに `A-01` から始まり、100件目は `A-100`。前日の未完了注文が残ると翌日の番号と重なるため、営業終了時に受け渡し漏れを確認してください。Kitchen/Cashierには営業日も表示します。
+呼出番号は営業（レジ開け〜精算）ごとに `A-01` から始まり、100件目は `A-100`。レジ開けのたびに振り直すので、同じ日に精算してレジ開けし直した場合も `A-01` に戻ります。前の営業の未完了注文が残っていると番号が重なるため、精算前に受け渡し漏れを確認してください。Kitchen/Cashierには受付日も表示します。
 
 ## ディレクトリ
 
