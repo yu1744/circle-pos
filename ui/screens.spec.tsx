@@ -1,0 +1,101 @@
+import { test, expect } from "@playwright/experimental-ct-react";
+import type { Page } from "@playwright/test";
+import { Shell } from "../src/components/ui";
+import { Cashier } from "../src/components/cashier";
+import { RegisterManager } from "../src/components/register";
+import { StaffManager } from "../src/components/staff";
+import { MenuManager } from "../src/components/menu-manager";
+import { SalesManager } from "../src/components/sales-manager";
+import { Kitchen } from "../src/components/kitchen";
+import { Kiosk } from "../src/components/kiosk";
+import Home from "../src/app/page";
+import type { Fixtures } from "./mocks/fixtures";
+import { clerk, closedState, events, manager, openState, orders, products, session, staff } from "./data";
+
+/**
+ * 画面の配置ルールを確かめる。違反したら失敗し、どの画面でもスクリーンショットを test-results/screens に残す。
+ * - 横にはみ出さない
+ * - 運用画面は本文をスクロールさせない（ページ送りで見せる）
+ * - テンキーは画面内に収まり、本文と重ならない
+ */
+async function check(page: Page, name: string, options: { noScroll?: boolean } = {}) {
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `test-results/screens/${test.info().project.name}/${name}.png` });
+  const layout = await page.evaluate(() => {
+    const body = document.querySelector(".page-body") as HTMLElement | null;
+    const keypad = document.querySelector(".keypad")?.getBoundingClientRect();
+    const main = document.querySelector(".keypad-layout-main")?.getBoundingClientRect();
+    const overflowing = [...document.querySelectorAll<HTMLElement>(".page-body, .page-body *")].filter(el => {
+      const style = getComputedStyle(el);
+      return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    }).map(el => el.className || el.tagName);
+    return {
+      horizontal: document.documentElement.scrollWidth - window.innerWidth,
+      bodyScroll: body ? body.scrollHeight - body.clientHeight : 0,
+      overflowing,
+      keypad: keypad ? { top: keypad.top, bottom: keypad.bottom, left: keypad.left, right: keypad.right } : null,
+      mainRight: main?.right ?? null,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    };
+  });
+  expect(layout.horizontal, "横にはみ出していない").toBeLessThanOrEqual(0);
+  if (options.noScroll) expect(layout.overflowing, "スクロールしている要素がない").toEqual([]);
+  if (layout.keypad) {
+    expect(layout.keypad.top, "テンキーが画面内").toBeGreaterThanOrEqual(0);
+    expect(layout.keypad.bottom).toBeLessThanOrEqual(layout.viewport.height);
+    if (layout.mainRight !== null) expect(layout.mainRight, "テンキーと本文が重ならない").toBeLessThanOrEqual(layout.keypad.left);
+  }
+}
+const phone = () => test.info().project.name === "phone";
+
+test("端末メニュー", async ({ mount, page }) => {
+  await mount(<Home/>, { hooksConfig: { role: "cashier" } satisfies Fixtures });
+  await check(page, "home", { noScroll: !phone() });
+});
+test("受付・会計（営業中）", async ({ mount, page }) => {
+  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await check(page, "cashier", { noScroll: !phone() });
+  await page.getByRole("button", { name: /A-02/ }).first().click();
+  await check(page, "cashier-selected", { noScroll: !phone() });
+  await page.getByRole("button", { name: "現金でお会計" }).click();
+  await check(page, "cashier-cash-modal");
+});
+test("担当者の切り替え", async ({ mount, page }) => {
+  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: null, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: "IDとパスを入力" }).click();
+  await check(page, "staff-sign-in");
+});
+test("レジ点検・精算（準備中）", async ({ mount, page }) => {
+  await mount(<Shell title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, history: [{ ...session, status: "closed", closedAt: session.openedAt + 8 * 3_600_000, counted: 104500, expected: 104600, difference: -100, carryOver: 30000, deposit: 74500, closedStaffName: "相澤" }] } satisfies Fixtures });
+  await check(page, "register-closed");
+});
+test("レジ点検・精算（営業中）", async ({ mount, page }) => {
+  await mount(<Shell title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
+  await check(page, "register-open");
+});
+test("担当者管理", async ({ mount, page }) => {
+  await mount(<Shell title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
+  await check(page, "staff", { noScroll: !phone() });
+});
+test("メニュー管理", async ({ mount, page }) => {
+  await mount(<Shell title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await check(page, "menu", { noScroll: !phone() });
+});
+test("売上管理", async ({ mount, page }) => {
+  await mount(<Shell title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager } satisfies Fixtures });
+  await check(page, "sales");
+});
+test("調理管理", async ({ mount, page }) => {
+  await mount(<Shell title="調理管理" subtitle="注文順に表示" fill manual="kitchen"><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders, registerState: openState } satisfies Fixtures });
+  await check(page, "kitchen", { noScroll: !phone() });
+});
+test("セルフ注文（営業中）", async ({ mount, page }) => {
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12 } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await check(page, "kiosk", { noScroll: !phone() });
+});
+test("セルフ注文（準備中）", async ({ mount, page }) => {
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: closedState } satisfies Fixtures });
+  await check(page, "kiosk-closed", { noScroll: true });
+});

@@ -1,0 +1,17 @@
+import type { Call, Order, Product, RegisterEvent, RegisterSession, RegisterState, Role, Staff } from "../../src/types/order";
+import type { CurrentStaff } from "../../src/hooks/use-staff";
+
+/** 差し替え版のフックが返すデータ。テストごとに hooksConfig で渡す。 */
+export type Fixtures = {
+  role?: Role | null;
+  path?: string;
+  products?: Product[]; orders?: Order[]; calls?: Call[];
+  registerState?: RegisterState; session?: RegisterSession | null; events?: RegisterEvent[]; history?: RegisterSession[];
+  staff?: Staff[]; currentStaff?: CurrentStaff | null;
+  waitMinutes?: number | null;
+  /** post() が返す値。パスごとに指定する。 */
+  responses?: Record<string, unknown>;
+};
+let current: Fixtures = {};
+export const setFixtures = (value: Fixtures) => { current = value; };
+export const fixtures = () => current;
