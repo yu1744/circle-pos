@@ -2,11 +2,11 @@
 import { useRef, useState } from "react";
 import { useOnline } from "@/hooks/use-live";
 import { useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
-import { DENOMINATIONS, countCash, expectedCash } from "@/lib/register/domain";
+import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash } from "@/lib/register/domain";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
-import { Keypad, NumericInput } from "./keypad";
+import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { ConfirmDialog, yen } from "./ui";
 import type { RegisterEvent, RegisterSession } from "@/types/order";
 
@@ -41,7 +41,9 @@ export function RegisterManager() {
   const { session, events } = useRegisterSession(state.data?.sessionId);
   const history = useRecentSessions();
   const [report, setReport] = useState<RegisterSession | null>(null);
-  return <div className="keypad-layout"><div className="keypad-layout-main">
+  // テンキーを出せる幅のときだけ右に場所を取る。出せないときは本文を全幅にする。
+  const keypad = useKeypadEnabled();
+  return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <CashierNav/>
     {state.error && <p className="alert" role="alert">{state.error}</p>}
     {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p>
@@ -62,7 +64,7 @@ export function RegisterManager() {
         <EventList events={events}/>
       </>}
     <History sessions={history}/>
-  </div><aside className="keypad-dock"><Keypad/></aside></div>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
 }
 
 function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; online: boolean; onDone: () => void }) {
@@ -106,9 +108,9 @@ function MovementForm({ online }: { online: boolean }) {
 
 function DenominationInput({ value, onChange }: { value: Record<string, number>; onChange: (value: Record<string, number>) => void }) {
   return <div className="table-scroll"><table className="management-table denomination-table">
-    <thead><tr><th>金種</th><th>枚数</th><th>金額</th></tr></thead>
-    <tbody>{DENOMINATIONS.map(d => <tr key={d}><th>{yen(d)}</th><td><NumericInput label={`${yen(d)}の枚数`} maxLength={5} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0"
-      onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), 10000) })}/></td><td>{yen(d * (value[String(d)] || 0))}</td></tr>)}</tbody>
+    <thead><tr><th>金種</th><th>枚数（最大999）</th><th>金額</th></tr></thead>
+    <tbody>{DENOMINATIONS.map(d => <tr key={d}><th>{yen(d)}</th><td><NumericInput label={`${yen(d)}の枚数`} maxLength={3} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0"
+      onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), MAX_PIECES) })}/></td><td>{yen(d * (value[String(d)] || 0))}</td></tr>)}</tbody>
     <tfoot><tr><th>合計</th><td></td><td><strong>{yen(countCash(value))}</strong></td></tr></tfoot>
   </table></div>;
 }

@@ -26,6 +26,8 @@ test("入力は不正な金額・枚数・理由なしを拒否", () => {
     assert.equal(movementSchema.safeParse({ requestId, staffToken, type: "pay-in", amount: 500, reason: "両替", ...change }).success, false);
   }
   assert.equal(checkSchema.safeParse({ requestId, staffToken, denominations: counts({ 1000: -1 }) }).success, false);
+  assert.equal(checkSchema.safeParse({ requestId, staffToken, denominations: counts({ 5000: 999 }) }).success, true);
+  assert.equal(checkSchema.safeParse({ requestId, staffToken, denominations: counts({ 5000: 1000 }) }).success, false, "1金種999枚まで");
   assert.equal(checkSchema.safeParse({ requestId, staffToken, denominations: { ...counts({}), 3: 1 } }).success, true, "未知の金種は無視");
   assert.equal(closeSchema.safeParse({ requestId, staffToken, denominations: counts({}), carryOver: -1 }).success, false);
   const missing: Record<string, number> = counts({}); delete missing["2000"];
