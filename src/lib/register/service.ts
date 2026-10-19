@@ -3,6 +3,7 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
+import { audit } from "@/lib/audit/service";
 import { checkSchema, closeSchema, countCash, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
 import type { RegisterSession, RegisterState } from "@/types/order";
 
@@ -41,6 +42,7 @@ export async function openRegister(uid: string, input: unknown) {
     const now = Date.now();
     tx.create(ref, { status: "open", openedAt: now, openedBy: uid, openedStaffName: staff.staffName, openingFloat, openingDenominations: denominations, ...emptySession });
     tx.create(ref.collection("events").doc(requestId), { type: "open", amount: openingFloat, denominations, createdAt: now, createdBy: uid, ...staff });
+    audit(tx, "register.open", { uid, ...staff, target: { type: "register", id: requestId }, details: { openingFloat } });
     tx.set(state, { sessionId: requestId, openedAt: now, lastCarryOver: stateDoc.get("lastCarryOver") ?? 0, updatedAt: now });
     return { ok: true, sessionId: requestId };
   });
@@ -56,6 +58,7 @@ export async function recordMovement(uid: string, input: unknown) {
     const staff = await requireStaff(tx, staffToken, { manager: true });
     tx.update(sessionRef, { [type === "pay-in" ? "payIn" : "payOut"]: FieldValue.increment(amount) });
     tx.create(sessionRef.collection("events").doc(requestId), { type, amount, reason, createdAt: Date.now(), createdBy: uid, ...staff });
+    audit(tx, type === "pay-in" ? "register.pay-in" : "register.pay-out", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { amount, reason } });
     return { ok: true };
   });
 }
@@ -72,6 +75,7 @@ export async function checkRegister(uid: string, input: unknown) {
     const counted = countCash(denominations), expected = expectedCash(session);
     const event = { type: "check", amount: counted, denominations, expected, difference: counted - expected, createdAt: Date.now(), createdBy: uid, ...staff };
     tx.create(eventRef, event);
+    audit(tx, "register.check", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted, expected, difference: counted - expected } });
     return event;
   });
 }
@@ -93,6 +97,7 @@ export async function closeRegister(uid: string, input: unknown) {
     const now = Date.now();
     tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result });
     tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, createdAt: now, createdBy: uid, ...staff });
+    audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit } });
     tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, updatedAt: now });
     return { id: sessionRef.id, ...session, status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result };
   });

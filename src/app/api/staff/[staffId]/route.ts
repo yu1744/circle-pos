@@ -11,9 +11,9 @@ export async function POST(request: Request, context: { params: Promise<{ staffI
 }
 export async function DELETE(request: Request, context: { params: Promise<{ staffId: string }> }) {
   return api(async () => {
-    await authorize(request, ["cashier"]);
+    const user = await authorize(request, ["cashier"]);
     const { staffId } = await context.params;
     const { staffToken } = (await body(request)) as { staffToken?: unknown };
-    return deleteStaff(staffId, staffToken);
+    return deleteStaff(staffId, staffToken, user.uid);
   });
 }

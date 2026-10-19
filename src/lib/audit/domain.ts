@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+/**
+ * 操作ログに残す操作。お金・訂正・レジ・担当者・商品にかかわる重要な操作を記録する。
+ * 注文の受付・調理完了・受け渡しは件数が多い通常の流れなので記録しない。
+ */
+export const AUDIT_ACTIONS = {
+  "payment.cash": "現金会計",
+  "payment.square-start": "Square決済を開始",
+  "payment.square-complete": "Square決済を確定",
+  "payment.square-no-charge": "Square決済なしで未会計に戻す",
+  "order.discount": "割引",
+  "order.refund": "会計取消（現金返金）",
+  "order.cancel": "注文キャンセル",
+  "order.undo-ready": "調理待ちに戻す",
+  "order.receipt": "領収書の発行",
+  "register.open": "レジ開け",
+  "register.pay-in": "入金",
+  "register.pay-out": "出金",
+  "register.check": "点検",
+  "register.close": "精算",
+  "staff.create": "担当者の登録",
+  "staff.update": "担当者の変更",
+  "staff.pin-overwrite": "パスの上書き（責任者）",
+  "staff.pin-change": "パスの変更（本人）",
+  "staff.delete": "担当者の削除",
+  "staff.sign-in": "担当者の切り替え",
+  "staff.sign-in-failed": "切り替えの失敗",
+  "staff.locked": "切り替えのロック",
+  "product.save": "商品の登録・変更",
+} as const;
+export type AuditAction = keyof typeof AUDIT_ACTIONS;
+export const AUDIT_GROUPS: { label: string; prefix: string }[] = [
+  { label: "会計", prefix: "payment." }, { label: "注文", prefix: "order." }, { label: "レジ", prefix: "register." },
+  { label: "担当者", prefix: "staff." }, { label: "商品", prefix: "product." },
+];
+export type AuditEntry = {
+  id: string; at: number; action: AuditAction; uid: string;
+  staffId?: string | null; staffName?: string | null;
+  target?: { type: string; id: string; label?: string } | null;
+  details?: Record<string, string | number | boolean | null>;
+};
+export const auditQuerySchema = z.object({
+  staffToken: z.string(),
+  from: z.iso.date(), to: z.iso.date(),
+  group: z.enum(["", ...AUDIT_GROUPS.map(g => g.prefix)] as [string, ...string[]]).default(""),
+}).refine(v => v.from <= v.to, { message: "開始日と終了日を確認してください。" });
