@@ -9,26 +9,29 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "set-role": "tsx --env-file=.env.local scripts/set-role.ts"
+    "set-role": "tsx --env-file=.env.local scripts/set-role.ts",
+    "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts"
   },
   "dependencies": {
+    "firebase": "^12.0.0",
+    "firebase-admin": "^13.0.0",
+    "lucide-react": "^0.577.0",
     "next": "^16.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "firebase": "^12.0.0",
-    "firebase-admin": "^13.0.0",
     "server-only": "^0.0.1",
-    "zod": "^4.0.0",
-    "lucide-react": "^0.577.0"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
+    "@playwright/experimental-ct-react": "1.62.1",
+    "@playwright/test": "1.62.1",
+    "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0",
-    "@tailwindcss/postcss": "^4.0.0",
-    "tsx": "^4.20.0"
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
   },
   "engines": {
     "node": "24.x"

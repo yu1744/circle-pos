@@ -10,3 +10,7 @@ node_modules/
 .DS_Store
 coverage/
 service-account*.json
+.playwright-browsers/
+playwright-report/
+test-results/
+playwright/.cache/
