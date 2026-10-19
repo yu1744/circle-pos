@@ -1,8 +1,10 @@
 "use client";
 import { useRef, useState } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
-import { useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
-import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash } from "@/lib/register/domain";
+import { loadSessionEvents, useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
+import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash, sessionCsv } from "@/lib/register/domain";
+import { downloadCsv } from "@/lib/csv";
+import { Printer, Download } from "lucide-react";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
@@ -50,7 +52,7 @@ export function RegisterManager() {
       : !state.data?.sessionId ? <>
         <p className="notice"><span className="pill">準備中</span>レジ開けするまで、会計とセルフ注文は受け付けません。</p>
         <OpenForm defaultFloat={state.data?.lastCarryOver ?? 0} online={online} onDone={() => setReport(null)}/>
-        {report && <section className="management-panel"><h2>精算レポート</h2><SessionReport session={report}/></section>}
+        {report && <section className="management-panel"><h2>精算レポート</h2><ReportActions session={report}/><SessionReport session={report}/></section>}
       </>
       : !session ? <p className="empty" role="status">営業データを読み込んでいます…</p>
       : <>
@@ -189,6 +191,34 @@ function History({ sessions }: { sessions: RegisterSession[] }) {
   if (!sessions.length) return null;
   return <section className="management-panel"><h2>精算履歴</h2>{sessions.map(s => <details key={s.id} className="register-history">
     <summary><span>{time(s.openedAt)} 〜 {s.closedAt ? time(s.closedAt) : ""}</span><span>売上 {yen(s.cashSales + s.squareSales - s.cashRefunds)}</span><span className={s.difference ? "mismatch" : ""}>過不足 {signed(s.difference ?? 0)}</span></summary>
+    <ReportActions session={s}/>
     <SessionReport session={s}/>
   </details>)}</section>;
+}
+
+/**
+ * 精算レポートの印刷とCSV。印刷はこのレポートだけを紙に出す（ほかの部分は印刷用CSSで隠す）。
+ */
+function ReportActions({ session }: { session: RegisterSession }) {
+  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(session.openedAt);
+  function print() {
+    const report = ref.current?.parentElement;
+    if (!report) return;
+    report.classList.add("print-target"); document.body.classList.add("print-report");
+    const done = () => { report.classList.remove("print-target"); document.body.classList.remove("print-report"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+  return <div className="report-actions" ref={ref}>
+    <button type="button" className="secondary" onClick={print}><Printer size={18}/>印刷</button>
+    <button type="button" className="secondary" disabled={busy} onClick={async () => {
+      setBusy(true); setError("");
+      try { downloadCsv(sessionCsv(session, await loadSessionEvents(session.id)), `register-${day}-${session.id.slice(0, 8)}.csv`); }
+      catch (e) { setError(`記録を読み込めませんでした（${(e as Error).message}）。`); }
+      finally { setBusy(false); }
+    }}><Download size={18}/>{busy ? "作成中…" : "CSV出力"}</button>
+    {error && <p className="alert" role="alert">{error}</p>}
+  </div>;
 }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { businessDate } from "@/lib/orders/domain";
 import { salesCsv, salesRangeSchema, type SalesReport } from "@/lib/sales/domain";
+import { downloadCsv } from "@/lib/csv";
 import { useOnline } from "@/hooks/use-live";
 import { post } from "./session";
 import { yen } from "./ui";
@@ -35,10 +36,7 @@ export function SalesManager() {
     </form>
     {error && <p className="alert" role="alert">{error}</p>}
     {current ? <>
-      <div className="section-title"><p>{current.from} 〜 {current.to} ／ 更新 {new Date(current.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</p><button className="secondary" onClick={() => {
-        const url = URL.createObjectURL(new Blob([salesCsv(current)], { type: "text/csv;charset=utf-8" }));
-        const link = document.createElement("a"); link.href = url; link.download = `sales-${current.from}-${current.to}.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }}>CSV出力</button></div>
+      <div className="section-title"><p>{current.from} 〜 {current.to} ／ 更新 {new Date(current.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</p><button className="secondary" onClick={() => downloadCsv(salesCsv(current), `sales-${current.from}-${current.to}.csv`)}>CSV出力</button></div>
       <div className="sales-stats">{[["売上（税込）", yen(current.amount)], ["会計件数", `${current.count}件`], ["現金", yen(current.cash)], ["Square", yen(current.square)]].map(([label, value]) => <div className="management-panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {!current.count && <p className="empty">この期間に会計完了した注文はありません。</p>}
       <HourlySales key={`${current.from}-${current.to}-${current.generatedAt}`} report={current}/>

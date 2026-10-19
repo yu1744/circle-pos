@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DENOMINATIONS, checkSchema, closeSchema, countCash, expectedCash, movementSchema, openSchema, settle } from "../src/lib/register/domain";
+import { DENOMINATIONS, checkSchema, closeSchema, countCash, expectedCash, movementSchema, openSchema, sessionCsv, settle } from "../src/lib/register/domain";
 
 const session = { openingFloat: 30000, cashSales: 12400, cashRefunds: 400, payIn: 5000, payOut: 1200 };
 const counts = (values: Partial<Record<number, number>>) => Object.fromEntries(DENOMINATIONS.map(d => [String(d), values[d] ?? 0]));
@@ -39,4 +39,17 @@ test("レジ開けは金種の枚数で受け取り、担当者のトークン�
   assert.equal(countCash(parsed.denominations), 30000);
   assert.equal(openSchema.safeParse({ requestId, denominations: counts({}) }).success, false);
   assert.equal(openSchema.safeParse({ requestId, staffToken: "a".repeat(64), openingFloat: 30000 }).success, false);
+});
+
+test("精算レポートのCSVは集計・金種・記録を含み、出金と返金はマイナスで出す", () => {
+  const closed = { id: "r1", status: "closed" as const, openedAt: Date.parse("2026-10-19T09:00:00+09:00"), openedBy: "u", openedStaffName: "相澤", ...session, squareSales: 2000, salesCount: 10, refundCount: 1,
+    closedAt: Date.parse("2026-10-19T17:00:00+09:00"), closedStaffName: "=佐藤", counted: 45500, expected: 45800, difference: -300, carryOver: 30000, deposit: 15500, denominations: counts({ 10000: 3, 5000: 2, 1000: 5, 500: 1 }) };
+  const csv = sessionCsv(closed, [
+    { id: "b", type: "pay-out", amount: 1200, reason: "備品", createdAt: closed.openedAt + 2, createdBy: "u", staffName: "相澤" },
+    { id: "a", type: "open", amount: 30000, createdAt: closed.openedAt, createdBy: "u", staffName: "相澤" },
+  ]);
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes('"\'=佐藤"'), "数式の実行を防ぐ");
+  assert.ok(csv.includes('"精算の枚数","3","2","0","5","1","0","0","0","0","0"'));
+  assert.ok(csv.indexOf('"レジ開け","30000"') < csv.indexOf('"出金","-1200"'), "記録は時刻順で、出金はマイナス");
 });

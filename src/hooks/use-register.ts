@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { collection, doc, limit, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, doc, getDocs, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { firebaseClient } from "@/lib/firebase/client";
 import type { RegisterEvent, RegisterSession, RegisterState } from "@/types/order";
 
@@ -30,4 +30,9 @@ export function useRecentSessions(count = 20) {
   useEffect(() => onSnapshot(query(collection(firebaseClient().db, "registerSessions"), orderBy("openedAt", "desc"), limit(count)),
     snapshot => setSessions(snapshot.docs.map(d => ({ ...d.data(), id: d.id }) as RegisterSession).filter(s => s.status === "closed"))), [count]);
   return sessions;
+}
+/** 締めた営業の記録を1回だけ読む（精算レポートのCSV用）。 */
+export async function loadSessionEvents(sessionId: string) {
+  const snapshot = await getDocs(query(collection(firebaseClient().db, "registerSessions", sessionId, "events"), orderBy("createdAt", "asc")));
+  return snapshot.docs.map(d => ({ ...d.data(), id: d.id }) as RegisterEvent);
 }
