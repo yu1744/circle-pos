@@ -39,5 +39,6 @@ export function useCurrentStaff() {
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, []);
   const stored = raw ? parse(raw) : null;
   const valid = stored && stored.expiresAt > now && (list.loading || list.data.some(s => s.id === stored.staffId && s.active));
-  return { staff: valid ? stored : null, list };
+  const isManager = Boolean(valid && list.data.find(s => s.id === stored.staffId)?.manager);
+  return { staff: valid ? stored : null, isManager, list };
 }

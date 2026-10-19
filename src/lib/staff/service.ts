@@ -17,7 +17,7 @@ const refs = () => {
 };
 
 /** お金を扱う操作の前に呼ぶ。トランザクション内の読み取りなので、書き込みより前に呼ぶこと。 */
-export async function requireStaff(tx: Transaction, staffToken: unknown) {
+export async function requireStaff(tx: Transaction, staffToken: unknown, options: { manager?: boolean } = {}) {
   const token = staffTokenSchema.safeParse(staffToken);
   if (!token.success) throw new HttpError(400, "担当者のIDとパスを入力してください。");
   const { staff, session } = refs();
@@ -25,15 +25,25 @@ export async function requireStaff(tx: Transaction, staffToken: unknown) {
   if (!sessionDoc.exists || sessionDoc.get("expiresAt") < Date.now()) throw new HttpError(401, "担当者の切り替えの有効期限が切れました。IDとパスを入力し直してください。");
   const doc = await tx.get(staff(sessionDoc.get("staffId")));
   if (!doc.exists || !doc.get("active")) throw new HttpError(409, "この担当者は無効になっています。別の担当者に切り替えてください。");
+  if (options.manager && !doc.get("manager")) throw new HttpError(403, "この操作は責任者だけができます。責任者に切り替えてください。");
   return { staffId: doc.id, staffName: doc.get("name") as string };
 }
 
-export async function saveStaff(staffId: string, uid: string, input: unknown) {
+/**
+ * 担当者の登録・変更は責任者だけができる。ただし責任者がまだ1人もいないときは、最初の登録として誰でもでき、その人を責任者にする。
+ * 最後の有効な責任者を無効にしたり責任者から外したりはできない（誰も担当者を管理できなくなるため）。
+ */
+export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown) {
   staffIdSchema.parse(staffId);
   const { pin, ...data } = staffInputSchema.parse(input);
   const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
+    const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
+    if (managers.empty) { data.manager = true; data.active = true; }
+    else await requireStaff(tx, staffToken, { manager: true });
     const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
+    const lastManager = managers.size === 1 && managers.docs[0].id === staffId;
+    if (lastManager && (!data.manager || !data.active)) throw new HttpError(409, "最後の責任者は外せません。先にほかの担当者を責任者にしてください。");
     if (codeDoc.exists && codeDoc.get("staffId") !== staffId) throw new HttpError(409, `ID「${data.code}」はほかの担当者が使っています。`);
     if (!doc.exists && !pin) throw new HttpError(400, "パスを入力してください。");
     const now = Date.now();

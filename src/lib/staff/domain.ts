@@ -13,6 +13,8 @@ export const staffInputSchema = z.object({
   code: staffCodeSchema,
   pin: z.union([z.literal(""), staffPinSchema]),
   active: z.boolean(),
+  /** 責任者。会計の取消・入出金・精算・担当者管理は責任者だけができる。 */
+  manager: z.boolean(),
   sortOrder: z.number().int().min(0).max(100_000),
 }).strict();
 export const staffSignInSchema = z.object({ code: staffCodeSchema, pin: staffPinSchema }).strict();

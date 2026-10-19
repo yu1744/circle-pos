@@ -20,7 +20,7 @@ const emptyCount = () => Object.fromEntries(DENOMINATIONS.map(d => [String(d), 0
  * 通信が切れて結果が分からないときに押し直しても、入出金や精算が二重に記録されない。
  */
 function useSubmit() {
-  const { staff } = useCurrentStaff();
+  const { staff, isManager } = useCurrentStaff();
   const requestId = useRef(crypto.randomUUID());
   const guard = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ function useSubmit() {
     catch (e) { setError((e as Error).message); return null; }
     finally { guard.current = false; setBusy(false); }
   }
-  return { submit, busy, error, ready: !!staff };
+  return { submit, busy, error, ready: !!staff, isManager };
 }
 
 export function RegisterManager() {
@@ -93,7 +93,7 @@ function Summary({ session }: { session: RegisterSession }) {
 function MovementForm({ online }: { online: boolean }) {
   const [type, setType] = useState<"pay-in" | "pay-out">("pay-in");
   const [amount, setAmount] = useState(""); const [reason, setReason] = useState("");
-  const { submit, busy, error, ready } = useSubmit();
+  const { submit, busy, error, ready, isManager } = useSubmit();
   const value = Number(amount); const valid = Number.isSafeInteger(value) && value >= 1 && reason.trim() !== "";
   return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
     <h2>入出金</h2>
@@ -102,7 +102,8 @@ function MovementForm({ online }: { online: boolean }) {
     <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7}/></label>
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
     {error && <p className="alert" role="alert">{error}</p>}
-    <button disabled={!online || busy || !valid || !ready}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
+    {ready && !isManager && <p className="fine-print">入出金は責任者だけが記録できます。</p>}
+    <button disabled={!online || busy || !valid || !ready || !isManager}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
   </form>;
 }
 
@@ -139,7 +140,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const [count, setCount] = useState(emptyCount);
   const [carry, setCarry] = useState(String(session.openingFloat));
   const [confirming, setConfirming] = useState(false);
-  const { submit, busy, error, ready } = useSubmit();
+  const { submit, busy, error, ready, isManager } = useSubmit();
   const counted = countCash(count), expected = expectedCash(session);
   // 呼出番号は次の営業で A-01 から振り直すため、未完了の注文を残すと番号が重なる。
   const pending = useLive("orders");
@@ -153,7 +154,8 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
     <label>繰越準備金（次の営業のためドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
     <p className="register-deposit">銀行預入金（ドロアから抜く額）<strong>{valid ? yen(counted - carryOver) : "繰越準備金は実現金残高以下にしてください"}</strong></p>
     {error && <p className="alert" role="alert">{error}</p>}
-    <button className="wide" disabled={!online || busy || !valid || !ready} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
+    {ready && !isManager && <p className="fine-print">精算は責任者だけができます。責任者に切り替えてください。</p>}
+    <button className="wide" disabled={!online || busy || !valid || !ready || !isManager} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
     <ConfirmDialog open={confirming} title="精算して営業を締めますか？" confirmLabel="精算する" busy={busy}
       onCancel={() => setConfirming(false)}
       onConfirm={async () => { setConfirming(false); const r = await submit<RegisterSession>("/api/register/close", { denominations: count, carryOver }); if (r) onDone(r); }}>
