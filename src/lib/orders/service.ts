@@ -7,6 +7,7 @@ import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
+import { discountAmount, subtotalOf } from "./tax";
 import type { Order, Product } from "@/types/order";
 
 export async function createOrder(uid: string, input: unknown) {
@@ -106,5 +107,44 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       tx.delete(db.collection("calls").doc(id));
     }
     return { ok: true };
+  });
+}
+
+/**
+ * 未会計の注文に割引を設定する（0円で解除）。割引前の合計を subtotal に残し、totalAmount を割引後にする。
+ * Square決済を始めた注文は金額を変えられない（決済額とずれるため）。
+ */
+export async function applyDiscount(id: string, uid: string, input: { type: "amount" | "percent"; value: number; reason: string; staffToken: string }) {
+  const { db } = firebaseAdmin();
+  const ref = db.collection("orders").doc(id);
+  return db.runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
+    const order = doc.data() as Order;
+    if (order.fulfillmentStatus !== "pending" || order.paymentStatus !== "unpaid") throw new HttpError(409, "割引は未会計の注文だけに設定できます。");
+    const staff = await requireStaff(tx, input.staffToken);
+    const subtotal = order.subtotal ?? subtotalOf(order.items);
+    const amount = discountAmount(subtotal, input);
+    if (amount > 0 && !input.reason.trim()) throw new HttpError(400, "割引の理由を入力してください。");
+    if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になる割引はできません。");
+    tx.update(ref, amount > 0
+      ? { subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount }
+      : { subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal });
+    return { ok: true, totalAmount: subtotal - amount };
+  });
+}
+
+/** 領収書の発行を記録する。2回目以降は再発行として印字できるよう、回数を返す。 */
+export async function issueReceipt(id: string, uid: string, staffToken: string) {
+  const { db } = firebaseAdmin();
+  const ref = db.collection("orders").doc(id);
+  return db.runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
+    if (doc.get("paymentStatus") !== "paid") throw new HttpError(409, "領収書は会計済みの注文だけに発行できます。");
+    const staff = await requireStaff(tx, staffToken);
+    const count = (doc.get("receiptCount") ?? 0) + 1;
+    tx.update(ref, { receiptCount: count, receiptIssuedAt: Date.now(), receiptIssuedBy: uid, receiptStaffName: staff.staffName });
+    return { ok: true, count };
   });
 }

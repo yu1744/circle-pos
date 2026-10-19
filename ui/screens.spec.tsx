@@ -99,3 +99,15 @@ test("セルフ注文（準備中）", async ({ mount, page }) => {
   await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: closedState } satisfies Fixtures });
   await check(page, "kiosk-closed", { noScroll: true });
 });
+
+test("割引と領収書", async ({ mount, page }) => {
+  const paid = orders.find(o => o.paymentStatus === "paid")!;
+  await mount(<Shell title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: orders.map(o => o.id === "o1" ? { ...o, subtotal: 800, discountAmount: 100, discountReason: "クーポン", totalAmount: 700 } : o), staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: /A-01/ }).first().click();
+  await page.getByRole("button", { name: "割引を変更" }).click();
+  await check(page, "cashier-discount-modal");
+  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: new RegExp(paid.callNumber) }).first().click();
+  await page.getByRole("button", { name: /領収書/ }).click();
+  await check(page, "cashier-receipt");
+});

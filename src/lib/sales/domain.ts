@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { businessDate } from "@/lib/orders/domain";
 import { toCsv } from "@/lib/csv";
+import { taxBreakdown, TAX_RATES } from "@/lib/orders/tax";
 import type { Order } from "@/types/order";
 
 const dateSchema = z.iso.date();
@@ -15,10 +16,13 @@ export function summarizeSales(orders: Order[], start: number, end: number) {
   const products = new Map<string, { id: string; name: string; quantity: number; amount: number }>();
   // 担当者IDで合算する（名前を変えても同じ人として数える）。担当者機能より前の注文は「担当者なし」にまとめる。
   const staff = new Map<string, { id: string; name: string; count: number; amount: number; cash: number; square: number }>();
-  let amount = 0, count = 0, cash = 0, square = 0;
+  let amount = 0, count = 0, cash = 0, square = 0, discount = 0;
+  // 税率ごとの売上（税込・割引後）と消費税額。注文ごとに切り捨てた税額を合計する。
+  const taxes = new Map(TAX_RATES.map(rate => [rate, { rate, amount: 0, tax: 0 }]));
   const paid = orders.filter(order => order.paymentStatus === "paid" && order.paidAt !== null && order.paidAt >= start && order.paidAt < end).sort((a, b) => a.paidAt! - b.paidAt! || a.id.localeCompare(b.id));
   for (const order of paid) {
-    amount += order.totalAmount; count++;
+    amount += order.totalAmount; count++; discount += order.discountAmount ?? 0;
+    for (const t of taxBreakdown(order.items, order.discountAmount ?? 0)) { const sum = taxes.get(t.rate)!; sum.amount += t.amount; sum.tax += t.tax; }
     if (order.paymentMethod === "cash") cash += order.totalAmount;
     if (order.paymentMethod === "square") square += order.totalAmount;
     const date = businessDate(new Date(order.paidAt!));
@@ -47,7 +51,7 @@ export function summarizeSales(orders: Order[], start: number, end: number) {
       products.set(item.productId, product);
     }
   }
-  return { amount, count, cash, square, hourly: [...hourly.values()].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)), products: [...products.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)),
+  return { amount, count, cash, square, discount, taxes: [...taxes.values()], hourly: [...hourly.values()].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)), products: [...products.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)),
     staff: [...staff.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)) };
 }
 export type Cancellation = { id: string; callNumber: string; at: number; kind: "cancel" | "refund"; amount: number; reason: string; staffName: string };
@@ -64,9 +68,10 @@ export function salesCsv(report: SalesReport) {
   const rows: (string | number)[][] = [
     ["集計開始日（日本時間）", report.from, "集計終了日（日本時間）", report.to],
     ["会計完了分・税込。取り消した会計（現金返金）は除外。Square側の返金は未反映。"],
-    ["売上", "会計件数", "現金", "Square"], [report.amount, report.count, report.cash, report.square], [],
+    ["売上", "会計件数", "現金", "Square", "割引"], [report.amount, report.count, report.cash, report.square, report.discount], [],
+    ["税率", "対象額（税込・割引後）", "消費税額"], ...report.taxes.map(t => [`${t.rate}%`, t.amount, t.tax]), [],
     ["会計日", "会計件数", "売上", "現金", "Square"], ...report.daily.map(d => [d.date, d.count, d.amount, d.cash, d.square]), [],
-    ["商品ID", "商品名（期間内の最新会計時）", "販売数", "売上"], ...report.products.map(p => [p.id, p.name, p.quantity, p.amount]), [],
+    ["商品ID", "商品名（期間内の最新会計時）", "販売数", "売上（割引前）"], ...report.products.map(p => [p.id, p.name, p.quantity, p.amount]), [],
     ["担当者ID", "担当者名（期間内の最新会計時）", "会計件数", "売上", "現金", "Square"], ...report.staff.map(s => [s.id, s.name, s.count, s.amount, s.cash, s.square]), [],
     ["キャンセル・取消日時（日本時間）", "呼出番号", "種類", "金額", "理由", "担当者"], ...report.cancellations.map(c => [time(c.at), c.callNumber, c.kind === "refund" ? "会計取消（現金返金）" : "キャンセル（未会計）", c.amount, c.reason, c.staffName]),
   ];
