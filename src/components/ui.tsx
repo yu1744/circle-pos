@@ -5,7 +5,7 @@ import { CircleHelp, LayoutGrid, LogOut, ReceiptText, WifiOff, X } from "lucide-
 import { useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { KeypadProvider } from "./keypad";
-import { MANUALS, type Manual, type ManualKey } from "@/lib/manual";
+import { MANUALS, MANUAL_ORDER, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
 import { useSession } from "./session";
 
@@ -62,7 +62,7 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
     <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
     <KeypadProvider><main className={tabbed ? "main tabbed" : "main"}>{tabbed ? <h1 className="sr-only">{title}</h1> : <div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div>}<div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
-    {showManual && <ManualDialog open={manualOpen} manual={MANUALS[manual]} onClose={() => setManualOpen(false)}/>}
+    {showManual && <ManualDialog open={manualOpen} initial={manual} onClose={() => setManualOpen(false)}/>}
   </div>;
 }
 export function LiveStatus({ loading, error, fresh }: { loading: boolean; error: string; fresh: boolean }) {
@@ -107,22 +107,26 @@ export function ManualContent({ manual, headingLevel = 3 }: { manual: Manual; he
   </div>;
 }
 /** 操作中の画面の上に重ねて読む。閉じるとそのまま操作に戻れる。 */
-function ManualDialog({ open, manual, onClose }: { open: boolean; manual: Manual; onClose: () => void }) {
+function ManualDialog({ open, initial, onClose }: { open: boolean; initial: ManualKey; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // ほかの画面の使い方も、タブを移らずにこのダイアログの中で切り替えて読む。開くたびに今の画面の使い方から始める。
+  const [key, setKey] = useState(initial);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) { setKey(initial); dialog.showModal(); }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, initial]);
+  const manual = MANUALS[key];
   return <dialog className="modal manual-modal" ref={ref} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => { if (event.target === ref.current) onClose(); }}>
     <div className="modal-body">
       <div className="manual-modal-head"><h2 id={titleId}>使い方：{manual.title}</h2><button type="button" className="text-button" aria-label="閉じる" onClick={onClose}><X size={22}/></button></div>
+      <nav className="manual-switch" aria-label="ほかの画面の使い方">{MANUAL_ORDER.map(k => <button type="button" key={k} className={k === key ? "" : "secondary"} aria-pressed={k === key} onClick={() => { setKey(k); if (ref.current) ref.current.scrollTop = 0; }}>{MANUALS[k].title}</button>)}</nav>
       <ManualContent manual={manual}/>
-      <div className="manual-modal-foot"><a href="/manual" target="_blank" rel="noopener">すべてのマニュアルを見る</a><button type="button" onClick={onClose}>閉じる</button></div>
+      <div className="manual-modal-foot"><button type="button" onClick={onClose}>閉じる</button></div>
     </div>
   </dialog>;
 }

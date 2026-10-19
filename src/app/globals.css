@@ -683,3 +683,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .alert, .success-message, .button-reason { font-size: 15px; }
   .modal-text { font-size: 15px; }
 }
+/* マニュアルのダイアログ内で、ほかの画面の使い方に切り替える */
+.manual-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.manual-switch button { min-height: 40px; padding: 6px 12px; font-size: 13px; }
+.manual-modal-foot { justify-content: flex-end; }

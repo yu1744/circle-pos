@@ -15,7 +15,7 @@ Next.js App Router / TypeScript / Tailwind CSS / Firebase Authentication・Fires
 | `/sales` | `cashier` | 会計日別・商品別集計、現金/Square内訳、CSV出力 |
 | `/register` | `cashier` | レジ開け・入出金・点検（中間点検）・精算（レジ締め）・精算履歴 |
 | `/staff` | `cashier` | 担当者の登録・名前変更・無効化 |
-| `/manual` | 不要 | 全画面の操作マニュアル。各画面の上部バー「使い方」からは、その画面の手順をダイアログで表示（お客様向けの `/kiosk` `/monitor` には出さない）。文面は `src/lib/manual.ts` |
+| `/manual` | 不要 | 全画面の操作マニュアル。各画面の上部バー「使い方」からは、その画面の手順をダイアログで表示し、ダイアログ内でほかの画面の使い方にも切り替えられる（お客様向けの `/kiosk` `/monitor` には出さない）。文面は `src/lib/manual.ts` |
 | `/cashier/callback` | `cashier` | Squareから復帰・サーバー照合 |
 
 調理・決済・受け渡しは独立した状態です。会計が済んでいても手渡しするまでは呼出表示が続きます。受付はスマートフォンで一覧/詳細切替、タブレットで2カラムになります。
