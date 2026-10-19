@@ -839,3 +839,56 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .audit-row { grid-template-columns: 96px minmax(0, 1fr) 64px; gap: 8px; padding: 0 10px; font-size: 13px; }
   .audit-row > span:nth-child(4), .audit-row > span:nth-child(5) { display: none; }
 }
+/* レジ点検・精算：操作ごとのタブで分け、1画面に収める */
+.page-body.fill > .keypad-layout > .register-main > .register-view { flex: 1; min-height: 0; }
+.register-main { display: flex; flex-direction: column; min-height: 0; }
+.register-main > * { flex-shrink: 0; }
+.register-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.register-tabs button { min-height: 52px; padding: 8px 18px; }
+.register-view { margin-bottom: 0; overflow: hidden; }
+.register-note-line { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+.register-count { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); gap: 20px; }
+.register-count-main { display: flex; flex-direction: column; min-height: 0; }
+.register-count-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-left: 20px; border-left: 1px solid var(--line); }
+.register-count-side .alert, .register-count-side .success-message, .register-count-side .button-reason { margin: 0; font-size: 13px; }
+.register-submit { margin-top: auto; min-height: 60px; font-size: 17px; }
+.register-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.register-diff.stacked { grid-template-columns: 1fr; gap: 0; }
+.register-diff.stacked div { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border: 0; border-bottom: 1px solid #e4e8ed; background: transparent; }
+.register-diff.stacked dd { font-size: 18px; margin: 0; }
+.register-diff.stacked div.strong dd { font-size: 26px; }
+.register-diff.stacked div.mismatch { background: transparent; }
+.denom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-content: start; }
+.denom-cell { display: grid; grid-template-columns: 82px minmax(0, 96px) minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #eef0f3; }
+.denom-name { font-weight: 700; font-variant-numeric: tabular-nums; }
+.denom-cell input { min-height: 52px; text-align: right; font-size: 22px; font-variant-numeric: tabular-nums; }
+.denom-amount { text-align: right; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.denom-total { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; background: #eef3f8; border-radius: 4px; }
+.denom-total span { color: var(--muted); font-size: 13px; }
+.denom-total strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.register-movement { display: grid; align-content: start; }
+.register-list { display: flex; flex-direction: column; padding: 0; }
+.register-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.register-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 100px 110px 100px; gap: 12px; align-items: center; height: 60px; flex-shrink: 0; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: white; color: var(--ink); font-weight: 400; text-align: left; font-size: 14px; }
+.register-row.history { grid-template-columns: minmax(0, 1.6fr) 120px 130px 110px; }
+.register-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.register-row > span:nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; }
+.register-row .register-note { display: inline; margin-left: 8px; }
+.register-head { height: 44px; background: #eef3f8; color: var(--muted); font-size: 12px; font-weight: 600; }
+.register-row .mismatch { color: #a3460b; }
+.modal-body > .report-print { flex: 1 1 0; min-height: 0; overflow: hidden auto; margin: 12px 0; }
+@media (max-width: 1100px) {
+  .register-count { grid-template-columns: 1fr; }
+  .register-count-side { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 700px) {
+  .page-body.fill:has(.register-main) { overflow-y: auto; }
+  .page-body.fill > .keypad-layout > .register-main > .register-view { flex: none; }
+  .register-rows { height: 60vh; flex: none; }
+  .register-row { grid-template-columns: 90px minmax(0, 1fr) 90px; }
+  .register-row > span:nth-child(3), .register-row > span:nth-child(5) { display: none; }
+  .register-row.history { grid-template-columns: minmax(0, 1fr) 100px; }
+  .register-row.history > span:nth-child(2), .register-row.history > span:nth-child(4) { display: none; }
+  .denom-grid { grid-template-columns: 1fr; }
+}
+.register-deposit { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; color: var(--muted); } .register-deposit strong { font-size: 22px; color: var(--ink); white-space: nowrap; }
