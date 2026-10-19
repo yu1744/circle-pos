@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Banknote, Check, CreditCard, PackageCheck, ReceiptText, Search, Tag } from "lucide-react";
+import { ArrowLeft, Banknote, Check, CreditCard, PackageCheck, Printer, ReceiptText, Search, Tag } from "lucide-react";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePrinterStatus, type PrinterStatus } from "@/hooks/use-printer";
+import { PRINTER_STALE_MS } from "@/lib/printer/epson";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { Pager } from "./pager";
@@ -20,6 +22,7 @@ export function Cashier() {
   const live = useLive("orders", true); const online = useOnline();
   const register = useRegisterState(); const registerOpen = !!register.data?.sessionId;
   const { staff, isManager } = useCurrentStaff();
+  const printers = usePrinterStatus();
   const [selected, setSelected] = useState<string | null>(null); const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("order")); }, []);
@@ -31,14 +34,15 @@ export function Cashier() {
   const paging = usePaging(orders, { itemHeight: ORDER_ROW_HEIGHT }, search);
   // テンキーはほかの画面と同じく右の列に常に置く（明細の中に置くと、注文を選んだときに消えてしまう）。
   const keypad = useKeypadEnabled();
-  return <><CashierNav/><LiveStatus {...live}/>{!register.loading && !registerOpen && <p className="alert" role="status">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</p>}{register.error && <p className="alert" role="alert">{register.error}</p>}{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""} ${keypad ? "with-keypad" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><NumericInput label="呼出番号で検索" kind="code" maxLength={4} value={search} onChange={setSearch} autoFocus placeholder="呼出番号の数字で検索（例: 12）"/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list paged" ref={paging.ref}>{paging.visible.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : o.paymentStatus === "refunded" ? "取消済み" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}{orders.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} registerOpen={registerOpen} staffToken={staff?.token ?? null} isManager={isManager} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選ぶか、テンキーで番号を検索します。</Empty>}</section>{keypad && <aside className="cashier-keypad"><Keypad><CashierInfo orders={live.data}/></Keypad></aside>}</div></>;
+  return <><CashierNav/><LiveStatus {...live}/>{!register.loading && !registerOpen && <p className="alert" role="status">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</p>}{register.error && <p className="alert" role="alert">{register.error}</p>}<PrinterWarning printers={printers}/>{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""} ${keypad ? "with-keypad" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><NumericInput label="呼出番号で検索" kind="code" maxLength={4} value={search} onChange={setSearch} autoFocus placeholder="呼出番号の数字で検索（例: 12）"/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list paged" ref={paging.ref}>{paging.visible.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : o.paymentStatus === "refunded" ? "取消済み" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}{orders.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} registerOpen={registerOpen} staffToken={staff?.token ?? null} isManager={isManager} canReprint={printers.length > 0} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選ぶか、テンキーで番号を検索します。</Empty>}</section>{keypad && <aside className="cashier-keypad"><Keypad><CashierInfo orders={live.data} printers={printers}/></Keypad></aside>}</div></>;
 }
-function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, onBack, onComplete }: { order: Order; enabled: boolean; registerOpen: boolean; staffToken: string | null; isManager: boolean; onBack: () => void; onComplete: () => void }) {
+function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, canReprint, onBack, onComplete }: { order: Order; enabled: boolean; registerOpen: boolean; staffToken: string | null; isManager: boolean; canReprint: boolean; onBack: () => void; onComplete: () => void }) {
   const [busy, setBusy] = useState(false); const guard = useRef(false);
   const [error, setError] = useState(""); const [cash, setCash] = useState("");
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [refundConfirm, setRefundConfirm] = useState(false); const [refundReason, setRefundReason] = useState("");
+  const [reprinted, setReprinted] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false); const [receiptOpen, setReceiptOpen] = useState(false);
   const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
   const [discountValue, setDiscountValue] = useState(""); const [discountReason, setDiscountReason] = useState("");
@@ -65,8 +69,8 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, onB
   const canHandOff = active && order.paymentStatus === "paid" && order.kitchenStatus === "ready";
   useEffect(() => { if (handoffConfirm && !canHandOff) setHandoffConfirm(false); }, [handoffConfirm, canHandOff]);
   const received = Number(cash); const cashValid = cash === "" || (Number.isSafeInteger(received) && received >= order.totalAmount);
-  return <><button className="text-button back" onClick={onBack}><ArrowLeft size={18}/> 一覧に戻る</button><div className="detail-heading"><div><p className="eyebrow">呼出番号</p><h2>{order.callNumber}</h2><small>{order.businessDate}</small></div><span className="pill green-pill"><Check size={15}/> {order.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</span></div><div className="receipt-columns"><span>商品名 / 数量</span><span>金額</span></div><div className="detail-items">{order.items.map(i => <div key={i.productId}><span>{i.name}<small>× {i.quantity}</small></span><b>{yen(i.price * i.quantity)}</b></div>)}</div><div className="payment-total"><span>お会計金額<small>（税込）</small>{(order.discountAmount ?? 0) > 0 && <small className="discount-line">小計 {yen(order.subtotal ?? subtotalOf(order.items))} − 割引 {yen(order.discountAmount!)}{order.discountReason && `（${order.discountReason}）`}</small>}</span><strong>{yen(order.totalAmount)}</strong></div>{error && <p className="alert" role="alert">{error}</p>}
-    {active && order.paymentStatus === "unpaid" && <div className="payment-actions"><h3>お支払い方法</h3><button className="cash-button" disabled={!canPay || busy} onClick={() => { setCash(""); setCashConfirm(true); }}><Banknote/> 現金でお会計</button>
+  return <><button className="text-button back" onClick={onBack}><ArrowLeft size={18}/> 一覧に戻る</button><div className="detail-heading"><div><p className="eyebrow">呼出番号</p><h2>{order.callNumber}</h2><small>{order.businessDate}</small></div><div className="detail-heading-side"><span className="pill green-pill"><Check size={15}/> {order.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</span>{canReprint && order.fulfillmentStatus === "pending" && <button type="button" className="secondary reprint-button" disabled={!enabled || !staffToken || busy} onClick={async () => { if (await action("reprint", withStaff())) setReprinted(true); }}><Printer size={18}/>{reprinted ? "印刷を予約しました" : "番号札を再印刷"}</button>}</div></div><div className="receipt-columns"><span>商品名 / 数量</span><span>金額</span></div><div className="detail-items">{order.items.map(i => <div key={i.productId}><span>{i.name}<small>× {i.quantity}</small></span><b>{yen(i.price * i.quantity)}</b></div>)}</div><div className="payment-total"><span>お会計金額<small>（税込）</small>{(order.discountAmount ?? 0) > 0 && <small className="discount-line">小計 {yen(order.subtotal ?? subtotalOf(order.items))} − 割引 {yen(order.discountAmount!)}{order.discountReason && `（${order.discountReason}）`}</small>}</span><strong>{yen(order.totalAmount)}</strong></div>{error && <p className="alert" role="alert">{error}</p>}
+    {active && order.paymentStatus === "unpaid" && <div className="payment-actions"><button className="cash-button" disabled={!canPay || busy} onClick={() => { setCash(""); setCashConfirm(true); }}><Banknote/> 現金でお会計</button>
     <button className="square-button" disabled={!canPay || busy} onClick={() => {
       const ua = navigator.userAgent;
       const platform = /Android/i.test(ua) ? "android" : /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "ios" : null;
@@ -135,10 +139,11 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, onB
 }
 
 /** テンキーの上に出す受付の状況。 */
-function CashierInfo({ orders }: { orders: Order[] }) {
+function CashierInfo({ orders, printers }: { orders: Order[]; printers: PrinterStatus[] }) {
   const pending = orders.filter(o => o.fulfillmentStatus === "pending");
   const count = (test: (o: Order) => boolean) => pending.filter(test).length;
   return <>
+    {printers.map(p => <PrinterLine key={p.id} printer={p}/>)}
     <h3>受付の状況</h3>
     <dl className="info-list">
       <div className="strong"><dt>受取待ち（調理完了）</dt><dd>{count(o => o.kitchenStatus === "ready")}件</dd></div>
@@ -148,4 +153,26 @@ function CashierInfo({ orders }: { orders: Order[] }) {
       <div><dt>会計済み・受け渡し前</dt><dd>{count(o => o.paymentStatus === "paid")}件</dd></div>
     </dl>
   </>;
+}
+
+/** 番号札プリンタの状態。問い合わせが途絶えた・直近にエラーがあったときは目立たせる。 */
+function PrinterLine({ printer }: { printer: PrinterStatus }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(timer); }, []);
+  const stale = now - printer.lastSeenAt > PRINTER_STALE_MS;
+  const recentError = printer.lastError && printer.lastErrorAt && now - printer.lastErrorAt < 10 * 60_000;
+  const ago = Math.max(0, Math.round((now - printer.lastSeenAt) / 1000));
+  return <dl className="info-list printer-line">
+    <div className={stale || recentError ? "warn" : ""}><dt>番号札プリンタ{printer.id !== "default" ? `（${printer.id}）` : ""}</dt><dd>{stale ? `未接続（${ago < 120 ? `${ago}秒` : `${Math.round(ago / 60)}分`}前）` : recentError ? `エラー：${printer.lastError}` : "接続中"}</dd></div>
+    {(printer.waiting ?? 0) > 0 && <div><dt>印刷待ち</dt><dd>{printer.waiting}枚</dd></div>}
+  </dl>;
+}
+
+/** プリンタが未接続・エラーのときは、画面の大きさに関係なく一覧の上に知らせる（スマートフォンではテンキーの上の表示が出ないため）。 */
+function PrinterWarning({ printers }: { printers: PrinterStatus[] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(timer); }, []);
+  const bad = printers.filter(p => now - p.lastSeenAt > PRINTER_STALE_MS || (p.lastError && p.lastErrorAt && now - p.lastErrorAt < 10 * 60_000));
+  if (!bad.length) return null;
+  return <p className="alert compact-alert" role="status">番号札プリンタ{bad.map(p => p.id !== "default" ? `（${p.id}）` : "").join("")}が{bad.some(p => now - p.lastSeenAt > PRINTER_STALE_MS) ? "つながっていません" : `エラーです（${bad[0].lastError}）`}。電源・用紙・ネットワークを確認してください。</p>;
 }

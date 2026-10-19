@@ -2,7 +2,7 @@ import { z } from "zod";
 import { api, authorize, body, HttpError } from "@/lib/http";
 import { idSchema } from "@/lib/orders/domain";
 import { staffTokenSchema } from "@/lib/staff/domain";
-import { applyDiscount, issueReceipt, transition } from "@/lib/orders/service";
+import { applyDiscount, issueReceipt, reprintTicket, transition } from "@/lib/orders/service";
 import { reconcileSquare, startSquare } from "@/lib/square/service";
 export const runtime = "nodejs";
 export async function POST(request: Request, context: { params: Promise<{ orderId: string; action: string }> }) {
@@ -25,6 +25,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
         .refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" }).parse(await body(request));
       return applyDiscount(orderId, user.uid, data);
     }
+    if (action === "reprint") return reprintTicket(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
     if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
     if (action === "square-start") {
       const data = z.object({ platform: z.enum(["ios", "android"]), staffToken: staffTokenSchema }).parse(await body(request));

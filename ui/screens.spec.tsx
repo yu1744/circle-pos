@@ -62,6 +62,16 @@ test("受付・会計（営業中）", async ({ mount, page }) => {
   await page.getByRole("button", { name: "現金でお会計" }).click();
   await check(page, "cashier-cash-modal");
 });
+test("受付・会計（番号札プリンタ）", async ({ mount, page }) => {
+  const now = Date.now();
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState, printers: [{ id: "default", lastSeenAt: now - 5_000, waiting: 2 }, { id: "kitchen", lastSeenAt: now - 300_000, lastError: "EPTR_REC_EMPTY", lastErrorAt: now - 60_000 }] } satisfies Fixtures });
+  if (!phone()) await expect(page.getByText("接続中")).toBeVisible();
+  await expect(page.getByText(/番号札プリンタ.*つながっていません/)).toBeVisible();
+  await check(page, "cashier-printer", { noScroll: !phone() });
+  await page.getByRole("button", { name: /A-02/ }).first().click();
+  await expect(page.getByRole("button", { name: "番号札を再印刷" })).toBeVisible();
+  await check(page, "cashier-reprint", { noScroll: !phone() });
+});
 test("担当者の切り替え", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: null, registerState: openState } satisfies Fixtures });
   // 担当者が未設定なら、切り替えのダイアログが最初から開いていて閉じられない。
@@ -153,11 +163,12 @@ test("操作ログ", async ({ mount, page }) => {
   await check(page, "audit-detail");
 });
 test("注文完了", async ({ mount, page }) => {
-  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12, responses: { "/api/orders": { callNumber: "A-25" } } } satisfies Fixtures });
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12, responses: { "/api/orders": { callNumber: "A-25", printing: true } } } satisfies Fixtures });
   await page.getByRole("button", { name: /焼きそば/ }).first().click();
   await page.getByRole("button", { name: /注文内容を確認する/ }).click();
   await page.getByRole("button", { name: "注文を確定する" }).click();
   await expect(page.getByText("A-25")).toBeVisible();
+  await expect(page.getByText("番号札をお取りください")).toBeVisible();
   await page.waitForTimeout(2000);
   await check(page, "kiosk-done", { noScroll: !phone() });
 });
