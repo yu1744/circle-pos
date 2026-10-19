@@ -579,3 +579,14 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .management-products.paged { height: max(304px, calc(100dvh - 430px)); overflow: hidden; display: flex; flex-direction: column; }
 .management-products.paged .management-product { height: 76px; flex-shrink: 0; padding-top: 8px; padding-bottom: 8px; }
 .management-panel > .pager { margin: 12px -20px -20px; }
+/* 精算レポートの印刷・CSV */
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.report-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+@media print {
+  body.print-report * { visibility: hidden; }
+  body.print-report .print-target, body.print-report .print-target * { visibility: visible; }
+  body.print-report .app, body.print-report .main, body.print-report .page-body, body.print-report .keypad-layout { height: auto; max-height: none; overflow: visible; display: block; }
+  body.print-report .print-target { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; }
+  body.print-report .print-target .report-actions, body.print-report .keypad { display: none; }
+  body.print-report .print-target details > summary { list-style: none; }
+}

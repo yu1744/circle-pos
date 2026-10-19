@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { businessDate } from "@/lib/orders/domain";
+import { toCsv } from "@/lib/csv";
 import type { Order } from "@/types/order";
 
 const dateSchema = z.iso.date();
@@ -69,9 +70,5 @@ export function salesCsv(report: SalesReport) {
     ["担当者ID", "担当者名（期間内の最新会計時）", "会計件数", "売上", "現金", "Square"], ...report.staff.map(s => [s.id, s.name, s.count, s.amount, s.cash, s.square]), [],
     ["キャンセル・取消日時（日本時間）", "呼出番号", "種類", "金額", "理由", "担当者"], ...report.cancellations.map(c => [time(c.at), c.callNumber, c.kind === "refund" ? "会計取消（現金返金）" : "キャンセル（未会計）", c.amount, c.reason, c.staffName]),
   ];
-  return "\uFEFF" + rows.map(row => row.map(value => {
-    const text = String(value);
-    const safe = typeof value === "string" && /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
-    return `"${safe.replaceAll('"', '""')}"`;
-  }).join(",")).join("\r\n");
+  return toCsv(rows);
 }
