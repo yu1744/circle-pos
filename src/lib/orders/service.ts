@@ -1,7 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { FieldValue } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
+import { requireOpenSession } from "@/lib/register/service";
+import { requireStaff } from "@/lib/staff/service";
+import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
 import type { Order, Product } from "@/types/order";
 
@@ -15,6 +19,7 @@ export async function createOrder(uid: string, input: unknown) {
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
     if (existing.exists) return { id, callNumber: existing.get("callNumber") };
+    await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
     const counterDoc = await tx.get(counter);
     const productDocs = await tx.getAll(...cart.items.map(i => db.collection("products").doc(i.productId)));
     let items;
@@ -29,6 +34,11 @@ export async function createOrder(uid: string, input: unknown) {
       paidAt: null, completedAt: null, activeAttemptId: null,
     };
     tx.set(counter, { lastNumber: sequence });
+    // 残数を登録している商品だけ減らす。読み取った値から計算するので、同時注文でも負にならない。
+    productDocs.forEach((doc, index) => {
+      const stock = doc.get("stock");
+      if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
+    });
     tx.create(ref, { ...order, createdBy: uid });
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
@@ -36,7 +46,7 @@ export async function createOrder(uid: string, input: unknown) {
   });
 }
 
-export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete", uid: string, details: { reason?: string; readyAt?: number } = {}) {
+export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete" | "refund", uid: string, details: { reason?: string; readyAt?: number; staffId?: string } = {}) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
@@ -47,24 +57,49 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     if (action === "cancel" && order.fulfillmentStatus === "cancelled") return { ok: true };
     if (action === "ready" && order.kitchenStatus === "ready" ||
         action === "complete" && order.fulfillmentStatus === "completed" ||
-        action === "cash-payment" && order.paymentStatus === "paid" && order.paymentMethod === "cash") return { ok: true };
+        action === "cash-payment" && order.paymentStatus === "paid" && order.paymentMethod === "cash" ||
+        action === "refund" && order.paymentStatus === "refunded") return { ok: true };
+    if (action === "refund") {
+      // 受け渡し後の返品も扱うため、assertAction の受け渡し済みチェックは通さない。
+      if (order.paymentStatus !== "paid" || order.paymentMethod !== "cash") throw new HttpError(409, "取り消せるのは現金で会計済みの注文だけです。Square決済の取消はSquare側で行ってください。");
+      if (!details.reason?.trim()) throw new HttpError(400, "取消理由を入力してください。");
+      const session = await requireOpenSession(tx, "返金はドロアの現金から行うため、レジ開け後に取り消してください。");
+      const staff = await requireStaff(tx, details.staffId);
+      const now = Date.now();
+      // 返品された商品は再販売しないため、残数は戻さない。
+      tx.update(ref, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", refundedAt: now, refundedBy: uid, refundReason: details.reason.trim(), refundSessionId: session.id, refundStaffName: staff.staffName, cancelledAt: now, cancelledBy: uid, cancelStaffName: staff.staffName, cancelReason: `会計取消：${details.reason.trim()}` });
+      tx.update(session, { cashRefunds: FieldValue.increment(order.totalAmount), refundCount: FieldValue.increment(1) });
+      tx.create(session.collection("events").doc(`refund-${id}`), { type: "refund", amount: order.totalAmount, reason: details.reason.trim(), orderId: id, callNumber: order.callNumber, createdAt: now, createdBy: uid, ...staff });
+      tx.delete(db.collection("calls").doc(id));
+      return { ok: true };
+    }
     try { assertAction(order, action); } catch (e) { throw new HttpError(409, (e as Error).message); }
+    const session = action === "cash-payment" ? await requireOpenSession(tx) : null;
+    const staff = action === "cash-payment" || action === "cancel" ? await requireStaff(tx, details.staffId) : null;
+    // 未会計のキャンセルは商品を作らずに終わるので、残数を戻す。
+    const productDocs = action === "cancel" ? await tx.getAll(...order.items.map(i => db.collection("products").doc(i.productId))) : [];
+    const waitRef = db.collection("waitStats").doc("current");
+    const samples = action === "ready" || action === "undo-ready" ? ((await tx.get(waitRef)).get("samples") ?? []) as WaitSample[] : [];
     const now = Date.now();
     if (action === "cancel") {
       if (!details.reason?.trim()) throw new HttpError(400, "キャンセル理由を入力してください。");
-      tx.update(ref, { fulfillmentStatus: "cancelled", cancelledAt: now, cancelledBy: uid, cancelReason: details.reason.trim() });
+      tx.update(ref, { fulfillmentStatus: "cancelled", cancelledAt: now, cancelledBy: uid, cancelStaffName: staff!.staffName, cancelReason: details.reason.trim() });
+      productDocs.forEach((doc, index) => { if (typeof doc.get("stock") === "number") tx.update(doc.ref, { stock: FieldValue.increment(order.items[index].quantity) }); });
       tx.delete(db.collection("calls").doc(id));
     } else if (action === "undo-ready") {
       if (order.kitchenStatus === "queued") return { ok: true };
       if (details.readyAt !== order.readyAt) throw new HttpError(409, "調理状態が変更されています。最新の注文を確認してください。");
       tx.update(ref, { kitchenStatus: "queued", readyAt: null, readyUndoneAt: now, readyUndoneBy: uid });
+      tx.set(waitRef, { samples: removeWaitSample(samples, id) });
       // 消さずに「調理中」へ戻す。set なので、この変更より前に作られた注文の呼出データも補われる。
       tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
     } else if (action === "ready") {
       tx.update(ref, { kitchenStatus: "ready", readyAt: now, readyBy: uid });
+      tx.set(waitRef, { samples: addWaitSample(samples, { orderId: id, readyAt: now, duration: now - order.createdAt }) });
       tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "ready", queuedAt: order.createdAt, readyAt: now });
     } else if (action === "cash-payment") {
-      tx.update(ref, { paymentStatus: "paid", paymentMethod: "cash", paidAt: now, paidBy: uid });
+      tx.update(ref, { paymentStatus: "paid", paymentMethod: "cash", paidAt: now, paidBy: uid, paidSessionId: session!.id, paidStaffId: staff!.staffId, paidStaffName: staff!.staffName });
+      tx.update(session!, { cashSales: FieldValue.increment(order.totalAmount), salesCount: FieldValue.increment(1) });
     } else {
       tx.update(ref, { fulfillmentStatus: "completed", completedAt: now, completedBy: uid });
       tx.delete(db.collection("calls").doc(id));

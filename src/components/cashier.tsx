@@ -1,63 +1,100 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ArrowLeft, Banknote, Check, CreditCard, PackageCheck, Search } from "lucide-react";
 import { useLive, useOnline } from "@/hooks/use-live";
+import { useRegisterState } from "@/hooks/use-register";
+import { useCurrentStaff } from "@/hooks/use-staff";
+import { StaffBar } from "./staff";
 import { post } from "./session";
 import { ConfirmDialog, Elapsed, Empty, LiveStatus, yen } from "./ui";
 import type { Order } from "@/types/order";
 
 export function Cashier() {
   const live = useLive("orders", true); const online = useOnline();
+  const register = useRegisterState(); const registerOpen = !!register.data?.sessionId;
+  const { staff } = useCurrentStaff();
   const [selected, setSelected] = useState<string | null>(null); const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("order")); }, []);
   const ready = live.data.filter(o => o.kitchenStatus === "ready" && o.fulfillmentStatus === "pending");
   const orders = live.data.filter(o => o.callNumber.toLowerCase().includes(search.toLowerCase()));
   const order = live.data.find(o => o.id === selected);
-  return <><div className="cashier-summary"><span className="pill">全注文 <b>{live.data.length}</b> 件 ／ 受取待ち {ready.length} 件</span><p>呼出番号を確認してから、お会計に進んでください。</p></div><LiveStatus {...live}/>{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><input placeholder="呼出番号で検索（例: A-01）" aria-label="呼出番号で検索" value={search} onChange={e => setSearch(e.target.value)}/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list">{orders.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選択します。</Empty>}</section></div></>;
+  return <><StaffBar/><div className="cashier-summary"><span className="pill">全注文 <b>{live.data.length}</b> 件 ／ 受取待ち {ready.length} 件</span><p>呼出番号を確認してから、お会計に進んでください。</p></div><LiveStatus {...live}/>{!register.loading && !registerOpen && <p className="alert" role="status">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</p>}{register.error && <p className="alert" role="alert">{register.error}</p>}{message && <p className="success-message" role="status">{message}</p>}<div className={`cashier-layout ${order ? "has-selection" : ""}`}><section className="order-list-panel"><label className="search"><Search size={20}/><input placeholder="呼出番号で検索（例: A-01）" aria-label="呼出番号で検索" value={search} onChange={e => setSearch(e.target.value)}/></label><div className="list-columns"><span>呼出番号 / 受付日時</span><span>会計状況 / 金額</span></div><div className="order-list">{orders.map(o => <button key={o.id} aria-pressed={o.id === selected} className={`order-row ${o.id === selected ? "selected" : ""}`} onClick={() => { setSelected(o.id); setMessage(""); }}><div><strong>{o.callNumber}</strong><small>{o.businessDate} · <Elapsed since={o.readyAt || o.createdAt}/></small></div><div><span className={`status ${o.paymentStatus}`}>{o.paymentStatus === "paid" ? "会計済み" : o.paymentStatus === "processing" ? "決済確認待ち" : o.paymentStatus === "refunded" ? "取消済み" : "未会計"}</span><small>{o.fulfillmentStatus === "cancelled" ? "キャンセル済み" : o.fulfillmentStatus === "completed" ? "受け渡し済み" : o.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</small><b>{yen(o.totalAmount)}</b></div></button>)}</div>{!live.loading && !live.error && !orders.length && <Empty title={search ? "該当する番号はありません" : "注文はありません"}>{search ? "番号を確認して再検索してください。" : "注文を受け付けると、ここに表示されます。"}</Empty>}</section><section className="order-detail-panel">{order ? <PaymentPanel key={order.id} order={order} enabled={online && live.fresh} registerOpen={registerOpen} staffId={staff?.id ?? null} onBack={() => setSelected(null)} onComplete={() => { setSelected(null); setMessage(`${order.callNumber} のお渡しが完了しました。`); }}/> : <Empty title="注文を選択してください">お会計する呼出番号を一覧から選択します。</Empty>}</section></div></>;
 }
-function PaymentPanel({ order, enabled, onBack, onComplete }: { order: Order; enabled: boolean; onBack: () => void; onComplete: () => void }) {
+function PaymentPanel({ order, enabled, registerOpen, staffId, onBack, onComplete }: { order: Order; enabled: boolean; registerOpen: boolean; staffId: string | null; onBack: () => void; onComplete: () => void }) {
   const [busy, setBusy] = useState(false); const guard = useRef(false);
   const [error, setError] = useState(""); const [cash, setCash] = useState("");
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [refundConfirm, setRefundConfirm] = useState(false); const [refundReason, setRefundReason] = useState("");
   const [cashConfirm, setCashConfirm] = useState(false); const [noCharge, setNoCharge] = useState(false);
   const [handoffConfirm, setHandoffConfirm] = useState(false);
   const [transactionId, setTransactionId] = useState(""); const [launchUrl, setLaunchUrl] = useState("");
+  // お金を扱う操作は、選択中の担当者を付けて送る。
+  const withStaff = (data: object = {}) => ({ ...data, staffId });
   async function action(name: string, data = {}) {
-    if (guard.current) return;
+    if (guard.current) return false;
     guard.current = true; setBusy(true); setError("");
     try {
       const result = await post<{ url?: string }>(`/api/orders/${order.id}/${name}`, data);
       if (result.url) setLaunchUrl(result.url);
       if (name === "complete") onComplete();
       if (name === "square-reconcile") { setLaunchUrl(""); setNoCharge(false); }
-    } catch (e) { setError((e as Error).message); }
+      return true;
+    } catch (e) { setError((e as Error).message); return false; }
     finally { guard.current = false; setBusy(false); }
   }
+  const canPay = enabled && registerOpen && !!staffId;
   const active = order.fulfillmentStatus === "pending";
   // 確認中に別端末が受け渡し・調理取り消しをしたら、確認そのものを捨てる。
   const canHandOff = active && order.paymentStatus === "paid" && order.kitchenStatus === "ready";
   useEffect(() => { if (handoffConfirm && !canHandOff) setHandoffConfirm(false); }, [handoffConfirm, canHandOff]);
   const received = Number(cash); const cashValid = cash === "" || (Number.isSafeInteger(received) && received >= order.totalAmount);
   return <><button className="text-button back" onClick={onBack}><ArrowLeft size={18}/> 一覧に戻る</button><div className="detail-heading"><div><p className="eyebrow">呼出番号</p><h2>{order.callNumber}</h2><small>{order.businessDate}</small></div><span className="pill green-pill"><Check size={15}/> {order.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</span></div><div className="receipt-columns"><span>商品名 / 数量</span><span>金額</span></div><div className="detail-items">{order.items.map(i => <div key={i.productId}><span>{i.name}<small>× {i.quantity}</small></span><b>{yen(i.price * i.quantity)}</b></div>)}</div><div className="payment-total"><span>お会計金額<small>（税込）</small></span><strong>{yen(order.totalAmount)}</strong></div>{error && <p className="alert" role="alert">{error}</p>}
-    {active && order.paymentStatus === "unpaid" && <div className="payment-actions"><h3>お支払い方法</h3><button className="cash-button" disabled={!enabled || busy} onClick={() => setCashConfirm(value => !value)}><Banknote/> 現金でお会計</button>{cashConfirm && <div className="cash-confirm"><label>お預かり金額（任意）<input inputMode="numeric" type="number" min={order.totalAmount} step="1" value={cash} onChange={e => setCash(e.target.value)} placeholder={String(order.totalAmount)}/></label>{cash && <p>お釣り <strong>{cashValid ? yen(received - order.totalAmount) : "お預かり額が不足しています"}</strong></p>}<button disabled={!enabled || busy || !cashValid} onClick={() => action("cash-payment")}><Check size={18}/>{busy ? "更新中…" : "現金を受領・会計完了"}</button></div>}
-    <button className="square-button" disabled={!enabled || busy} onClick={() => {
+    {active && order.paymentStatus === "unpaid" && <div className="payment-actions"><h3>お支払い方法</h3><button className="cash-button" disabled={!canPay || busy} onClick={() => { setCash(""); setCashConfirm(true); }}><Banknote/> 現金でお会計</button>
+    <button className="square-button" disabled={!canPay || busy} onClick={() => {
       const ua = navigator.userAgent;
       const platform = /Android/i.test(ua) ? "android" : /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "ios" : null;
       if (!platform) { setError("Square決済はiPhone・iPad・Android端末から操作してください。"); return; }
-      void action("square-start", { platform });
+      void action("square-start", withStaff({ platform }));
     }}><CreditCard/>{busy ? "準備中…" : "Square決済を準備"}</button><p className="fine-print">Square POSアプリとペアリング済みのリーダーを使用します</p></div>}
     {active && order.paymentStatus === "processing" && <div className="reconcile"><span className="status processing">Squareの決済結果を確認中</span>{launchUrl && <a className="button square-button wide" href={launchUrl} onClick={() => setLaunchUrl("")}>Square POSアプリを開く <CreditCard size={19}/></a>}<p>決済後は自動で戻ります。戻れない場合はSquareの取引履歴を確認してください。</p><label>Square取引ID（戻り結果がない場合）<input value={transactionId} onChange={e => setTransactionId(e.target.value)} autoComplete="off" placeholder="取引IDを入力"/></label><button className="secondary wide" disabled={!enabled || busy} onClick={() => action("square-reconcile", transactionId.trim() ? { transactionId: transactionId.trim() } : {})}>{busy ? "確認中…" : "決済結果を再確認"}</button><details><summary>決済しなかった場合</summary><p>Squareアプリで決済を終了し、取引履歴に売上がなく、オフラインの未送信決済もないことを確認してください。</p><label className="checkbox"><input type="checkbox" checked={noCharge} onChange={e => setNoCharge(e.target.checked)}/>請求されていないことを確認しました</label><button className="secondary wide" disabled={!enabled || busy || !noCharge || !!transactionId.trim()} onClick={() => action("square-reconcile", { confirmNoCharge: true })}>未会計に戻す</button></details></div>}
-    {active && order.paymentStatus === "paid" && <div className="handoff"><div className="paid-banner"><Check size={22}/><span>{order.paymentMethod === "cash" ? "現金" : "Square"}でお会計済み</span></div><p>{order.kitchenStatus === "ready" ? "商品をお渡ししてから、下のボタンを押してください。" : "会計済みです。調理完了後に受け渡しできます。"}</p><button className="wide" disabled={!enabled || busy || order.kitchenStatus !== "ready"} onClick={() => setHandoffConfirm(true)}><PackageCheck/>{busy ? "更新中…" : "商品を手渡し・注文完了"}</button></div>}
+    {active && order.paymentStatus === "paid" && <div className="handoff"><div className="paid-banner"><Check size={22}/><span>{order.paymentMethod === "cash" ? "現金" : "Square"}でお会計済み{order.paidStaffName && `（担当：${order.paidStaffName}）`}</span></div><p>{order.kitchenStatus === "ready" ? "商品をお渡ししてから、下のボタンを押してください。" : "会計済みです。調理完了後に受け渡しできます。"}</p><button className="wide" disabled={!enabled || busy || order.kitchenStatus !== "ready"} onClick={() => setHandoffConfirm(true)}><PackageCheck/>{busy ? "更新中…" : "商品を手渡し・注文完了"}</button></div>}
     <ConfirmDialog open={handoffConfirm && canHandOff} title="商品をすべてお渡ししましたか？" confirmLabel="手渡し・注文完了" busy={busy}
       onCancel={() => setHandoffConfirm(false)}
       onConfirm={() => { setHandoffConfirm(false); void action("complete"); }}>
       <p><strong className="modal-number">{order.callNumber}</strong> ／ {order.items.reduce((sum, i) => sum + i.quantity, 0)} 点</p>
       <p>確定すると呼出表示と受付一覧から消えます。お渡し前に押さないでください。</p>
     </ConfirmDialog>
+    <ConfirmDialog open={cashConfirm && active && order.paymentStatus === "unpaid"} title="現金でお会計" confirmLabel="現金を受領・会計完了" busy={busy} confirmDisabled={!canPay || !cashValid}
+      onCancel={() => setCashConfirm(false)}
+      onConfirm={async () => { if (await action("cash-payment", withStaff())) setCashConfirm(false); }}>
+      <p><strong className="modal-number">{order.callNumber}</strong> ／ お会計 <strong>{yen(order.totalAmount)}</strong></p>
+      <label className="modal-field">お預かり金額（任意）<input inputMode="numeric" type="number" min={order.totalAmount} step="1" value={cash} onChange={e => setCash(e.target.value)} placeholder={String(order.totalAmount)} autoFocus/></label>
+      {cash && <p className="modal-change">お釣り <strong>{cashValid ? yen(received - order.totalAmount) : "お預かり額が不足しています"}</strong></p>}
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
+    <ConfirmDialog open={cancelConfirm && active && order.paymentStatus === "unpaid"} title="注文をキャンセルしますか？" confirmLabel="キャンセルを確定" cancelLabel="戻る" busy={busy} confirmDisabled={!enabled || !staffId || !cancelReason.trim()}
+      onCancel={() => setCancelConfirm(false)}
+      onConfirm={async () => { if (await action("cancel", withStaff({ reason: cancelReason.trim() }))) setCancelConfirm(false); }}>
+      <p><strong className="modal-number">{order.callNumber}</strong> ／ {yen(order.totalAmount)}</p>
+      <p>キャンセルすると厨房・呼出表示から消えます。厨房にも伝えてください。</p>
+      <label className="modal-field">キャンセル理由<input value={cancelReason} maxLength={200} onChange={event => setCancelReason(event.target.value)} autoFocus/></label>
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
+    <ConfirmDialog open={refundConfirm && order.paymentStatus === "paid"} title="会計を取り消しますか？" confirmLabel="返金して取り消す" cancelLabel="戻る" busy={busy} confirmDisabled={!canPay || !refundReason.trim()}
+      onCancel={() => setRefundConfirm(false)}
+      onConfirm={async () => { if (await action("refund", withStaff({ reason: refundReason.trim() }))) setRefundConfirm(false); }}>
+      <p><strong className="modal-number">{order.callNumber}</strong> ／ 返金額 <strong>{yen(order.totalAmount)}</strong></p>
+      <p>ドロアから返金して、注文を取り消します。取り消した会計は売上から外れます。</p>
+      <label className="modal-field">取消理由<input value={refundReason} maxLength={200} onChange={event => setRefundReason(event.target.value)} placeholder="例：注文間違い・返品" autoFocus/></label>
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
     {!active && <p className="paid-banner">{order.fulfillmentStatus === "cancelled" ? `キャンセル済み：${order.cancelReason || ""}` : "受け渡し済み・注文完了"}</p>}
-    {active && order.paymentStatus === "unpaid" && <div className="cancel-order"><button className="secondary" disabled={!enabled || busy} onClick={() => setCancelConfirm(value => !value)}>注文をキャンセル</button>{cancelConfirm && <div className="cash-confirm"><p>{order.callNumber} ／ {yen(order.totalAmount)} の注文をキャンセルします。厨房にも確認してください。</p><label>キャンセル理由<input value={cancelReason} maxLength={200} onChange={event => setCancelReason(event.target.value)}/></label><button disabled={!enabled || busy || !cancelReason.trim()} onClick={() => action("cancel", { reason: cancelReason.trim() })}>キャンセルを確定</button></div>}</div>}
-    {active && order.paymentStatus !== "unpaid" && <p className="fine-print">会計済み・決済確認待ちはキャンセルできません。決済確認待ちは上の手順で支払結果を確認してください。</p>}
+    {active && order.paymentStatus === "unpaid" && <div className="cancel-order"><button className="secondary" disabled={!enabled || !staffId || busy} onClick={() => { setCancelReason(""); setCancelConfirm(true); }}>注文をキャンセル</button></div>}
+    {active && order.paymentStatus === "processing" && <p className="fine-print">決済確認待ちはキャンセルできません。上の手順で支払結果を確認してください。</p>}
+    {order.paymentStatus === "paid" && order.paymentMethod === "cash" && <div className="cancel-order"><button className="secondary" disabled={!canPay || busy} onClick={() => { setRefundReason(""); setRefundConfirm(true); }}>会計を取り消す（現金返金）</button>{!registerOpen && <p className="fine-print">返金はドロアの現金から行うため、レジ開け後に取り消せます。</p>}</div>}
+    {order.paymentStatus === "paid" && order.paymentMethod === "square" && <p className="fine-print">Square決済の取消・返金はSquare側で行ってください。この画面の売上には反映されません。</p>}
   </>;
 }

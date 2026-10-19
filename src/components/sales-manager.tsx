@@ -20,7 +20,7 @@ export function SalesManager() {
   const current = report && report.from === from && report.to === to ? report : null;
   return <>
     <nav className="management-nav"><Link href="/cashier">受付・会計</Link><Link href="/menu">メニュー管理へ</Link></nav>
-    <p className="notice">日本時間の会計完了日で税込売上を集計します。未会計・決済確認待ちは含みません。Square側で行った返金は反映されません。</p>
+    <p className="notice">日本時間の会計完了日で税込売上を集計します。未会計・決済確認待ち・取り消した会計（現金返金）は含みません。Square側で行った返金は反映されません。</p>
     <form className="management-panel sales-filter" onSubmit={async e => {
       e.preventDefault(); if (guard.current) return;
       if (!salesRangeSchema.safeParse({ from, to }).success) { setError("有効な開始日・終了日を日付順に指定してください。"); setReport(null); return; }

@@ -5,17 +5,41 @@ export const TERMINAL_ROLES: TerminalRole[] = ["kiosk", "kitchen", "monitor", "c
 export type Product = {
   id: string; name: string; price: number; imageUrl?: string;
   isAvailable: boolean; sortOrder: number; category?: string; isHidden?: boolean; revision?: number;
+  /** 残数。null・未設定は数の制限なし。注文で減り、0になると売り切れとして扱う。 */
+  stock?: number | null;
 };
+/** 担当者。削除せず無効にすることで、過去の記録の担当者名を残す。 */
+export type Staff = { id: string; name: string; active: boolean; sortOrder: number; createdAt: number };
 export type OrderItem = { productId: string; name: string; price: number; quantity: number };
 export type Order = {
   id: string; callNumber: string; businessDate: string; items: OrderItem[];
   totalAmount: number; kitchenStatus: "queued" | "ready";
-  paymentStatus: "unpaid" | "processing" | "paid";
+  /** refunded は現金会計を取り消して返金した状態。注文自体も cancelled になる。 */
+  paymentStatus: "unpaid" | "processing" | "paid" | "refunded";
   paymentMethod: null | "cash" | "square";
   fulfillmentStatus: "pending" | "completed" | "cancelled";
   cancelledAt?: number; cancelReason?: string;
   createdAt: number; readyAt: number | null; paidAt: number | null; completedAt: number | null;
   activeAttemptId: string | null;
+  /** 会計を記録したレジ営業（registerSessions）のID。この機能より前の注文にはない。 */
+  paidSessionId?: string; paidStaffId?: string; paidStaffName?: string;
+  refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;
 };
 /** 呼出表示だけが読む最小の投影。monitorに注文の中身を渡さないため、番号と状態しか持たない。 */
 export type Call = { id: string; callNumber: string; status: "queued" | "ready"; queuedAt: number; readyAt: number | null };
+/** 今のレジ営業を指す1件だけのドキュメント（registerState/current）。セルフ注文もこれで営業中かを判断する。 */
+export type RegisterState = { sessionId: string | null; openedAt?: number | null; lastCarryOver: number; updatedAt: number; lastSessionId?: string; lastCloseRequestId?: string };
+/** レジ開けから精算までの1回分。金額の集計は会計・入出金と同じトランザクションで積み上げる。 */
+export type RegisterSession = {
+  id: string; status: "open" | "closed"; openedAt: number; openedBy: string; openingFloat: number;
+  openingDenominations?: Record<string, number>; openedStaffName?: string; closedStaffName?: string;
+  cashSales: number; cashRefunds: number; payIn: number; payOut: number; squareSales: number;
+  salesCount: number; refundCount: number;
+  closedAt?: number; closedBy?: string; denominations?: Record<string, number>;
+  counted?: number; expected?: number; difference?: number; carryOver?: number; deposit?: number;
+};
+export type RegisterEvent = {
+  id: string; type: "open" | "pay-in" | "pay-out" | "check" | "close" | "refund";
+  amount: number; reason?: string; denominations?: Record<string, number>; expected?: number; difference?: number;
+  orderId?: string; callNumber?: string; createdAt: number; createdBy: string; staffId?: string; staffName?: string;
+};

@@ -14,8 +14,31 @@ service cloud.firestore {
       allow write: if false;
       match /paymentAttempts/{attemptId} { allow read, write: if false; }
     }
+    // kiosk は待ち時間の目安を出すため、調理待ちの件数を数える（番号と状態しか入っていない）。
     match /calls/{id} {
-      allow read: if roleIn(['monitor', 'kitchen', 'cashier']);
+      allow read: if roleIn(['monitor', 'kitchen', 'cashier', 'kiosk']);
+      allow write: if false;
+    }
+    // 上部バーの営業状態とセルフ注文の受付可否に使うため、レジの状態だけは各端末が読める。
+    match /registerState/{id} {
+      allow read: if roleIn(['kiosk', 'kitchen', 'monitor', 'cashier']);
+      allow write: if false;
+    }
+    match /registerSessions/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+      match /events/{eventId} {
+        allow read: if roleIn(['cashier']);
+        allow write: if false;
+      }
+    }
+    match /staff/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+    }
+    // 待ち時間の目安に使う、直近の「注文から調理完了まで」の所要時間だけを持つ。
+    match /waitStats/{id} {
+      allow read: if roleIn(['kiosk']);
       allow write: if false;
     }
     match /{document=**} { allow read, write: if false; }

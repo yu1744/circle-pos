@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DENOMINATIONS, checkSchema, closeSchema, countCash, expectedCash, movementSchema, openSchema, settle } from "../src/lib/register/domain";
+
+const session = { openingFloat: 30000, cashSales: 12400, cashRefunds: 400, payIn: 5000, payOut: 1200 };
+const counts = (values: Partial<Record<number, number>>) => Object.fromEntries(DENOMINATIONS.map(d => [String(d), values[d] ?? 0]));
+
+test("理論在高は準備金＋現金売上＋入金−出金−現金返金", () => {
+  assert.equal(expectedCash(session), 45800);
+});
+test("金種ごとの枚数から現金残高を合計する", () => {
+  assert.equal(countCash(counts({ 10000: 3, 5000: 2, 1000: 5, 500: 1, 100: 3 })), 45800);
+  assert.equal(countCash(counts({ 1: 7, 5: 1, 10: 2, 50: 1 })), 82);
+});
+test("精算は過不足・繰越準備金・銀行預入金を出す", () => {
+  const result = settle(session, counts({ 10000: 3, 5000: 2, 1000: 5, 500: 1 }), 30000);
+  assert.deepEqual(result, { counted: 45500, expected: 45800, difference: -300, carryOver: 30000, deposit: 15500 });
+});
+test("繰越準備金が実現金残高を超える精算は拒否", () => {
+  assert.throws(() => settle(session, counts({ 1000: 1 }), 2000));
+});
+test("入力は不正な金額・枚数・理由なしを拒否", () => {
+  const requestId = crypto.randomUUID(), staffId = "staff-1";
+  assert.equal(movementSchema.safeParse({ requestId, staffId, type: "pay-out", amount: 500, reason: "備品購入" }).success, true);
+  for (const change of [{ amount: 0 }, { amount: 1.5 }, { reason: " " }, { type: "refund" }, { staffId: undefined }, { staffId: "a/b" }]) {
+    assert.equal(movementSchema.safeParse({ requestId, staffId, type: "pay-in", amount: 500, reason: "両替", ...change }).success, false);
+  }
+  assert.equal(checkSchema.safeParse({ requestId, staffId, denominations: counts({ 1000: -1 }) }).success, false);
+  assert.equal(checkSchema.safeParse({ requestId, staffId, denominations: { ...counts({}), 3: 1 } }).success, true, "未知の金種は無視");
+  assert.equal(closeSchema.safeParse({ requestId, staffId, denominations: counts({}), carryOver: -1 }).success, false);
+  const missing: Record<string, number> = counts({}); delete missing["2000"];
+  assert.equal(closeSchema.safeParse({ requestId, staffId, denominations: missing, carryOver: 0 }).success, false);
+});
+test("レジ開けは金種の枚数で受け取り、担当者が必須", () => {
+  const requestId = crypto.randomUUID();
+  const parsed = openSchema.parse({ requestId, staffId: "staff-1", denominations: counts({ 5000: 2, 1000: 15, 100: 50 }) });
+  assert.equal(countCash(parsed.denominations), 30000);
+  assert.equal(openSchema.safeParse({ requestId, denominations: counts({}) }).success, false);
+  assert.equal(openSchema.safeParse({ requestId, staffId: "staff-1", openingFloat: 30000 }).success, false);
+});
