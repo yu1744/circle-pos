@@ -561,3 +561,21 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .inactive-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; background: #b9c1ca; color: #2d3742; font-size: 11px; font-weight: 700; }
 button.danger { color: #a3460b; border-color: #e0b48f; }
 .keypad-key.quick.blank { background: #f7f8fa; border-style: dashed; }
+/* 厨房の伝票：高さ固定でページ送り */
+.page-body.fill > .kitchen-grid.paged { overflow: hidden; align-content: start; }
+.kitchen-grid.paged .ticket { height: 100%; min-height: 0; overflow: hidden; }
+.kitchen-grid.paged .ticket-items { overflow: hidden; }
+.ticket-more { width: 100%; min-height: 44px; margin-top: 6px; background: #eef3f8; color: var(--accent); border: 1px dashed #afc9e0; font-size: 14px; }
+.page-body.fill > .pager { border: 1px solid var(--line); border-top: 0; }
+/* セルフ注文の商品一覧：高さ固定でページ送り */
+.kiosk-layout > section > .product-grid.paged { overflow: hidden; }
+.product-grid.paged .product-card { height: 100%; min-height: 0; overflow: hidden; }
+.kiosk-layout > section > .pager { border: 1px solid var(--line); margin-top: 12px; }
+.pager button { min-height: 64px; font-size: 18px; }
+@media (max-width: 700px) {
+  .kiosk-layout > section > .product-grid.paged { height: 70vh; flex: none; }
+}
+/* メニュー管理の商品一覧：行の高さ固定でページ送り */
+.management-products.paged { height: max(304px, calc(100dvh - 430px)); overflow: hidden; display: flex; flex-direction: column; }
+.management-products.paged .management-product { height: 76px; flex-shrink: 0; padding-top: 8px; padding-bottom: 8px; }
+.management-panel > .pager { margin: 12px -20px -20px; }
