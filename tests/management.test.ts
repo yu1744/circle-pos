@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { productSchema } from "../src/lib/products/domain";
 import { priceCart } from "../src/lib/orders/domain";
-import { salesBounds, summarizeSales, salesCsv } from "../src/lib/sales/domain";
+import { salesBounds, summarizeCancellations, summarizeSales, salesCsv } from "../src/lib/sales/domain";
 import type { Order } from "../src/types/order";
 
 const product = { name: "焼きそば", price: 400, category: "フード", imageUrl: "", sortOrder: 1, isAvailable: true, isHidden: false, revision: 0 };
@@ -39,7 +39,7 @@ test("空期間・逆順・存在しない日付を適切に処理", () => {
 });
 test("CSVは引用符と改行をエスケープし数式実行を防ぐ", () => {
   const report = summarizeSales([order({ items: [{ productId: "food", name: '=SUM(1,2)\n"test"', quantity: 2, price: 400 }] })], bounds.start, bounds.end);
-  const csv = salesCsv({ ...report, from: bounds.from, to: bounds.to, generatedAt: 0 });
+  const csv = salesCsv({ ...report, cancellations: [], from: bounds.from, to: bounds.to, generatedAt: 0 });
   assert.ok(csv.startsWith("\uFEFF"));
   assert.ok(csv.includes('"\'=SUM(1,2)\n""test"""'));
   assert.ok(csv.includes('"800","1","800","0"'));
@@ -61,4 +61,25 @@ test("時間別売上は日本時間で時刻境界を分け、日付を混ぜ�
   assert.equal(report.hourly[1].square, 800);
   for (const key of ["amount", "count", "cash", "square"] as const) assert.equal(report.hourly.reduce((sum, row) => sum + row[key], 0), report[key]);
   assert.deepEqual(summarizeSales([], bounds.start, bounds.end).hourly, []);
+});
+
+test("担当者別は担当者IDで合算し、担当者なしの会計をまとめる", () => {
+  const report = summarizeSales([
+    order({ id: "a", paidStaffId: "s1", paidStaffName: "旧名" }),
+    order({ id: "b", paidStaffId: "s1", paidStaffName: "山田", paidAt: bounds.start + 1, paymentMethod: "square" }),
+    order({ id: "c" }),
+  ], bounds.start, bounds.end);
+  assert.deepEqual(report.staff, [
+    { id: "s1", name: "山田", count: 2, amount: 1600, cash: 800, square: 800 },
+    { id: "", name: "担当者なし", count: 1, amount: 800, cash: 800, square: 0 },
+  ]);
+});
+test("キャンセル・取消は期間内の日時で抽出し、種類・理由・担当者を出す", () => {
+  const list = summarizeCancellations([
+    order({ id: "cancel", fulfillmentStatus: "cancelled", paymentStatus: "unpaid", cancelledAt: bounds.start + 10, cancelReason: "注文間違い", cancelStaffName: "山田" }),
+    order({ id: "refund", fulfillmentStatus: "cancelled", paymentStatus: "refunded", cancelledAt: bounds.start + 20, refundReason: "返品", refundStaffName: "佐藤" }),
+    order({ id: "old", fulfillmentStatus: "cancelled", paymentStatus: "unpaid", cancelledAt: bounds.start - 1 }),
+    order({ id: "done" }),
+  ], bounds.start, bounds.end);
+  assert.deepEqual(list.map(c => [c.id, c.kind, c.reason, c.staffName]), [["refund", "refund", "返品", "佐藤"], ["cancel", "cancel", "注文間違い", "山田"]]);
 });

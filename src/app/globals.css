@@ -542,3 +542,4 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
   .denomination-table th:nth-child(2), .denomination-table td:nth-child(2) { width: 110px; }
   .denomination-table th:nth-child(3), .denomination-table td:nth-child(3) { width: 130px; }
 }
+.management-table td.cell-text { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 160px; }

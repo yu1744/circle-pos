@@ -12,6 +12,8 @@ export function summarizeSales(orders: Order[], start: number, end: number) {
   const hourly = new Map<string, { date: string; hour: number; count: number; amount: number; cash: number; square: number }>();
   const daily = new Map<string, { date: string; count: number; amount: number; cash: number; square: number }>();
   const products = new Map<string, { id: string; name: string; quantity: number; amount: number }>();
+  // 担当者IDで合算する（名前を変えても同じ人として数える）。担当者機能より前の注文は「担当者なし」にまとめる。
+  const staff = new Map<string, { id: string; name: string; count: number; amount: number; cash: number; square: number }>();
   let amount = 0, count = 0, cash = 0, square = 0;
   const paid = orders.filter(order => order.paymentStatus === "paid" && order.paidAt !== null && order.paidAt >= start && order.paidAt < end).sort((a, b) => a.paidAt! - b.paidAt! || a.id.localeCompare(b.id));
   for (const order of paid) {
@@ -31,22 +33,41 @@ export function summarizeSales(orders: Order[], start: number, end: number) {
     if (order.paymentMethod === "cash") bucket.cash += order.totalAmount;
     if (order.paymentMethod === "square") bucket.square += order.totalAmount;
     hourly.set(key, bucket);
+    const staffKey = order.paidStaffId ?? "";
+    const person = staff.get(staffKey) ?? { id: staffKey, name: order.paidStaffName ?? "担当者なし", count: 0, amount: 0, cash: 0, square: 0 };
+    if (order.paidStaffName) person.name = order.paidStaffName;
+    person.count++; person.amount += order.totalAmount;
+    if (order.paymentMethod === "cash") person.cash += order.totalAmount;
+    if (order.paymentMethod === "square") person.square += order.totalAmount;
+    staff.set(staffKey, person);
     for (const item of order.items) {
       const product = products.get(item.productId) ?? { id: item.productId, name: item.name, quantity: 0, amount: 0 };
       product.name = item.name; product.quantity += item.quantity; product.amount += item.price * item.quantity;
       products.set(item.productId, product);
     }
   }
-  return { amount, count, cash, square, hourly: [...hourly.values()].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)), products: [...products.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)) };
+  return { amount, count, cash, square, hourly: [...hourly.values()].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)), products: [...products.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)),
+    staff: [...staff.values()].sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id)) };
 }
-export type SalesReport = ReturnType<typeof summarizeSales> & { from: string; to: string; generatedAt: number };
+export type Cancellation = { id: string; callNumber: string; at: number; kind: "cancel" | "refund"; amount: number; reason: string; staffName: string };
+/** 期間内のキャンセル（未会計）と会計取消（現金返金）。キャンセル日時の新しい順。 */
+export function summarizeCancellations(orders: Order[], start: number, end: number): Cancellation[] {
+  return orders.filter(o => o.fulfillmentStatus === "cancelled" && typeof o.cancelledAt === "number" && o.cancelledAt >= start && o.cancelledAt < end)
+    .map(o => ({ id: o.id, callNumber: o.callNumber, at: o.cancelledAt!, kind: o.paymentStatus === "refunded" ? "refund" as const : "cancel" as const, amount: o.totalAmount,
+      reason: o.paymentStatus === "refunded" ? o.refundReason ?? "" : o.cancelReason ?? "", staffName: (o.paymentStatus === "refunded" ? o.refundStaffName : o.cancelStaffName) ?? "担当者なし" }))
+    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+}
+export type SalesReport = ReturnType<typeof summarizeSales> & { cancellations: Cancellation[]; from: string; to: string; generatedAt: number };
+const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(at);
 export function salesCsv(report: SalesReport) {
   const rows: (string | number)[][] = [
     ["集計開始日（日本時間）", report.from, "集計終了日（日本時間）", report.to],
     ["会計完了分・税込。取り消した会計（現金返金）は除外。Square側の返金は未反映。"],
     ["売上", "会計件数", "現金", "Square"], [report.amount, report.count, report.cash, report.square], [],
     ["会計日", "会計件数", "売上", "現金", "Square"], ...report.daily.map(d => [d.date, d.count, d.amount, d.cash, d.square]), [],
-    ["商品ID", "商品名（期間内の最新会計時）", "販売数", "売上"], ...report.products.map(p => [p.id, p.name, p.quantity, p.amount]),
+    ["商品ID", "商品名（期間内の最新会計時）", "販売数", "売上"], ...report.products.map(p => [p.id, p.name, p.quantity, p.amount]), [],
+    ["担当者ID", "担当者名（期間内の最新会計時）", "会計件数", "売上", "現金", "Square"], ...report.staff.map(s => [s.id, s.name, s.count, s.amount, s.cash, s.square]), [],
+    ["キャンセル・取消日時（日本時間）", "呼出番号", "種類", "金額", "理由", "担当者"], ...report.cancellations.map(c => [time(c.at), c.callNumber, c.kind === "refund" ? "会計取消（現金返金）" : "キャンセル（未会計）", c.amount, c.reason, c.staffName]),
   ];
   return "\uFEFF" + rows.map(row => row.map(value => {
     const text = String(value);
