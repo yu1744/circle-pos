@@ -7,8 +7,11 @@ import { ConfirmDialog, Elapsed, Empty, LiveStatus } from "./ui";
 import { Pager } from "./pager";
 import { usePaging } from "@/hooks/use-paging";
 import type { Order } from "@/types/order";
-/** 伝票は高さを固定してページ送りにする。品目はこの数まで表示し、残りは「ほか N 品」から確認する。 */
-const TICKET_HEIGHT = 400, TICKET_ITEMS = 4;
+/**
+ * 伝票はページ送りにする。最低の高さで行数を決め、枠いっぱいに広げた高さに収まる品目数だけ表示し、
+ * 残りは「ほか N 品」から確認する。品目1行と、見出し・ボタンなどの高さはCSSに合わせた目安。
+ */
+const TICKET_MIN_HEIGHT = 330, TICKET_CHROME = 210, ITEM_HEIGHT = 54;
 export function Kitchen() {
   const live = useLive("orders"); const online = useOnline();
   const [pending, setPending] = useState<string[]>([]); const [error, setError] = useState("");
@@ -20,7 +23,8 @@ export function Kitchen() {
   const undoTarget = tickets.find(order => order.id === confirming && order.kitchenStatus === "ready");
   // 対象が消えたら選択も捨てる。残しておくと、同じ注文が再び調理完了になったときに勝手に開く。
   useEffect(() => { if (confirming && !undoTarget) setConfirming(null); }, [confirming, undoTarget]);
-  const paging = usePaging(tickets, { itemHeight: TICKET_HEIGHT, minWidth: 250, gap: 14 });
+  const paging = usePaging(tickets, { itemHeight: TICKET_MIN_HEIGHT, minWidth: 250, gap: 14 });
+  const TICKET_ITEMS = Math.max(2, Math.floor((paging.rowHeight - TICKET_CHROME) / ITEM_HEIGHT));
   const [detail, setDetail] = useState<string | null>(null);
   const detailOrder = tickets.find(order => order.id === detail);
   async function run(order: Order) {

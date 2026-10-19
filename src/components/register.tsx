@@ -74,7 +74,15 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
   const [count, setCount] = useState(emptyCount);
   const { submit, busy, error, ready } = useSubmit();
   const total = countCash(count);
-  return <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/open", { denominations: count })) onDone(); }}>
+  // 0円のレジ開けは打ち忘れのことが多いので、確認を挟んでから送る。
+  const [confirmZero, setConfirmZero] = useState(false);
+  const open = async () => { if (await submit("/api/register/open", { denominations: count })) onDone(); };
+  return <form className="management-panel management-form" onSubmit={e => { e.preventDefault(); if (total === 0) setConfirmZero(true); else void open(); }}>
+    <ConfirmDialog open={confirmZero} title="釣銭準備金0円でレジ開けしますか？" confirmLabel="0円でレジ開けする" cancelLabel="数え直す" busy={busy}
+      onCancel={() => setConfirmZero(false)} onConfirm={async () => { setConfirmZero(false); await open(); }}>
+      <p>金種の枚数がすべて0です。ドロアに釣銭を入れていない場合だけ、このままレジ開けしてください。</p>
+      <p>入れた釣銭の入力を忘れていると、精算のときに現金が多く出てしまいます。</p>
+    </ConfirmDialog>
     <h2>レジ開け</h2>
     <p className="fine-print">ドロアに入れた釣銭を金種ごとに数えて入力してください。合計が釣銭準備金になります。</p>
     <DenominationInput value={count} onChange={setCount}/>
