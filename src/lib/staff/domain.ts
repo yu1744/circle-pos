@@ -19,7 +19,17 @@ export const staffInputSchema = z.object({
   manager: z.boolean(),
   sortOrder: z.number().int().min(0).max(100_000),
 }).strict();
-export const staffSignInSchema = z.object({ code: staffCodeSchema, pin: staffPinSchema }).strict();
+/** newPin は、初回のパス変更が必要な担当者が切り替えるときに送る。 */
+export const staffSignInSchema = z.object({ code: staffCodeSchema, pin: staffPinSchema, newPin: staffPinSchema.optional() }).strict();
+/**
+ * 責任者のパスとして弱すぎるもの（同じ数字の繰り返し・1ずつ増える／減る連番）。
+ * 責任者は会計の取消や現金の出し入れができるため、最初に試される値は使わせない。
+ */
+export function weakPin(pin: string) {
+  if (/^(\d)\1+$/.test(pin)) return true;
+  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10);
+  return steps.every(s => s === 1) || steps.every(s => s === 9);
+}
 /** 切り替えの有効期間。過ぎたら担当者はもう一度IDとパスを入れる。 */
 export const STAFF_SESSION_MS = 12 * 60 * 60_000;
 /** パスをこの回数続けて間違えると、そのIDをしばらく使えなくする。4桁の数字は総当たりで破られやすいため。 */

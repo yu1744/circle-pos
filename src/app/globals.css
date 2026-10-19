@@ -591,3 +591,4 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   body.print-report .print-target details > summary { list-style: none; }
 }
 .button-reason { margin: 0; padding: 8px 12px; background: #fff7e5; border-left: 4px solid #c08210; color: #795009; font-size: 13px; }
+.modal-actions.single { grid-template-columns: 1fr; }

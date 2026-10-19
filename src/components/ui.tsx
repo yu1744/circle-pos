@@ -74,8 +74,8 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   return <div className="empty"><h2>{title}</h2><p>{children}</p></div>;
 }
 /** window.confirm の代わりに使う確認ダイアログ。背景の操作とEscでの取り消しはdialog要素に任せる。 */
-export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, confirmDisabled = false, onConfirm, onCancel, children }:
-  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; confirmDisabled?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
+export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, confirmDisabled = false, hideCancel = false, onConfirm, onCancel, children }:
+  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; confirmDisabled?: boolean; hideCancel?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -91,8 +91,8 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめ
       <h2 id={titleId}>{title}</h2>
       {/* 中身は開いている間だけ描画する。開くたびに入力欄が初期状態（最初の欄が入力先）から始まるようにするため。 */}
       <div className="modal-text">{open && children}</div>
-      <div className="modal-actions">
-        <button type="button" className="secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+      <div className={`modal-actions ${hideCancel ? "single" : ""}`}>
+        {!hideCancel && <button type="button" className="secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</button>}
         <button type="button" disabled={busy || confirmDisabled} onClick={onConfirm}>{busy ? "更新中…" : confirmLabel}</button>
       </div>
     </div>
@@ -123,6 +123,22 @@ function ManualDialog({ open, manual, onClose }: { open: boolean; manual: Manual
       <ManualContent manual={manual}/>
       <div className="manual-modal-foot"><a href="/manual" target="_blank" rel="noopener">すべてのマニュアルを見る</a><button type="button" onClick={onClose}>閉じる</button></div>
     </div>
+  </dialog>;
+}
+/** 確認ボタンの形に合わない中身（領収書など）を出すダイアログ。閉じるボタンは中身側で用意する。 */
+export function Dialog({ open, title, onClose, wide = false, children }: { open: boolean; title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return <dialog className={`modal ${wide ? "modal-wide" : ""}`} ref={ref} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === ref.current) onClose(); }}>
+    <div className="modal-body"><h2 id={titleId}>{title}</h2>{open && children}</div>
   </dialog>;
 }
 export function Elapsed({ since }: { since: number }) {

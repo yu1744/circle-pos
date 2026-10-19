@@ -7,10 +7,12 @@ export type Product = {
   isAvailable: boolean; sortOrder: number; category?: string; isHidden?: boolean; revision?: number;
   /** 残数。null・未設定は数の制限なし。注文で減り、0になると売り切れとして扱う。 */
   stock?: number | null;
+  /** 消費税率。未設定は8（軽減税率）として扱う。 */
+  taxRate?: 8 | 10;
 };
 /** 担当者。削除せず無効にすることで、過去の記録の担当者名を残す。 */
-export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; sortOrder: number; createdAt: number };
-export type OrderItem = { productId: string; name: string; price: number; quantity: number };
+export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; mustChangePin?: boolean; sortOrder: number; createdAt: number };
+export type OrderItem = { productId: string; name: string; price: number; quantity: number; taxRate?: 8 | 10 };
 export type Order = {
   id: string; callNumber: string; businessDate: string; items: OrderItem[];
   totalAmount: number; kitchenStatus: "queued" | "ready";
@@ -25,6 +27,10 @@ export type Order = {
   sessionId?: string;
   /** 会計を記録したレジ営業（registerSessions）のID。この機能より前の注文にはない。 */
   paidSessionId?: string; paidStaffId?: string; paidStaffName?: string;
+  /** 割引前の合計。割引がない注文・この機能より前の注文にはない（明細の合計と同じ）。totalAmount は割引後。 */
+  subtotal?: number; discountAmount?: number; discountReason?: string; discountStaffName?: string;
+  /** 領収書を発行した回数。2回目以降は再発行として印字する。 */
+  receiptCount?: number;
   refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;
 };
 /** 呼出表示だけが読む最小の投影。monitorに注文の中身を渡さないため、番号と状態しか持たない。 */
