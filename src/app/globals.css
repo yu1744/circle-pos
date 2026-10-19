@@ -500,3 +500,32 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
   .staff-row { grid-template-columns: 1fr 1fr; }
   .staff-row label:first-child, .staff-row-actions { grid-column: 1 / -1; }
 }
+
+/* 画面上のテンキー（PC・タブレット）。スマートフォン幅では出さない。 */
+.keypad { display: grid; gap: 8px; user-select: none; }
+.keypad-target-label { font-size: 12px; color: var(--muted); min-height: 18px; }
+.keypad-target-label b { color: var(--ink); }
+.keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.keypad-grid span, .keypad-quick span { display: contents; }
+.keypad-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; }
+.keypad-key { min-height: 60px; padding: 0; border: 1px solid var(--line); background: white; color: var(--ink); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; }
+.keypad-key:hover:not(:disabled) { background: var(--accent-soft); filter: none; }
+.keypad-key:active:not(:disabled) { background: #d8e6f5; }
+.keypad-key.quick { min-height: 48px; font-size: 15px; background: #eef3f8; }
+.keypad-key.clear { min-height: 48px; font-size: 15px; color: #a3460b; }
+.keypad-target { outline: 3px solid var(--accent); outline-offset: 1px; }
+.keypad-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.keypad-layout-main { min-width: 0; }
+.keypad-dock { position: sticky; top: 0; padding: 16px; background: white; border: 1px solid var(--line); }
+.keypad-dock:empty { display: none; }
+@media (max-width: 700px) {
+  .keypad-layout { grid-template-columns: 1fr; }
+}
+
+/* ページ送り（スクロールの代わり） */
+.pager { flex-shrink: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--line); background: #f7f8fa; }
+.pager button { min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; }
+.pager-count { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pager-count b { font-size: 20px; color: var(--ink); }
+.order-list.paged { overflow: hidden; }
+.order-list.paged .order-row { height: 100px; min-height: 0; flex-shrink: 0; padding-top: 10px; padding-bottom: 10px; }
