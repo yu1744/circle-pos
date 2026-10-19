@@ -46,8 +46,8 @@ export function RegisterManager() {
   const [report, setReport] = useState<RegisterSession | null>(null);
   // テンキーを出せる幅のときだけ右に場所を取る。出せないときは本文を全幅にする。
   const keypad = useKeypadEnabled();
-  return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-    <CashierNav/>
+  return <><CashierNav/>
+    <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     {state.error && <p className="alert" role="alert">{state.error}</p>}
     {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p>
       : !state.data?.sessionId ? <>
@@ -67,7 +67,7 @@ export function RegisterManager() {
         <EventList events={events}/>
       </>}
     <History sessions={history}/>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
 }
 
 function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; online: boolean; onDone: () => void }) {

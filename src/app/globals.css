@@ -490,28 +490,34 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .staff-list { display: grid; gap: 8px; }
 
 /*
- * 画面上のテンキー（PC・タブレット）。どの画面・ダイアログでも右下の同じ位置に、同じ大きさで出す。
- * iPadで指で押しやすいよう、キーは高さ72pxで固定する。スマートフォン幅では出さない。
+ * 画面上のテンキー（PC・タブレット）。画面の右の列・ダイアログの右の列に要素として置く。
+ * キーは列の下にまとめ、上の空きは入力中の値を大きく見せる表示部にする。iPadで押しやすいよう、キーの高さは固定。
+ * スマートフォン幅では出さない。
  */
-:root { --keypad-width: 336px; --keypad-gap: 16px; }
-.keypad { position: fixed; right: var(--keypad-gap); bottom: var(--keypad-gap); z-index: 40; width: var(--keypad-width); display: grid; gap: 8px; padding: 14px; background: white; border: 1px solid #bcc4ce; box-shadow: 0 6px 24px rgba(14, 22, 33, .18); user-select: none; }
-.keypad-target-label { font-size: 13px; color: var(--muted); min-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keypad-target-label b { color: var(--ink); }
+:root { --keypad-width: 336px; }
+.keypad { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 14px; background: white; border: 1px solid var(--line); user-select: none; }
+.keypad-display { flex: 1; min-height: 88px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 12px 14px; background: #20262d; color: white; border-radius: 4px; overflow: hidden; }
+.keypad-display-label { font-size: 13px; color: #c7ced6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keypad-display strong { font-size: 40px; line-height: 1.1; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.keypad-display strong.empty { color: #7d8894; }
 .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .keypad-grid span, .keypad-quick span { display: contents; }
 .keypad-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.keypad-key { height: 72px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--ink); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.keypad-key { height: 68px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--ink); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
 .keypad-key:hover:not(:disabled) { background: var(--accent-soft); filter: none; }
 .keypad-key:active:not(:disabled) { background: #d8e6f5; }
 .keypad-key.quick { height: 52px; font-size: 14px; background: #eef3f8; }
 .keypad-key.clear { height: 52px; font-size: 16px; color: #a3460b; }
 .keypad-target { outline: 3px solid var(--accent); outline-offset: 1px; }
-/* テンキーを使う画面は、右にテンキーの幅を常に空けて本文が隠れないようにする。 */
-.keypad-layout { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--keypad-width) + var(--keypad-gap)); gap: 0; align-items: start; }
+/* テンキーを使う画面：右の列にテンキーを置き、列は画面の高さいっぱいに使う（本文がスクロールしても動かない） */
+.keypad-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--keypad-width); gap: 16px; align-items: start; }
 .keypad-layout-main { min-width: 0; }
-.keypad-dock { min-height: 1px; }
-/* テンキー付きのダイアログは、テンキーと重ならないよう左側の空いた場所の中央に出す。 */
-.modal:has(.keypad) { width: min(460px, calc(100vw - var(--keypad-width) - var(--keypad-gap) * 3)); margin-right: calc(var(--keypad-width) + var(--keypad-gap) * 2); }
+.keypad-dock { position: sticky; top: 84px; height: calc(100dvh - 184px); min-height: 520px; }
+/* ダイアログ：中身を左、テンキーを右の列に置く */
+.modal:has(.modal-text > .keypad) { width: min(860px, calc(100vw - 32px)); }
+.modal-text:has(> .keypad) { display: grid; grid-template-columns: minmax(0, 1fr) var(--keypad-width); column-gap: 20px; row-gap: 10px; align-content: start; }
+.modal-text:has(> .keypad) > * { grid-column: 1; }
+.modal-text > .keypad { grid-column: 2; grid-row: 1 / span 20; height: auto; min-height: 480px; padding: 0; border: 0; }
 @media (max-width: 700px) {
   .keypad-layout { grid-template-columns: 1fr; }
 }
@@ -632,3 +638,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .main.tabbed .section-tabs a[aria-current="page"] { color: var(--ink); background: var(--accent-soft); border-bottom-color: var(--accent); }
 .main.tabbed .section-nav .staff-bar { align-self: center; margin: 6px 4px; }
 .main.tabbed .section-nav { position: sticky; top: 0; z-index: 5; }
+/* 受付・会計：注文を選んでいない間は、右の領域に案内と検索用のテンキーを置く */
+.cashier-idle { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cashier-idle > .empty { flex: 0 0 auto; min-height: 0; padding: 24px; }
+.cashier-idle > .keypad { flex: 1; height: auto; border: 0; border-top: 1px solid var(--line); }

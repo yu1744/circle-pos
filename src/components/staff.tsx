@@ -41,9 +41,9 @@ export function StaffManager() {
   const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success && !weakNew;
   // テンキーは本文の下ではなく右の列に置く（下に積むと画面がスクロールしてしまう）。
   const keypad = useKeypadEnabled();
-  return <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-    {/* 最初の登録（責任者がいない）は、担当者なしで操作できるようにする。 */}
+  return <>{/* 最初の登録（責任者がいない）は、担当者なしで操作できるようにする。 */}
     <CashierNav staffRequired={!noManager}/>
+    <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で、責任者 {managerNames} のIDとパスに切り替えてください。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
     <p className="notice">会計・取消・キャンセル・レジ開け・入出金・点検・精算は、切り替え中の担当者の名前で記録されます。担当者を削除・無効にしても、過去の記録の名前は残ります。自分のパスは、画面上部の「パス変更」から今のパスを入れて変更できます。</p>
@@ -67,7 +67,7 @@ export function StaffManager() {
         <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : "登録する"}</button>
       </form>
     </div>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
 }
 
 type Modal = "edit" | "pin" | "delete" | null;

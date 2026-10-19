@@ -19,7 +19,7 @@ export function useKeypadEnabled() {
 
 /** amount は金額・枚数（先頭の0を残さない）、code はID・パス（「0001」のように先頭の0も意味を持つ）。 */
 type Kind = "amount" | "code";
-type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind };
+type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind; password: boolean; placeholder?: string };
 type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target> };
 const KeypadContext = createContext<Context | null>(null);
 
@@ -41,9 +41,9 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
   latest.current = { value, onChange, maxLength, label };
   useLayoutEffect(() => {
     if (!context) return;
-    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label, kind });
+    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label, kind, password, placeholder });
     return () => { context.targets.delete(id); };
-  }, [context, id, maxLength, label, kind]);
+  }, [context, id, maxLength, label, kind, password, placeholder]);
   // 表示されたときに1回だけ入力先にする。activate は state の setter なので再描画では変わらない。
   const activate = context?.activate;
   useEffect(() => { if (autoFocus && activate) activate(id); }, [autoFocus, activate, id]);
@@ -54,7 +54,10 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
     onChange={e => onChange(e.target.value.replace(/\D/g, "").slice(0, maxLength))}/>;
 }
 
-/** テンキー本体。押してもフォーカスを奪わず、最後に選んだ入力欄へ数字を入れる。 */
+/**
+ * テンキー本体。押してもフォーカスを奪わず、最後に選んだ入力欄へ数字を入れる。
+ * 画面の右の列やダイアログの右の列に要素として置き、上の空きは入力中の値を大きく見せる表示部に使う。
+ */
 export function Keypad({ quick }: { quick?: { label: string; value: string }[] }) {
   const context = useContext(KeypadContext);
   const keypad = useKeypadEnabled();
@@ -67,8 +70,14 @@ export function Keypad({ quick }: { quick?: { label: string; value: string }[] }
   // 金額は先頭の0を残さない（「0」→「05」にならないように）。ID・パスはそのまま足す。
   const code = target?.kind === "code";
   const digit = (d: string) => (value: string) => (!code && value === "0" ? "" : value) + d;
+  const raw = target?.value() ?? "";
+  // パスは伏せ字、金額・枚数は桁区切り、IDはそのまま見せる。
+  const shown = !target ? "" : target.password ? "●".repeat(raw.length) : code || raw === "" ? raw : Number(raw).toLocaleString("ja-JP");
   return <div className="keypad" role="group" aria-label="テンキー">
-    <p className="keypad-target-label">{target ? <>入力先：<b>{target.label}</b></> : "入力欄を選んでください"}</p>
+    <div className="keypad-display" aria-live="polite">
+      <span className="keypad-display-label">{target ? target.label : "入力欄を選んでください"}</span>
+      <strong className={raw ? "" : "empty"}>{target ? shown || target.placeholder || "0" : "—"}</strong>
+    </div>
     {/* 早押し（ちょうど・千円など）は、使う画面でだけ出す。 */}
     {quick && quick.length > 0 && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}
     <div className="keypad-grid">

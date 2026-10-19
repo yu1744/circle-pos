@@ -93,9 +93,9 @@ export function StaffBar({ required = true }: { required?: boolean }) {
           <label className="modal-field">ID<NumericInput label="ID" kind="code" value={code} onChange={setCode} autoFocus/></label>
           <label className="modal-field">パス<NumericInput label="パス" kind="code" value={pin} onChange={setPin} password/></label>
         </>}
-        <Keypad/>
         <button type="submit" hidden/>
       </form>
+      <Keypad/>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
   </div>;
