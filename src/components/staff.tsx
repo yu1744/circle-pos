@@ -4,12 +4,13 @@ import { useCurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
 import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
 import { post } from "./session";
+import { ConfirmDialog } from "./ui";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import type { Staff } from "@/types/order";
 
 
-type Input = { name: string; code: string; pin: string; active: boolean; manager: boolean; sortOrder: number };
+type Input = { name: string; code: string; pin: string; currentPin?: string; active: boolean; manager: boolean; sortOrder: number };
 export function StaffManager() {
   const { staff: current, isManager, list } = useCurrentStaff();
   // 責任者がまだいないときは、最初の1人を誰でも登録できる（その人が責任者になる）。
@@ -20,13 +21,16 @@ export function StaffManager() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const guard = useRef(false);
-  async function save(id: string, data: Input) {
-    if (guard.current) return false;
+  /** 成功なら null、失敗ならエラー文を返す。行ごとの操作はその行の下にエラーを出す。 */
+  async function request(path: string, data: object, method: "POST" | "DELETE" = "POST", done = "") {
+    if (guard.current) return "ほかの操作を処理中です。";
     guard.current = true; setBusy(true); setError(""); setMessage("");
-    try { await post(`/api/staff/${id}`, { ...data, staffToken: current?.token }); setMessage(`「${data.name}」を保存しました。`); return true; }
-    catch (e) { setError((e as Error).message); return false; }
+    try { await post(path, { ...data, staffToken: current?.token }, method); if (done) setMessage(done); return null; }
+    catch (e) { return (e as Error).message; }
     finally { guard.current = false; setBusy(false); }
   }
+  const save = (id: string, data: Input) => request(`/api/staff/${id}`, data, "POST", `「${data.name}」を保存しました。`);
+  const remove = (staff: Staff) => request(`/api/staff/${staff.id}`, {}, "DELETE", `「${staff.name}」を削除しました。`);
   const nextOrder = list.data.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
   const validNew = form.name.trim() && staffCodeSchema.safeParse(form.code).success && staffPinSchema.safeParse(form.pin).success;
   // テンキーは本文の下ではなく右の列に置く（下に積むと画面がスクロールしてしまう）。
@@ -35,7 +39,7 @@ export function StaffManager() {
     <CashierNav/>
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で責任者のIDとパスを入力してください。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
-    <p className="notice">担当者は、受付・会計とレジ点検・精算の画面上部でIDとパスを入力して切り替えます。会計・取消・キャンセル・レジ開け・入出金・点検・精算は、切り替え中の担当者の名前で記録されます。辞めた担当者は削除せず「無効にする」と、過去の記録の名前が残ります。</p>
+    <p className="notice">担当者は、受付・会計とレジ点検・精算の画面上部でIDとパスを入力して切り替えます。会計・取消・キャンセル・レジ開け・入出金・点検・精算は、切り替え中の担当者の名前で記録されます。担当者を削除・無効にしても、過去の記録の名前は残ります。パスの変更には今のパスが必要です。</p>
     {error && <p className="alert" role="alert">{error}</p>}
     {message && <p className="success-message" role="status">{message}</p>}
     <div className="management-layout">
@@ -43,9 +47,9 @@ export function StaffManager() {
         <h2>登録済みの担当者（{list.data.length}人）</h2>
         {list.error && <p className="alert" role="alert">{list.error}</p>}
         {!list.loading && !list.data.length && <p className="empty">まだ登録されていません。</p>}
-        <div className="staff-list">{list.data.map(s => <StaffRow key={s.id} staff={s} disabled={!online || busy || !canEdit} onSave={data => save(s.id, data)}/>)}</div>
+        <div className="staff-list">{list.data.map(s => <StaffRow key={s.id} staff={s} disabled={!online || busy || !canEdit} onSave={data => save(s.id, data)} onDelete={() => remove(s)}/>)}</div>
       </section>
-      <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (validNew && await save(crypto.randomUUID(), { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder })) setForm({ name: "", code: "", pin: "", manager: false }); }}>
+      <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (!validNew) return; const failed = await save(crypto.randomUUID(), { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder }); if (failed) setError(failed); else setForm({ name: "", code: "", pin: "", manager: false }); }}>
         <h2>担当者を登録</h2>
         <label>名前<input value={form.name} maxLength={40} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="例：山田"/></label>
         <label>ID（数字1〜8桁）<NumericInput label="新しい担当者のID" kind="code" value={form.code} onChange={code => setForm({ ...form, code })} placeholder="例：0001"/></label>
@@ -56,21 +60,37 @@ export function StaffManager() {
     </div>
   </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div>;
 }
-function StaffRow({ staff, disabled, onSave }: { staff: Staff; disabled: boolean; onSave: (data: Input) => Promise<boolean> }) {
+function StaffRow({ staff, disabled, onSave, onDelete }: { staff: Staff; disabled: boolean; onSave: (data: Input) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
   const [name, setName] = useState(staff.name);
   const [code, setCode] = useState(staff.code ?? "");
-  const [pin, setPin] = useState("");
+  const [pin, setPin] = useState(""); const [currentPin, setCurrentPin] = useState("");
   const [manager, setManager] = useState(Boolean(staff.manager));
+  const [error, setError] = useState(""); const [deleting, setDeleting] = useState(false);
+  // 登録済みのパスを変えるときだけ、今のパスを入れてもらう。
+  const needsCurrent = pin !== "" && Boolean(staff.hasPin);
   const changed = name.trim() !== staff.name || code !== (staff.code ?? "") || pin !== "" || manager !== Boolean(staff.manager);
-  const valid = name.trim() && staffCodeSchema.safeParse(code).success && (pin === "" ? staff.hasPin : staffPinSchema.safeParse(pin).success);
+  const valid = name.trim() && staffCodeSchema.safeParse(code).success && (pin === "" ? staff.hasPin : staffPinSchema.safeParse(pin).success) && (!needsCurrent || staffPinSchema.safeParse(currentPin).success);
+  const base = { name: staff.name, code: staff.code, pin: "", active: staff.active, manager: Boolean(staff.manager), sortOrder: staff.sortOrder };
+  async function run(action: () => Promise<string | null>) { setError(""); const failed = await action(); if (failed) setError(failed); return !failed; }
   return <div className={`staff-row ${staff.active ? "" : "inactive"}`}>
-    <label>名前{staff.manager && <span className="manager-badge">責任者</span>}<input value={name} maxLength={40} onChange={e => setName(e.target.value)} disabled={disabled}/></label>
+    <label>名前{staff.manager && <span className="manager-badge">責任者</span>}{!staff.active && <span className="inactive-badge">無効</span>}<input value={name} maxLength={40} onChange={e => setName(e.target.value)} disabled={disabled}/></label>
     <label>ID<NumericInput label={`${staff.name}のID`} kind="code" value={code} onChange={setCode}/></label>
-    <label>パス{staff.hasPin ? "（変更時のみ）" : "（未設定）"}<NumericInput label={`${staff.name}のパス`} kind="code" password value={pin} onChange={setPin} placeholder={staff.hasPin ? "変更しない" : "数字4〜8桁"}/></label>
+    <label>{staff.hasPin ? "新しいパス（変更時のみ）" : "パス（未設定）"}<NumericInput label={`${staff.name}の新しいパス`} kind="code" password value={pin} onChange={setPin} placeholder={staff.hasPin ? "変更しない" : "数字4〜8桁"}/></label>
+    {needsCurrent ? <label>今のパス<NumericInput label={`${staff.name}の今のパス`} kind="code" password value={currentPin} onChange={setCurrentPin}/></label> : <span/>}
     <label className="checkbox"><input type="checkbox" checked={manager} disabled={disabled} onChange={e => setManager(e.target.checked)}/>責任者</label>
     <div className="staff-row-actions">
-      <button type="button" className="secondary" disabled={disabled || !changed || !valid} onClick={async () => { if (await onSave({ name: name.trim(), code, pin, active: staff.active, manager, sortOrder: staff.sortOrder })) setPin(""); }}>保存</button>
-      <button type="button" className="secondary" disabled={disabled || !staff.code || !staff.hasPin} onClick={() => onSave({ name: staff.name, code: staff.code, pin: "", active: !staff.active, manager: Boolean(staff.manager), sortOrder: staff.sortOrder })}>{staff.active ? "無効にする" : "有効に戻す"}</button>
+      <button type="button" className="secondary" disabled={disabled || !changed || !valid} onClick={() => run(() => onSave({ name: name.trim(), code, pin, currentPin: needsCurrent ? currentPin : "", active: staff.active, manager, sortOrder: staff.sortOrder })).then(ok => { if (ok) { setPin(""); setCurrentPin(""); } })}>保存</button>
+      <button type="button" className="secondary" disabled={disabled || !staff.code} title={staff.code ? undefined : "先にIDとパスを設定してください"} onClick={() => run(() => onSave({ ...base, active: !staff.active }))}>{staff.active ? "無効にする" : "有効に戻す"}</button>
+      <button type="button" className="secondary danger" disabled={disabled} onClick={() => { setError(""); setDeleting(true); }}>削除</button>
     </div>
+    {!staff.code && <p className="staff-row-note">IDとパスが未設定です。設定して「保存」すると、切り替えに使えるようになります。</p>}
+    {error && <p className="alert staff-row-note" role="alert">{error}</p>}
+    <ConfirmDialog open={deleting} title={`「${staff.name}」を削除しますか？`} confirmLabel="削除する" busy={disabled && deleting}
+      onCancel={() => setDeleting(false)}
+      onConfirm={async () => { const ok = await run(onDelete); if (ok) setDeleting(false); }}>
+      <p>削除するとこの担当者のIDとパスでは切り替えできなくなります。過去の会計やレジの記録に残っている名前は消えません。</p>
+      <p>一時的に使わないだけなら「無効にする」を使ってください。</p>
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
   </div>;
 }

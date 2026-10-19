@@ -549,3 +549,8 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .management-panel label.checkbox { display: flex; align-items: center; gap: 8px; }
 .management-panel label.checkbox input { width: 22px; height: 22px; flex-shrink: 0; }
 .staff-row .checkbox, .management-form .checkbox { margin: 0; }
+.staff-row { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr) auto auto; }
+.staff-row-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
+.staff-row .alert.staff-row-note { color: #795009; }
+.inactive-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; background: #b9c1ca; color: #2d3742; font-size: 11px; font-weight: 700; }
+button.danger { color: #a3460b; border-color: #e0b48f; }
