@@ -17,7 +17,9 @@ export function useKeypadEnabled() {
   return useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => false);
 }
 
-type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string };
+/** amount は金額・枚数（先頭の0を残さない）、code はID・パス（「0001」のように先頭の0も意味を持つ）。 */
+type Kind = "amount" | "code";
+type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind };
 type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target> };
 const KeypadContext = createContext<Context | null>(null);
 
@@ -30,8 +32,8 @@ export function KeypadProvider({ children }: { children: ReactNode }) {
 }
 
 /** 数字だけを受け付ける入力欄。フォーカスした欄がテンキーの入力先になる。 */
-export function NumericInput({ value, onChange, label, maxLength = 8, password = false, autoFocus = false, placeholder, className }:
-  { value: string; onChange: (value: string) => void; label: string; maxLength?: number; password?: boolean; autoFocus?: boolean; placeholder?: string; className?: string }) {
+export function NumericInput({ value, onChange, label, maxLength = 8, password = false, autoFocus = false, placeholder, className, kind = "amount" }:
+  { value: string; onChange: (value: string) => void; label: string; maxLength?: number; password?: boolean; autoFocus?: boolean; placeholder?: string; className?: string; kind?: Kind }) {
   const context = useContext(KeypadContext);
   const keypad = useKeypadEnabled();
   const id = useId();
@@ -39,9 +41,9 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
   latest.current = { value, onChange, maxLength, label };
   useLayoutEffect(() => {
     if (!context) return;
-    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label });
+    context.targets.set(id, { value: () => latest.current.value, onChange: v => latest.current.onChange(v), maxLength, label, kind });
     return () => { context.targets.delete(id); };
-  }, [context, id, maxLength, label]);
+  }, [context, id, maxLength, label, kind]);
   // 表示されたときに1回だけ入力先にする。activate は state の setter なので再描画では変わらない。
   const activate = context?.activate;
   useEffect(() => { if (autoFocus && activate) activate(id); }, [autoFocus, activate, id]);
@@ -62,15 +64,16 @@ export function Keypad({ quick }: { quick?: { label: string; value: string }[] }
   const key = (label: ReactNode, next: (value: string) => string, className = "", aria?: string) =>
     <button type="button" className={`keypad-key ${className}`} aria-label={aria} disabled={!target}
       onPointerDown={e => e.preventDefault()} onClick={() => apply(next)}>{label}</button>;
-  // 先頭の0は残さない（「0」→「05」にならないように）。
-  const digit = (d: string) => (value: string) => (value === "0" ? "" : value) + d;
+  // 金額は先頭の0を残さない（「0」→「05」にならないように）。ID・パスはそのまま足す。
+  const code = target?.kind === "code";
+  const digit = (d: string) => (value: string) => (!code && value === "0" ? "" : value) + d;
   return <div className="keypad" role="group" aria-label="テンキー">
     <p className="keypad-target-label">{target ? <>入力先：<b>{target.label}</b></> : "入力欄を選んでください"}</p>
     {quick && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}
     <div className="keypad-grid">
       {["7", "8", "9", "4", "5", "6", "1", "2", "3"].map(d => <span key={d}>{key(d, digit(d))}</span>)}
       {key("0", digit("0"))}
-      {key("00", value => value === "" || value === "0" ? value : value + "00")}
+      {key("00", value => !code && (value === "" || value === "0") ? value : value + "00")}
       {key(<Delete size={22}/>, value => value.slice(0, -1), "", "1文字消す")}
     </div>
     {key("クリア", () => "", "clear")}
