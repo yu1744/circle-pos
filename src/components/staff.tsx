@@ -67,7 +67,7 @@ export function StaffManager() {
         <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : "登録する"}</button>
       </form>
     </div>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad><StaffInfo staff={list.data}/></Keypad></aside>}</div></>;
 }
 
 type Modal = "edit" | "pin" | "delete" | null;
@@ -124,4 +124,18 @@ function StaffRow({ staff, self, disabled, busy, onSave, onDelete }: { staff: St
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
   </div>;
+}
+
+/** テンキーの上に出す、責任者と権限の要点。 */
+function StaffInfo({ staff }: { staff: Staff[] }) {
+  const managers = staff.filter(s => s.manager && s.active);
+  return <>
+    <h3>責任者（{managers.length}人）</h3>
+    <dl className="info-list">{managers.length ? managers.map(s => <div key={s.id}><dt>{s.name}</dt><dd>ID {s.code}</dd></div>) : <div><dt>まだいません</dt><dd>—</dd></div>}</dl>
+    <p className="info-note">責任者だけができる操作：会計の取消（現金返金）・入出金・精算・担当者の登録と変更・他人のパスの上書き。</p>
+    <dl className="info-list">
+      <div><dt>有効な担当者</dt><dd>{staff.filter(s => s.active).length}人</dd></div>
+      <div><dt>無効</dt><dd>{staff.filter(s => !s.active).length}人</dd></div>
+    </dl>
+  </>;
 }

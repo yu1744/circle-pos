@@ -56,9 +56,10 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
 
 /**
  * テンキー本体。押してもフォーカスを奪わず、最後に選んだ入力欄へ数字を入れる。
- * 画面の右の列やダイアログの右の列に要素として置き、上の空きは入力中の値を大きく見せる表示部に使う。
+ * 画面の右の列やダイアログの右の列に要素として置く。キーの上の空きには、その画面で役に立つ情報（children）を出す。
+ * 入力中の欄と値は、キーのすぐ上に1行だけ出す。
  */
-export function Keypad({ quick }: { quick?: { label: string; value: string }[] }) {
+export function Keypad({ quick, children }: { quick?: { label: string; value: string }[]; children?: ReactNode }) {
   const context = useContext(KeypadContext);
   const keypad = useKeypadEnabled();
   if (!context || !keypad) return null;
@@ -74,9 +75,10 @@ export function Keypad({ quick }: { quick?: { label: string; value: string }[] }
   // パスは伏せ字、金額・枚数は桁区切り、IDはそのまま見せる。
   const shown = !target ? "" : target.password ? "●".repeat(raw.length) : code || raw === "" ? raw : Number(raw).toLocaleString("ja-JP");
   return <div className="keypad" role="group" aria-label="テンキー">
+    {children && <div className="keypad-info">{children}</div>}
     <div className="keypad-display" aria-live="polite">
       <span className="keypad-display-label">{target ? target.label : "入力欄を選んでください"}</span>
-      <strong className={raw ? "" : "empty"}>{target ? shown || target.placeholder || "0" : "—"}</strong>
+      <strong className={raw ? "" : "empty"}>{target ? shown || target.placeholder || "0" : ""}</strong>
     </div>
     {/* 早押し（ちょうど・千円など）は、使う画面でだけ出す。 */}
     {quick && quick.length > 0 && <div className="keypad-quick">{quick.map(q => <span key={q.label}>{key(q.label, () => q.value, "quick")}</span>)}</div>}

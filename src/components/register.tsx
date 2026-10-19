@@ -57,8 +57,8 @@ export function RegisterManager() {
       </>
       : !session ? <p className="empty" role="status">営業データを読み込んでいます…</p>
       : <>
+        {!keypad && <Summary session={session}/>}
         <p className="notice"><span className="pill">営業中</span>{time(session.openedAt)} にレジ開け。会計とセルフ注文を受け付けています。</p>
-        <Summary session={session}/>
         <div className="management-layout">
           <MovementForm online={online}/>
           <CheckForm online={online} expected={expectedCash(session)}/>
@@ -67,7 +67,7 @@ export function RegisterManager() {
         <EventList events={events}/>
       </>}
     <History sessions={history}/>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad>{session ? <SessionInfo session={session}/> : <ClosedInfo carryOver={state.data?.lastCarryOver ?? 0} last={history[0]}/>}</Keypad></aside>}</div></>;
 }
 
 function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; online: boolean; onDone: () => void }) {
@@ -234,4 +234,35 @@ function Reason({ ready, isManager, manager = false, action }: { ready: boolean;
   if (!ready) return <p className="button-reason">担当者が未設定です。画面上部の「IDとパスを入力」で担当者を設定すると{action}できます。</p>;
   if (manager && !isManager) return <p className="button-reason">{action}は責任者だけができます。責任者のIDとパスに切り替えてください。</p>;
   return null;
+}
+
+/** テンキーの上に出す、現在の営業の数字。点検・精算の入力中に理論在高を見比べられるようにする。 */
+function SessionInfo({ session }: { session: RegisterSession }) {
+  return <>
+    <h3>現在の営業（{time(session.openedAt)} から）</h3>
+    <dl className="info-list">
+      <div className="strong"><dt>理論在高（現金）</dt><dd>{yen(expectedCash(session))}</dd></div>
+      <div><dt>釣銭準備金</dt><dd>{yen(session.openingFloat)}</dd></div>
+      <div><dt>現金売上</dt><dd>{yen(session.cashSales)}</dd></div>
+      <div><dt>入金／出金</dt><dd>{yen(session.payIn)}／−{yen(session.payOut)}</dd></div>
+      <div className={session.cashRefunds ? "warn" : ""}><dt>現金返金</dt><dd>−{yen(session.cashRefunds)}</dd></div>
+      <div><dt>Square売上</dt><dd>{yen(session.squareSales)}</dd></div>
+      <div><dt>会計件数</dt><dd>{session.salesCount}件</dd></div>
+    </dl>
+  </>;
+}
+/** 準備中のときは、レジ開けで数える額の目安（前回の繰越準備金）と前回の精算結果を出す。 */
+function ClosedInfo({ carryOver, last }: { carryOver: number; last?: RegisterSession }) {
+  return <>
+    <h3>レジ開けの目安</h3>
+    <dl className="info-list">
+      <div className="strong"><dt>前回の繰越準備金</dt><dd>{yen(carryOver)}</dd></div>
+      {last && <>
+        <div><dt>前回の精算</dt><dd>{last.closedAt ? time(last.closedAt) : "—"}</dd></div>
+        <div className={last.difference ? "warn" : ""}><dt>前回の過不足</dt><dd>{signed(last.difference ?? 0)}</dd></div>
+        <div><dt>前回の売上合計</dt><dd>{yen(last.cashSales + last.squareSales - last.cashRefunds)}</dd></div>
+      </>}
+    </dl>
+    <p className="info-note">ドロアの釣銭を金種ごとに数えて、左の表に枚数を入れてください。</p>
+  </>;
 }

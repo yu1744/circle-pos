@@ -72,5 +72,22 @@ export function MenuManager() {
         <button type="submit" disabled={busy || !live.fresh || !online}>{busy ? "保存しています…" : "商品を保存"}</button>
       </form>}
     </section></div>
-  </div>{keypad && <aside className="keypad-dock"><Keypad/></aside>}</div></>;
+  </div>{keypad && <aside className="keypad-dock"><Keypad><MenuInfo products={live.data}/></Keypad></aside>}</div></>;
+}
+
+/** テンキーの上に出す、販売状況の要注意（売り切れ・残りわずか）。 */
+function MenuInfo({ products }: { products: Product[] }) {
+  const visible = products.filter(p => !p.isHidden);
+  const out = visible.filter(soldOut);
+  const low = visible.filter(p => !soldOut(p) && typeof p.stock === "number" && p.stock <= 5).sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0));
+  return <>
+    <h3>販売状況</h3>
+    <dl className="info-list">
+      <div><dt>販売中</dt><dd>{visible.length - out.length}品</dd></div>
+      <div className={out.length ? "warn" : ""}><dt>売り切れ</dt><dd>{out.length}品</dd></div>
+      <div className={low.length ? "warn" : ""}><dt>残りわずか（5以下）</dt><dd>{low.length}品</dd></div>
+    </dl>
+    {low.length > 0 && <dl className="info-list">{low.slice(0, 5).map(p => <div key={p.id}><dt>{p.name}</dt><dd>残り{p.stock}</dd></div>)}</dl>}
+    {out.length > 0 && <p className="info-note">売り切れ：{out.slice(0, 6).map(p => p.name).join("・")}{out.length > 6 ? " ほか" : ""}</p>}
+  </>;
 }
