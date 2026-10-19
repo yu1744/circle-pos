@@ -420,6 +420,10 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .denomination-table input { width: 100%; max-width: 140px; min-height: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .denomination-table td, .denomination-table th { padding: 6px 12px; }
+/* 列幅を固定する。自動だと金額の桁数が増えたときに枚数の列がずれる。 */
+.denomination-table { table-layout: fixed; }
+.denomination-table th:nth-child(2), .denomination-table td:nth-child(2) { width: 180px; }
+.denomination-table th:nth-child(3), .denomination-table td:nth-child(3) { width: 200px; }
 .denomination-table tfoot { background: #eef3f8; }
 .register-diff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .register-diff div { padding: 10px 12px; border: 1px solid var(--line); background: #f7f8fa; }
@@ -533,4 +537,8 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
   .section-tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
   .section-tabs a { padding: 0 12px; white-space: nowrap; font-size: 14px; }
   .section-nav .staff-bar { width: 100%; }
+}
+@media (max-width: 700px) {
+  .denomination-table th:nth-child(2), .denomination-table td:nth-child(2) { width: 110px; }
+  .denomination-table th:nth-child(3), .denomination-table td:nth-child(3) { width: 130px; }
 }
