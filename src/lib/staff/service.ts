@@ -2,25 +2,81 @@ import "server-only";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
-import { staffIdSchema } from "@/lib/register/domain";
-import { staffInputSchema } from "./domain";
+import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffSignInSchema, staffTokenSchema } from "./domain";
+import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
+
+/**
+ * staff        … 名前・ID・有効/無効。cashierが読める。
+ * staffSecrets … パスのハッシュと失敗回数。サーバーのみ。
+ * staffCodes   … IDの重複を防ぐための ID→担当者 の対応。サーバーのみ。
+ * staffSessions… 切り替えで発行したトークンのハッシュ。サーバーのみ。
+ */
+const refs = () => {
+  const { db } = firebaseAdmin();
+  return { db, staff: (id: string) => db.collection("staff").doc(id), secret: (id: string) => db.collection("staffSecrets").doc(id), code: (code: string) => db.collection("staffCodes").doc(code), session: (token: string) => db.collection("staffSessions").doc(hashStaffToken(token)) };
+};
 
 /** お金を扱う操作の前に呼ぶ。トランザクション内の読み取りなので、書き込みより前に呼ぶこと。 */
-export async function requireStaff(tx: Transaction, staffId: unknown) {
-  const id = staffIdSchema.safeParse(staffId);
-  if (!id.success) throw new HttpError(400, "担当者を選んでください。");
-  const doc = await tx.get(firebaseAdmin().db.collection("staff").doc(id.data));
-  if (!doc.exists || !doc.get("active")) throw new HttpError(409, "選択中の担当者は登録されていないか、無効になっています。担当者を選び直してください。");
+export async function requireStaff(tx: Transaction, staffToken: unknown) {
+  const token = staffTokenSchema.safeParse(staffToken);
+  if (!token.success) throw new HttpError(400, "担当者のIDとパスを入力してください。");
+  const { staff, session } = refs();
+  const sessionDoc = await tx.get(session(token.data));
+  if (!sessionDoc.exists || sessionDoc.get("expiresAt") < Date.now()) throw new HttpError(401, "担当者の切り替えの有効期限が切れました。IDとパスを入力し直してください。");
+  const doc = await tx.get(staff(sessionDoc.get("staffId")));
+  if (!doc.exists || !doc.get("active")) throw new HttpError(409, "この担当者は無効になっています。別の担当者に切り替えてください。");
   return { staffId: doc.id, staffName: doc.get("name") as string };
 }
+
 export async function saveStaff(staffId: string, uid: string, input: unknown) {
   staffIdSchema.parse(staffId);
-  const data = staffInputSchema.parse(input);
-  const { db } = firebaseAdmin();
-  const ref = db.collection("staff").doc(staffId);
+  const { pin, ...data } = staffInputSchema.parse(input);
+  const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
-    const doc = await tx.get(ref);
-    tx.set(ref, { ...data, ...(doc.exists ? {} : { createdAt: Date.now(), createdBy: uid }), updatedAt: Date.now(), updatedBy: uid }, { merge: true });
+    const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
+    if (codeDoc.exists && codeDoc.get("staffId") !== staffId) throw new HttpError(409, `ID「${data.code}」はほかの担当者が使っています。`);
+    if (!doc.exists && !pin) throw new HttpError(400, "パスを入力してください。");
+    const now = Date.now();
+    const previousCode = doc.get("code") as string | undefined;
+    if (previousCode && previousCode !== data.code) tx.delete(code(previousCode));
+    tx.set(code(data.code), { staffId });
+    if (pin) tx.set(secret(staffId), { ...hashPin(pin), failures: 0, lockedUntil: 0, updatedAt: now });
+    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
     return { ok: true };
   });
+}
+
+export async function signInStaff(uid: string, input: unknown) {
+  const { code: staffCode, pin } = staffSignInSchema.parse(input);
+  const { db, staff, secret, code, session } = refs();
+  const wrong = "IDまたはパスが違います。";
+  // 失敗回数は記録してから断る。トランザクション内で例外を投げると記録も取り消されるため、結果を返して外で判定する。
+  type Result = { error: string; status?: number } | { token: string; staffId: string; staffName: string; expiresAt: number };
+  const result = await db.runTransaction(async (tx): Promise<Result> => {
+    const codeDoc = await tx.get(code(staffCode));
+    if (!codeDoc.exists) return { error: wrong };
+    const staffId = codeDoc.get("staffId") as string;
+    const [staffDoc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
+    if (!staffDoc.exists || !secretDoc.exists) return { error: wrong };
+    const now = Date.now();
+    if ((secretDoc.get("lockedUntil") ?? 0) > now) return { error: `パスの入力に${STAFF_MAX_FAILURES}回失敗したため、このIDはしばらく使えません。${Math.ceil((secretDoc.get("lockedUntil") - now) / 60_000)}分ほど待ってください。`, status: 429 };
+    if (!verifyPin(pin, secretDoc.get("salt"), secretDoc.get("hash"))) {
+      const failures = (secretDoc.get("failures") ?? 0) + 1;
+      tx.update(secret(staffId), failures >= STAFF_MAX_FAILURES ? { failures: 0, lockedUntil: now + STAFF_LOCK_MS } : { failures });
+      return { error: wrong };
+    }
+    if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。" };
+    const token = newStaffToken(), expiresAt = now + STAFF_SESSION_MS;
+    tx.update(secret(staffId), { failures: 0, lockedUntil: 0 });
+    tx.set(session(token), { staffId, createdAt: now, createdBy: uid, expiresAt });
+    return { token, staffId, staffName: staffDoc.get("name") as string, expiresAt };
+  });
+  if ("error" in result) throw new HttpError(result.status ?? 401, result.error);
+  return result;
+}
+
+export async function signOutStaff(input: unknown) {
+  const token = staffTokenSchema.safeParse((input as { staffToken?: unknown })?.staffToken);
+  if (token.success) await refs().session(token.data).delete();
+  return { ok: true };
 }

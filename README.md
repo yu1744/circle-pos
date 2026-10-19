@@ -196,7 +196,8 @@ npm run build
 | `calls` | 呼出番号・状態（`queued`/`ready`）・受付/調理完了日時のみ。monitor/kitchen/cashier/kioskが読取（kioskは調理待ちの件数を数えるため） |
 | `squareReceipts` | Square取引の二重消込防止。サーバーのみ |
 | `registerState/current` | 今の営業のID（`sessionId`、精算後は `null`）・レジ開け日時・前回の繰越準備金。kiosk/kitchen/monitor/cashierが読取 |
-| `staff` | 担当者（名前・有効/無効・並び順）。cashierのみ読取 |
+| `staff` | 担当者（名前・ID・パス設定済みか・有効/無効・並び順）。cashierのみ読取 |
+| `staffSecrets` `staffCodes` `staffSessions` | パスのハッシュと失敗回数／IDの重複防止／切り替えトークンのハッシュ。サーバーのみ |
 | `waitStats/current` | 待ち時間の目安に使う、直近20件の「注文から調理完了まで」の所要時間。kioskのみ読取 |
 | `registerSessions` | レジ開けから精算までの1回分。釣銭準備金・現金売上・Square売上・入出金・返金の累計と精算結果。cashierのみ読取 |
 | `registerSessions/{id}/events` | レジ開け・入出金・点検・精算・会計取消の記録。cashierのみ読取 |
@@ -298,7 +299,11 @@ firebase deploy --only apphosting
 
 ## 担当者
 
-`/staff` で担当者を登録します。受付・会計とレジ点検・精算の画面上部で担当者を選ぶと、端末（localStorage）に保存され、交代するまで引き継がれます。**担当者を選んでいない間は、会計（現金・Square）・会計の取消・注文のキャンセル・レジ開け・入出金・点検・精算ができません。** サーバーでも担当者が登録済みかつ有効かを確認し、注文（`paidStaffName` `cancelStaffName` `refundStaffName`）・営業（`openedStaffName` `closedStaffName`）・営業の記録（`staffName`）に、操作した時点の名前を保存します。担当者は削除せず無効にします。パスワード・PINによる本人確認はありません。
+`/staff` で担当者を名前・ID（数字1〜8桁）・パス（数字4〜8桁）で登録します。受付・会計とレジ点検・精算の画面上部でIDとパスを入力して切り替えます。**担当者を設定していない間は、会計（現金・Square）・会計の取消・注文のキャンセル・レジ開け・入出金・点検・精算ができません。**
+
+- 切り替え時にサーバーがIDとパスを照合し、担当者用のトークンを発行します。端末はトークンを localStorage に保存し、お金を扱う操作のたびに送ります。サーバーはトークンから担当者を特定し、有効かを確認します（担当者IDを送るだけでは他人として操作できないようにするため）。トークンは12時間で失効し、「担当を外れる」・別の担当者への切り替えで破棄します。
+- パスはソルト付きの scrypt ハッシュで `staffSecrets` に保存し、クライアントからは読めません。パスを5回続けて間違えると、そのIDを5分間使えなくします。IDの重複は `staffCodes` で防ぎます。
+- 注文（`paidStaffName` `cancelStaffName` `refundStaffName`）・営業（`openedStaffName` `closedStaffName`）・営業の記録（`staffName`）に、操作した時点の名前を保存します。担当者は削除せず無効にします。
 
 ## 残数
 

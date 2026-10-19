@@ -1,0 +1,32 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { staffCodeSchema, staffInputSchema, staffPinSchema, staffSignInSchema, staffTokenSchema } from "../src/lib/staff/domain";
+import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "../src/lib/staff/pin";
+
+test("IDは数字1〜8桁、パスは数字4〜8桁", () => {
+  for (const code of ["1", "01", "12345678"]) assert.equal(staffCodeSchema.safeParse(code).success, true);
+  for (const code of ["", "123456789", "a1", "1 "]) assert.equal(staffCodeSchema.safeParse(code).success, false);
+  for (const pin of ["0000", "12345678"]) assert.equal(staffPinSchema.safeParse(pin).success, true);
+  for (const pin of ["123", "123456789", "abcd"]) assert.equal(staffPinSchema.safeParse(pin).success, false);
+});
+test("担当者の編集はパス空欄（変更しない）を許す", () => {
+  const base = { name: "山田", code: "01", active: true, sortOrder: 1 };
+  assert.equal(staffInputSchema.safeParse({ ...base, pin: "" }).success, true);
+  assert.equal(staffInputSchema.safeParse({ ...base, pin: "1234" }).success, true);
+  assert.equal(staffInputSchema.safeParse({ ...base, pin: "12" }).success, false);
+  assert.equal(staffSignInSchema.safeParse({ code: "01", pin: "" }).success, false);
+});
+test("パスはハッシュで照合し、ソルトが毎回変わる", () => {
+  const a = hashPin("1234"), b = hashPin("1234");
+  assert.notEqual(a.hash, b.hash);
+  assert.equal(verifyPin("1234", a.salt, a.hash), true);
+  assert.equal(verifyPin("1235", a.salt, a.hash), false);
+  assert.equal(a.hash.includes("1234"), false);
+});
+test("トークンは推測できない長さで、保存するのはハッシュ", () => {
+  const token = newStaffToken();
+  assert.equal(staffTokenSchema.safeParse(token).success, true);
+  assert.notEqual(newStaffToken(), token);
+  assert.notEqual(hashStaffToken(token), token);
+  assert.equal(hashStaffToken(token), hashStaffToken(token));
+});

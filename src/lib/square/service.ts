@@ -20,7 +20,7 @@ function config() {
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 type Attempt = { status: string; stateTokenHash: string; amount: number; createdAt: number; transactionId?: string; createdBy: string; sessionId?: string; staffId?: string; staffName?: string };
 
-export async function startSquare(id: string, platform: "ios" | "android", uid: string, staffId: string) {
+export async function startSquare(id: string, platform: "ios" | "android", uid: string, staffToken: string) {
   const cfg = config();
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
@@ -34,7 +34,7 @@ export async function startSquare(id: string, platform: "ios" | "android", uid: 
     try { assertAction(order, "square"); } catch (e) { throw new HttpError(409, (e as Error).message); }
     // 決済が確定したときにこの営業の売上へ入れる。結果待ちが残る間は精算できない。
     const session = await requireOpenSession(tx);
-    const staff = await requireStaff(tx, staffId);
+    const staff = await requireStaff(tx, staffToken);
     tx.create(ref.collection("paymentAttempts").doc(attemptId), { status: "pending", stateTokenHash: hash(token), amount: order.totalAmount, createdAt: Date.now(), createdBy: uid, resolvedAt: null, sessionId: session.id, ...staff });
     tx.update(ref, { paymentStatus: "processing", paymentMethod: "square", activeAttemptId: attemptId });
     return order;
