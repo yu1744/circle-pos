@@ -6,10 +6,11 @@ import { HttpError } from "@/lib/http";
 import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
-import { enqueue, prepareTicket, printingEnabled } from "@/lib/printer/service";
+import { enqueue, prepareTicket, requirePrinter, storeName } from "@/lib/printer/service";
+import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
-import { discountAmount, subtotalOf } from "./tax";
+import { discountAmount, rateOf, subtotalOf, taxBreakdown } from "./tax";
 import type { Order, Product } from "@/types/order";
 
 export async function createOrder(uid: string, input: unknown) {
@@ -46,10 +47,10 @@ export async function createOrder(uid: string, input: unknown) {
       if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
     });
     tx.create(ref, { ...order, sessionId: session.id, createdBy: uid });
-    printTicket?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity })) }, id);
+    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity })) }, id) ?? null;
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
-    return { id, callNumber: order.callNumber, printing: Boolean(printTicket) };
+    return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem };
   });
 }
 
@@ -86,6 +87,8 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     const staff = action === "cash-payment" || action === "cancel" ? await requireStaff(tx, details.staffToken) : null;
     // 未会計のキャンセルは商品を作らずに終わるので、残数を戻す。
     const productDocs = action === "cancel" ? await tx.getAll(...order.items.map(i => db.collection("products").doc(i.productId))) : [];
+    // 未会計の取消（void）は、いまの営業の精算レポートに件数・金額を残す。
+    const voidSession = action === "cancel" ? (await tx.get(db.collection("registerState").doc("current"))).get("sessionId") as string | null | undefined : null;
     const waitRef = db.collection("waitStats").doc("current");
     const samples = action === "ready" || action === "undo-ready" ? ((await tx.get(waitRef)).get("samples") ?? []) as WaitSample[] : [];
     const now = Date.now();
@@ -94,6 +97,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       tx.update(ref, { fulfillmentStatus: "cancelled", cancelledAt: now, cancelledBy: uid, cancelStaffName: staff!.staffName, cancelReason: details.reason.trim() });
       audit(tx, "order.cancel", { uid, ...staff!, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount, reason: details.reason!.trim() } });
       productDocs.forEach((doc, index) => { if (typeof doc.get("stock") === "number") tx.update(doc.ref, { stock: FieldValue.increment(order.items[index].quantity) }); });
+      if (voidSession) tx.update(db.collection("registerSessions").doc(voidSession), { voidCount: FieldValue.increment(1), voidAmount: FieldValue.increment(order.totalAmount) });
       tx.delete(db.collection("calls").doc(id));
     } else if (action === "undo-ready") {
       if (order.kitchenStatus === "queued") return { ok: true };
@@ -145,33 +149,51 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
 }
 
 /** 領収書の発行を記録する。2回目以降は再発行として印字できるよう、回数を返す。 */
-export async function issueReceipt(id: string, uid: string, staffToken: string) {
+/**
+ * 領収書の発行を記録する。print のときは同じトランザクションでレシートプリンタに印刷予約を作る
+ * （印刷しないときは、端末の印刷で画面の領収書を出す）。
+ */
+export async function issueReceipt(id: string, uid: string, input: { staffToken: string; print?: boolean; to?: string; note?: string }) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
     const doc = await tx.get(ref);
     if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
     if (doc.get("paymentStatus") !== "paid") throw new HttpError(409, "領収書は会計済みの注文だけに発行できます。");
-    const staff = await requireStaff(tx, staffToken);
+    if (input.print) await requirePrinter(tx);
+    const staff = await requireStaff(tx, input.staffToken);
     const count = (doc.get("receiptCount") ?? 0) + 1;
+    const order = { ...doc.data(), id } as Order;
     tx.update(ref, { receiptCount: count, receiptIssuedAt: Date.now(), receiptIssuedBy: uid, receiptStaffName: staff.staffName });
-    audit(tx, "order.receipt", { uid, ...staff, target: { type: "order", id, label: doc.get("callNumber") }, details: { count, amount: doc.get("totalAmount"), reissue: count > 1 } });
-    return { ok: true, count };
+    if (input.print) {
+      const discount = order.discountAmount ?? 0;
+      enqueue(tx, { kind: "receipt", data: {
+        storeName: storeName(), registrationNumber: process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "",
+        to: input.to?.trim() || "上様", note: input.note?.trim() || "お品代として", reissue: count > 1,
+        items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
+        subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
+        taxes: taxBreakdown(order.items, discount), paidAt: order.paidAt ?? order.createdAt,
+        method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
+        reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
+      } }, id, count > 1);
+    }
+    audit(tx, "order.receipt", { uid, ...staff, target: { type: "order", id, label: doc.get("callNumber") }, details: { count, amount: doc.get("totalAmount"), reissue: count > 1, printer: Boolean(input.print) } });
+    return { ok: true, count, printing: Boolean(input.print) };
   });
 }
 
 /** 番号札の再印刷（紙詰まり・用紙切れのあとなど）。担当者を記録し、操作ログに残す。 */
 export async function reprintTicket(id: string, uid: string, staffToken: string) {
-  if (!printingEnabled()) throw new HttpError(409, "番号札の印刷が設定されていません。");
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
     const doc = await tx.get(ref);
     if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
+    await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
     const order = doc.data() as Order;
-    enqueue(tx, { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity })), waitMinutes: null, storeName: process.env.NEXT_PUBLIC_STORE_NAME ?? "" }, id, true);
+    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity })), waitMinutes: null, storeName: storeName(), qr: ticketQr(id, process.env.APP_ORIGIN) } }, id, true);
     audit(tx, "order.ticket-reprint", { uid, ...staff, target: { type: "order", id, label: order.callNumber } });
-    return { ok: true };
+    return { ok: true, printJobId };
   });
 }

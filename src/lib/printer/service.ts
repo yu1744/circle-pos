@@ -3,13 +3,16 @@ import { timingSafeEqual } from "node:crypto";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { estimateWaitMinutes, type WaitSample } from "@/lib/wait/domain";
-import { PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, printRequestXml, ticketXml, type TicketData } from "./epson";
+import { readDeviceSettings } from "@/lib/devices/service";
+import { ticketQr } from "@/lib/devices/domain";
+import { HttpError } from "@/lib/http";
+import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, jobXml, printRequestXml, type PrintJob, type TicketData } from "./epson";
 
 /**
- * 番号札の印刷（Epson Server Direct Print）。
+ * レシートプリンタへの印刷（Epson Server Direct Print）。番号札・領収書・精算レポート・テスト印刷を同じ予約の列で出す。
  * printJobs     … 印刷予約（queued → sent → done／failed）。サーバーのみ。
  * printerStatus … プリンタが最後に問い合わせてきた時刻と印刷待ちの件数。受付・会計の画面に出す。
- * EPSON_SDP_SECRET を設定したときだけ有効になる（プリンタからの問い合わせの合言葉にも使う）。
+ * EPSON_SDP_SECRET を設定し、機器設定でプリンタをオンにしているときだけ印刷予約を作る（合言葉はプリンタからの問い合わせにも使う）。
  */
 export const printingEnabled = () => Boolean(process.env.EPSON_SDP_SECRET);
 
@@ -23,17 +26,60 @@ export function printerAuthorized(request: Request) {
   return candidates.some(value => value.length === secret.length && timingSafeEqual(Buffer.from(value), Buffer.from(secret)));
 }
 
-/** 注文の確定と同じトランザクションで呼ぶ。待ち時間の目安を出すための読み取りがあるので、書き込みより前に呼ぶ。 */
+/**
+ * 番号札を印刷できない理由。機器設定でプリンタがオンなのに印刷できないとき、セルフ注文の画面でスタッフを呼んでもらう。
+ * not-configured … サーバーに EPSON_SDP_SECRET がない／offline … プリンタからの問い合わせがない・途絶えている
+ */
+export type TicketProblem = "not-configured" | "offline";
+/**
+ * 注文の確定と同じトランザクションで呼ぶ。読み取りがあるので、書き込みより前に呼ぶ。
+ * print は印刷予約を作る関数（印刷しないときは null）。プリンタがつながっていないときは予約を作らない
+ * （つながったあとに出ると、スタッフが再印刷した分と合わせて2枚出てしまうため）。
+ */
 export async function prepareTicket(tx: Transaction) {
-  if (!printingEnabled()) return null;
   const { db } = firebaseAdmin();
-  const [stats, queued] = await Promise.all([tx.get(db.collection("waitStats").doc("current")), tx.get(db.collection("calls").where("status", "==", "queued"))]);
-  const waitMinutes = estimateWaitMinutes((stats.get("samples") ?? []) as WaitSample[], queued.size + 1, Date.now());
-  return (ticket: Omit<TicketData, "waitMinutes" | "storeName">, orderId: string) => enqueue(tx, { ...ticket, waitMinutes, storeName: process.env.NEXT_PUBLIC_STORE_NAME ?? "" }, orderId);
+  const settings = await readDeviceSettings(tx);
+  if (!settings.printer) return { print: null, problem: null };
+  if (!printingEnabled()) return { print: null, problem: "not-configured" as TicketProblem };
+  const [printers, stats, queued] = await Promise.all([tx.get(db.collection("printerStatus")), tx.get(db.collection("waitStats").doc("current")), tx.get(db.collection("calls").where("status", "==", "queued"))]);
+  const now = Date.now();
+  if (!printers.docs.some(p => now - (p.get("lastSeenAt") ?? 0) <= PRINTER_STALE_MS)) return { print: null, problem: "offline" as TicketProblem };
+  const waitMinutes = estimateWaitMinutes((stats.get("samples") ?? []) as WaitSample[], queued.size + 1, now);
+  return {
+    problem: null,
+    print: (ticket: Omit<TicketData, "waitMinutes" | "storeName" | "qr">, orderId: string) =>
+      enqueue(tx, { kind: "ticket", data: { ...ticket, waitMinutes, storeName: storeName(), qr: ticketQr(orderId, process.env.APP_ORIGIN) } }, orderId),
+  };
 }
-export function enqueue(tx: Transaction, ticket: TicketData, orderId: string, reprint = false) {
+export const storeName = () => process.env.NEXT_PUBLIC_STORE_NAME ?? "";
+/**
+ * 番号札以外（再印刷・領収書・精算レポート・テスト印刷）の前に呼ぶ。印刷できない設定なら、理由を返して止める。
+ * トランザクション内では書き込みより前に呼ぶ。
+ */
+export async function requirePrinter(tx?: Transaction) {
+  if (!printingEnabled()) throw new HttpError(409, "レシートプリンタが設定されていません。");
+  const settings = await readDeviceSettings(tx);
+  if (!settings.printer) throw new HttpError(409, "機器設定でレシートプリンタがオフになっています。");
+  return settings;
+}
+/** 印刷予約を作り、その ID を返す（セルフ注文の画面が印刷できたかを確かめるのに使う）。 */
+export function enqueue(tx: Transaction, job: PrintJob, orderId: string | null = null, reprint = false) {
   const { db } = firebaseAdmin();
-  tx.create(db.collection("printJobs").doc(), { status: "queued", kind: "ticket", orderId, ticket, reprint, attempts: 0, createdAt: Date.now(), sentAt: null, finishedAt: null, code: "" });
+  const ref = db.collection("printJobs").doc();
+  tx.create(ref, { status: "queued", kind: job.kind, orderId, data: job.data, reprint, attempts: 0, createdAt: Date.now(), sentAt: null, finishedAt: null, code: "" });
+  return ref.id;
+}
+/** 印刷予約の結果。中身は返さない。 */
+export async function printJobResult(jobId: string) {
+  const doc = await firebaseAdmin().db.collection("printJobs").doc(jobId).get();
+  if (!doc.exists) throw new HttpError(404, "印刷予約が見つかりません。");
+  return { status: doc.get("status") as "queued" | "sent" | "done" | "failed", code: (doc.get("code") as string) ?? "" };
+}
+/** 注文にかかわらない印刷（精算レポート・テスト印刷）。 */
+export async function printNow(job: PrintJob) {
+  const { db } = firebaseAdmin();
+  await db.runTransaction(async tx => { await requirePrinter(tx); enqueue(tx, job); });
+  return { ok: true };
 }
 
 /** GetRequest：古い予約から1件送る。結果が返らないまま時間がたった送信済みのものは送り直す。 */
@@ -53,7 +99,8 @@ export async function nextPrint(printerId: string) {
     }
     if (picked) tx.update(picked.ref, { status: "sent", sentAt: now, attempts: (picked.get("attempts") ?? 0) + 1, printerId });
     tx.set(db.collection("printerStatus").doc(printerId || "default"), { lastSeenAt: now, waiting: queued.size + stale.length, updatedAt: now }, { merge: true });
-    return picked ? printRequestXml(picked.id, ticketXml(picked.get("ticket") as TicketData)) : "";
+    // 以前の番号札の予約は、内容を ticket に入れていた。
+    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob)) : "";
   });
 }
 

@@ -19,20 +19,25 @@ export function SalesManager() {
   const online = useOnline();
   useEffect(() => { const today = businessDate(new Date()); setFrom(today); setTo(today); }, []);
   const current = report && report.from === from && report.to === to ? report : null;
+  async function run(from: string, to: string) {
+    if (guard.current) return;
+    if (!salesRangeSchema.safeParse({ from, to }).success) { setError("有効な開始日・終了日を日付順に指定してください。"); setReport(null); return; }
+    guard.current = true; setBusy(true); setError(""); setReport(null);
+    try { setReport(await post<SalesReport>("/api/sales", { from, to })); }
+    catch (e) { setError((e as Error).message); }
+    finally { guard.current = false; setBusy(false); }
+  }
+  // よく見る期間は1回で集計する（日付を選び直す手間を省く）。
+  const daysAgo = (days: number) => businessDate(new Date(Date.now() - days * 86_400_000));
+  const presets = [{ label: "今日", from: daysAgo(0), to: daysAgo(0) }, { label: "昨日", from: daysAgo(1), to: daysAgo(1) }, { label: "直近7日", from: daysAgo(6), to: daysAgo(0) }];
   return <>
     <CashierNav/>
     <p className="notice">会計完了日で集計（税込）。Square側で行った返金は反映されません。</p>
-    <form className="management-panel sales-filter" onSubmit={async e => {
-      e.preventDefault(); if (guard.current) return;
-      if (!salesRangeSchema.safeParse({ from, to }).success) { setError("有効な開始日・終了日を日付順に指定してください。"); setReport(null); return; }
-      guard.current = true; setBusy(true); setError(""); setReport(null);
-      try { setReport(await post<SalesReport>("/api/sales", { from, to })); }
-      catch (e) { setError((e as Error).message); }
-      finally { guard.current = false; setBusy(false); }
-    }}>
+    <form className="management-panel sales-filter" onSubmit={e => { e.preventDefault(); void run(from, to); }}>
       <label>開始日<input type="date" required value={from} disabled={busy} onChange={e => setFrom(e.target.value)}/></label>
       <label>終了日<input type="date" required value={to} min={from} disabled={busy} onChange={e => setTo(e.target.value)}/></label>
       <button disabled={busy || !online}>{busy ? "集計しています…" : "売上を集計・更新"}</button>
+      <div className="sales-presets" role="group" aria-label="期間をすぐ集計">{presets.map(p => <button type="button" key={p.label} className="secondary" aria-pressed={from === p.from && to === p.to} disabled={busy || !online} onClick={() => { setFrom(p.from); setTo(p.to); void run(p.from, p.to); }}>{p.label}</button>)}</div>
     </form>
     {error && <p className="alert" role="alert">{error}</p>}
     {current ? <>

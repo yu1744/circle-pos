@@ -4,8 +4,8 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
-import { checkSchema, closeSchema, countCash, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
-import type { RegisterSession, RegisterState } from "@/types/order";
+import { checkSchema, closeBlockMessage, closeBlockers, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
+import type { Order, RegisterSession, RegisterState } from "@/types/order";
 
 const refs = () => {
   const { db } = firebaseAdmin();
@@ -38,6 +38,10 @@ export async function openRegister(uid: string, input: unknown) {
     const [stateDoc, existing] = await tx.getAll(state, ref);
     if (existing.exists) return { ok: true, sessionId: requestId };
     if (stateDoc.get("sessionId")) throw new HttpError(409, "すでにレジ開け済みです。");
+    // 前の営業の受け渡し前の注文が残っていると、A-01 から振り直す呼出番号が重なる。
+    const pending = await tx.get(db.collection("orders").where("fulfillmentStatus", "==", "pending"));
+    const blockers = closeBlockers(pending.docs.map(doc => doc.data() as Order));
+    if (blockers.total) throw new HttpError(409, closeBlockMessage(blockers, "レジ開け"));
     const staff = await requireStaff(tx, staffToken);
     const now = Date.now();
     tx.create(ref, { status: "open", openedAt: now, openedBy: uid, openedStaffName: staff.staffName, openingFloat, openingDenominations: denominations, ...emptySession });
@@ -81,24 +85,26 @@ export async function checkRegister(uid: string, input: unknown) {
 }
 
 export async function closeRegister(uid: string, input: unknown) {
-  const { requestId, staffToken, denominations, carryOver } = closeSchema.parse(input);
+  const { requestId, staffToken, denominations, carryOver, squareReported } = closeSchema.parse(input);
   const { db, state, session: sessionRefOf } = refs();
   return db.runTransaction(async tx => {
     const { data, sessionRef, session } = await current(tx, requestId);
     // 精算済みの再送は、締めた営業の結果をそのまま返す。
     if (!sessionRef && data.lastCloseRequestId === requestId && data.lastSessionId) return { id: data.lastSessionId, ...(await tx.get(sessionRefOf(data.lastSessionId))).data() };
     if (!sessionRef || !session) throw new HttpError(409, "レジ開けしていません。");
-    // Square決済の結果待ちが残ったまま締めると、その売上がどの営業にも入らなくなる。
-    const processing = await tx.get(db.collection("orders").where("paymentStatus", "==", "processing").limit(1));
-    if (!processing.empty) throw new HttpError(409, "Squareの決済結果を確認中の注文があります。受付・会計で照合してから精算してください。");
+    // 受け渡し前の注文（未会計・Square の結果待ち・会計済みで未手渡し）が残っていたら締めない。
+    const pending = await tx.get(db.collection("orders").where("fulfillmentStatus", "==", "pending"));
+    const blockers = closeBlockers(pending.docs.map(doc => doc.data() as Order));
+    if (blockers.total) throw new HttpError(409, closeBlockMessage(blockers));
     const staff = await requireStaff(tx, staffToken, { manager: true });
     let result;
-    try { result = settle(session, denominations, carryOver); } catch (e) { throw new HttpError(400, (e as Error).message); }
+    let square;
+    try { result = settle(session, denominations, carryOver); square = squareCheck(session, squareReported); } catch (e) { throw new HttpError(400, (e as Error).message); }
     const now = Date.now();
-    tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result });
-    tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, createdAt: now, createdBy: uid, ...staff });
-    audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit } });
+    tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square });
+    tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, ...square, createdAt: now, createdBy: uid, ...staff });
+    audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit, squareSales: session.squareSales, ...square } });
     tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, updatedAt: now });
-    return { id: sessionRef.id, ...session, status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result };
+    return { id: sessionRef.id, ...session, status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square };
   });
 }

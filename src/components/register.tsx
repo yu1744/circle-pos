@@ -2,18 +2,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { loadSessionEvents, useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
-import { DENOMINATIONS, MAX_PIECES, countCash, expectedCash, sessionCsv } from "@/lib/register/domain";
+import { DENOMINATIONS, MAX_PIECES, closeBlockers, countCash, expectedCash, reportRows, sessionCsv } from "@/lib/register/domain";
 import { downloadCsv } from "@/lib/csv";
 import { printElement } from "@/lib/print";
-import { Printer, Download } from "lucide-react";
+import { Printer, Download, Check, CircleHelp, TriangleAlert } from "lucide-react";
+import { CHECK_GUIDE, CLOSE_GUIDE, type Guide } from "@/lib/register/guide";
 import { useCurrentStaff } from "@/hooks/use-staff";
+import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { ConfirmDialog, Dialog, yen } from "./ui";
 import { Pager } from "./pager";
 import { usePaging } from "@/hooks/use-paging";
-import type { RegisterEvent, RegisterSession } from "@/types/order";
+import type { Order, RegisterEvent, RegisterSession } from "@/types/order";
 
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
 const signed = (amount: number) => amount === 0 ? yen(0) : `${amount > 0 ? "+" : "−"}${yen(Math.abs(amount))}`;
@@ -83,11 +85,34 @@ export function RegisterManager() {
 }
 
 /** 金種の枚数を数える欄（左）と、結果・確定ボタン（右）の2列。 */
-function CountLayout({ title, note, count, onChange, children }: { title: string; note?: string; count: Record<string, number>; onChange: (value: Record<string, number>) => void; children: ReactNode }) {
+/**
+ * 手順の表示。点検・精算は順番のある作業なので、番号付きで今どこにいるかを1行で示す。
+ * done は手順ごとに済んだかどうか。済んでいない最初の手順を「いまの手順」にする。warn は差が出ているなど注意が要る手順。
+ */
+function StepGuide({ guide, done, warn = [] }: { guide: Guide; done: boolean[]; warn?: boolean[] }) {
+  const [open, setOpen] = useState(false);
+  const current = done.findIndex(d => !d);
+  return <div className="step-guide">
+    <ol aria-label="手順">{guide.steps.map((step, i) => { const state = warn[i] ? "warn" : done[i] ? "done" : i === current ? "current" : "todo"; return <li key={step.label} className={state} aria-current={i === current ? "step" : undefined} title={step.label}>
+      <span aria-hidden="true">{state === "done" ? <Check size={13} strokeWidth={3}/> : state === "warn" ? <TriangleAlert size={13} strokeWidth={2.5}/> : i + 1}</span>{/* 1行に収めるため、名前はいまの手順だけ見せる（ほかは読み上げ用。注意が要る手順は赤い印で示す） */}<span className={i === current ? "" : "sr-only"}>{step.label}{state === "warn" && <span className="sr-only">（要確認）</span>}</span>
+    </li>; })}</ol>
+    <button type="button" className="text-button step-guide-open" onClick={() => setOpen(true)}><CircleHelp size={18}/>手順を見る</button>
+    <Dialog open={open} title={guide.title} onClose={() => setOpen(false)} wide>
+      <div className="guide-scroll">
+        <p className="guide-intro">{guide.intro}</p>
+        <ol className="guide-steps">{guide.steps.map((step, i) => <li key={step.label} className={i === current ? "current" : ""}><h3>{step.title}{i === current && <small>いまの手順</small>}</h3><ul>{step.body.map(line => <li key={line}>{line}</li>)}</ul></li>)}</ol>
+        {guide.trouble && <section className="guide-trouble"><h3>{guide.trouble.title}</h3><ol>{guide.trouble.body.map(line => <li key={line}>{line}</li>)}</ol></section>}
+      </div>
+      <div className="modal-actions single"><button type="button" onClick={() => setOpen(false)}>閉じる</button></div>
+    </Dialog>
+  </div>;
+}
+
+function CountLayout({ title, note, guide, count, onChange, children }: { title: string; note?: string; guide?: ReactNode; count: Record<string, number>; onChange: (value: Record<string, number>) => void; children: ReactNode }) {
   return <div className="management-panel register-view register-count">
     <div className="register-count-main">
       <h2>{title}</h2>
-      {note && <p className="register-note-line">{note}</p>}
+      {guide ?? (note && <p className="register-note-line">{note}</p>)}
       <DenominationInput value={count} onChange={onChange}/>
     </div>
     <div className="register-count-side">{children}</div>
@@ -101,6 +126,11 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
   // 0円のレジ開けは打ち忘れのことが多いので、確認を挟んでから送る。
   const [confirmZero, setConfirmZero] = useState(false);
   const open = async () => { if (await submit("/api/register/open", { denominations: count })) onDone(); };
+  // 前の営業の受け渡し前の注文が残っていたら、先に片付けてもらう（サーバーでもレジ開けを拒否する）。
+  const pending = useLive("orders");
+  const blockers = closeBlockers(pending.data);
+  if (pending.loading) return <div className="management-panel register-view"><p className="empty" role="status">受け渡し前の注文を確認しています…</p></div>;
+  if (blockers.total) return <CloseChecklist blockers={blockers} online={online && pending.fresh} action="レジ開け"/>;
   return <CountLayout title="レジ開け" note="ドロアの釣銭を金種ごとに数えて入力します。" count={count} onChange={setCount}>
     <dl className="register-diff stacked"><div className="strong"><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
     {total === 0 ? <p className="alert" role="status">釣銭準備金が0円です。</p>
@@ -158,7 +188,8 @@ function CheckForm({ online, expected }: { online: boolean; expected: number }) 
   const [count, setCount] = useState(emptyCount);
   const [result, setResult] = useState<RegisterEvent | null>(null);
   const { submit, busy, error, ready } = useSubmit();
-  return <CountLayout title="点検（中間点検）" note="現金を数えて理論在高との差を確かめます。売上は締めません。" count={count} onChange={value => { setCount(value); setResult(null); }}>
+  const counted = countCash(count);
+  return <CountLayout title="点検（中間締め）" guide={<StepGuide guide={CHECK_GUIDE} done={[counted > 0 || !!result, counted > 0 || !!result, !!result]} warn={[false, counted > 0 && counted !== expected, false]}/>} count={count} onChange={value => { setCount(value); setResult(null); }}>
     <Difference counted={countCash(count)} expected={expected}/>
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
@@ -176,28 +207,92 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const [count, setCount] = useState(emptyCount);
   const [carry, setCarry] = useState(String(session.openingFloat));
   const [confirming, setConfirming] = useState(false);
+  const [squareText, setSquareText] = useState("");
   const { submit, busy, error, ready, isManager } = useSubmit();
   const counted = countCash(count), expected = expectedCash(session);
-  // 呼出番号は次の営業で A-01 から振り直すため、未完了の注文を残すと番号が重なる。
+  // 受け渡し前の注文が残っている間は、現金を数えても後の会計で変わるので、先にその注文を片付けてもらう（サーバーでも精算を拒否する）。
   const pending = useLive("orders");
+  const blockers = closeBlockers(pending.data);
   const carryOver = Number(carry); const valid = carry !== "" && Number.isSafeInteger(carryOver) && carryOver >= 0 && carryOver <= counted;
-  return <CountLayout title="精算（レジ締め）" note="精算後は会計とセルフ注文が止まり、金額は修正できません。" count={count} onChange={setCount}>
-    {pending.data.length > 0 && <p className="alert" role="status">受け渡し前の注文が {pending.data.length} 件あります（{pending.data.slice(0, 3).map(o => o.callNumber).join("・")}{pending.data.length > 3 ? " ほか" : ""}）。次の営業は呼出番号が A-01 から始まります。</p>}
+  if (pending.loading) return <div className="management-panel register-view"><p className="empty" role="status">受け渡し前の注文を確認しています…</p></div>;
+  if (blockers.total) return <CloseChecklist blockers={blockers} online={online && pending.fresh}/>;
+  // Square アプリで確かめた売上。Square 売上がある営業では必須、ない営業では入れたときだけ照合する。
+  const squareRequired = session.squareSales > 0;
+  const squareReported = squareText === "" ? null : Number(squareText);
+  const squareDifference = squareReported === null ? null : squareReported - session.squareSales;
+  const squareReady = !squareRequired || squareReported !== null;
+  return <CountLayout title="精算（レジ締め）" guide={<StepGuide guide={CLOSE_GUIDE} done={[true, squareReported !== null || !squareRequired, counted > 0, counted > 0, counted > 0 && valid, false]} warn={[false, !!squareDifference, false, counted > 0 && counted !== expected, false, false]}/>} count={count} onChange={setCount}>
+    {pending.error && <p className="alert" role="alert">{pending.error}</p>}
+    <div className="square-reconcile">
+      <label className="register-field">Squareアプリの売上{squareRequired ? "" : "（任意）"}<NumericInput label="Squareアプリの売上" value={squareText} onChange={setSquareText} maxLength={8} placeholder={squareRequired ? "アプリで確かめた額" : "使っていなければ空欄"}/></label>
+      <dl className="register-diff square-diff"><div><dt>システム</dt><dd>{yen(session.squareSales)}</dd></div><div className={squareDifference ? "mismatch strong" : "strong"}><dt>Square差額</dt><dd>{squareDifference === null ? "—" : signed(squareDifference)}</dd></div></dl>
+    </div>
     <Difference counted={counted} expected={expected}/>
     <label className="register-field">繰越準備金（ドロアに残す額）<NumericInput label="繰越準備金" value={carry} onChange={setCarry} maxLength={8}/></label>
     <p className="register-deposit">銀行預入金<strong>{valid ? yen(counted - carryOver) : "—"}</strong></p>
     {!valid && counted > 0 && <p className="button-reason">繰越準備金は実現金残高（{yen(counted)}）以下にしてください。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager={isManager} manager action="精算"/>
-    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
+    {!squareReady && counted > 0 && <p className="button-reason">この営業には Square 売上があります。Square アプリで確かめた売上を入力してください。</p>}
+    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager || !squareReady} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
     <ConfirmDialog open={confirming} title="精算して営業を締めますか？" confirmLabel="精算する" busy={busy}
       onCancel={() => setConfirming(false)}
-      onConfirm={async () => { setConfirming(false); const r = await submit<RegisterSession>("/api/register/close", { denominations: count, carryOver }); if (r) onDone(r); }}>
+      onConfirm={async () => { setConfirming(false); const r = await submit<RegisterSession>("/api/register/close", { denominations: count, carryOver, squareReported }); if (r) onDone(r); }}>
       <p>実現金残高 {yen(counted)} ／ 過不足 <strong>{signed(counted - expected)}</strong></p>
+      {squareReported !== null && <p>Square売上 システム {yen(session.squareSales)} ／ アプリ {yen(squareReported)} ／ 差額 <strong>{signed(squareDifference ?? 0)}</strong></p>}
       <p>繰越準備金 {yen(carryOver)} ／ 銀行預入金 {yen(counted - carryOver)}</p>
       <p>精算後は会計とセルフ注文が止まります。再開するにはレジ開けが必要です。</p>
     </ConfirmDialog>
   </CountLayout>;
+}
+
+/**
+ * 精算の前に片付ける注文。未会計の注文は、来店しなかったお客様の分を責任者がまとめて取消（void）できる。
+ * 1件ずつ通常の「注文をキャンセル」と同じ処理を行うので、残数の戻し・厨房と呼出表示からの削除・操作ログも同じになる。
+ */
+function CloseChecklist({ blockers, online, action = "精算" }: { blockers: ReturnType<typeof closeBlockers<Order>>; online: boolean; action?: "精算" | "レジ開け" }) {
+  const { staff, isManager } = useCurrentStaff();
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState("");
+  const numbers = (orders: { callNumber: string }[]) => orders.slice(0, 8).map(o => o.callNumber).join("・") + (orders.length > 8 ? ` ほか${orders.length - 8}件` : "");
+  async function voidAll() {
+    const targets = blockers.unpaid;
+    setProgress({ done: 0, total: targets.length }); setError("");
+    for (const [index, order] of targets.entries()) {
+      try { await post(`/api/orders/${order.id}/cancel`, { reason: reason.trim(), staffToken: staff?.token }); }
+      catch (e) { setError(`${order.callNumber} を取り消せませんでした：${(e as Error).message}`); break; }
+      setProgress({ done: index + 1, total: targets.length });
+    }
+    setVoiding(false); setProgress(null);
+  }
+  const rows = [
+    { key: "unpaid", label: "未会計", orders: blockers.unpaid, help: "お客様が来たら受付・会計で会計する。来店しなかった注文は取消（void）する。" },
+    { key: "processing", label: "Square決済の確認待ち", orders: blockers.processing, help: "受付・会計で注文を開き、Squareの取引を照合する。" },
+    { key: "paid", label: "会計済み・受け渡し前", orders: blockers.paid, help: "商品を渡して「商品を手渡し・注文完了」を押す。渡せない場合は会計を取り消して返金する。" },
+  ].filter(row => row.orders.length);
+  return <div className="management-panel register-view close-checklist">
+    <h2>{action}の前に片付ける注文（{blockers.total}件）</h2>
+    <p className="register-note-line">{action === "精算" ? "受け渡し前の注文が残っている間は精算できません。" : "前の営業の受け渡し前の注文が残っています。呼出番号が重なるため、片付けるまでレジ開けできません。"}すべて片付けると、ここに金種の入力が表示されます。</p>
+    <ul>{rows.map(row => <li key={row.key} className={`close-blocker ${row.key}`}>
+      <div className="close-blocker-head"><b>{row.label}</b><strong>{row.orders.length}<small>件</small></strong></div>
+      <p className="close-blocker-numbers">{numbers(row.orders)}</p>
+      <p className="close-blocker-help">{row.help}</p>
+    </li>)}</ul>
+    {error && <p className="alert" role="alert">{error}</p>}
+    <div className="close-checklist-actions">
+      <a className="button secondary" href="/cashier">受付・会計を開く</a>
+      {blockers.unpaid.length > 0 && <button type="button" className="danger secondary" disabled={!online || !staff || !isManager || !!progress} onClick={() => { setReason(""); setVoiding(true); }}>未会計 {blockers.unpaid.length}件をまとめて取消</button>}
+    </div>
+    {blockers.unpaid.length > 0 && <Reason ready={!!staff} isManager={isManager} manager action="まとめて取消"/>}
+    <ConfirmDialog open={voiding} title={`未会計の注文 ${blockers.unpaid.length}件を取り消しますか？`} confirmLabel={progress ? `取り消しています…（${progress.done}/${progress.total}）` : "まとめて取り消す"} cancelLabel="戻る" busy={!!progress} confirmDisabled={!reason.trim() || !online} compact
+      onCancel={() => setVoiding(false)} onConfirm={() => void voidAll()}>
+      <p className="close-blocker-numbers">{numbers(blockers.unpaid)}</p>
+      <p>調理中の注文も厨房と呼出表示から消えます。お客様が来店していないことを確かめてから取り消してください。{action === "精算" ? "取り消した件数と金額は精算レポートに残ります。" : "操作ログに1件ずつ残ります。"}</p>
+      <label className="modal-field">取消理由<input value={reason} maxLength={200} placeholder="例：営業終了までに来店なし" onChange={event => setReason(event.target.value)}/></label>
+    </ConfirmDialog>
+  </div>;
 }
 
 /** この営業の記録。行の高さをそろえてページ送りにする。 */
@@ -217,15 +312,7 @@ function EventList({ events }: { events: RegisterEvent[] }) {
 }
 
 function SessionReport({ session }: { session: RegisterSession }) {
-  const rows: [string, string][] = [
-    ["営業時間", `${time(session.openedAt)} 〜 ${session.closedAt ? time(session.closedAt) : ""}`],
-    ["担当者（レジ開け／精算）", `${session.openedStaffName ?? "—"} ／ ${session.closedStaffName ?? "—"}`],
-    ["釣銭準備金", yen(session.openingFloat)], ["現金売上", yen(session.cashSales)], ["入金", yen(session.payIn)], ["出金", `−${yen(session.payOut)}`], ["現金返金", `−${yen(session.cashRefunds)}`],
-    ["理論在高", yen(session.expected ?? expectedCash(session))], ["実現金残高", yen(session.counted ?? 0)], ["過不足", signed(session.difference ?? 0)],
-    ["繰越準備金", yen(session.carryOver ?? 0)], ["銀行預入金", yen(session.deposit ?? 0)],
-    ["Square売上", yen(session.squareSales)], ["売上合計", yen(session.cashSales + session.squareSales - session.cashRefunds)], ["会計件数", `${session.salesCount}件`], ["取消件数", `${session.refundCount}件`],
-  ];
-  return <table className="management-table"><tbody>{rows.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>;
+  return <table className="management-table"><tbody>{reportRows(session).map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>;
 }
 
 /** 精算履歴。行を押すと精算レポート（印刷・CSV付き）をダイアログで開く。 */
@@ -244,16 +331,24 @@ function History({ sessions, onOpen }: { sessions: RegisterSession[]; onOpen: (s
 }
 
 /**
- * 精算レポートの印刷とCSV。印刷はこのレポートだけを紙に出す（ほかの部分は印刷用CSSで隠す）。
+ * 精算レポートの印刷とCSV。レシートプリンタを使えるときはレシートプリンタに送り、
+ * 使えないときはこのレポートだけを端末の印刷で出す（ほかの部分は印刷用CSSで隠す）。
  */
 function ReportActions({ session }: { session: RegisterSession }) {
-  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [printing, setPrinting] = useState(false); const [sent, setSent] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const devices = useDeviceSettings(); const printers = usePrinterStatus();
+  const printer = devices.printer && printers.length > 0;
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(session.openedAt);
-  // 印刷するのはレポートの枠（.report-print）だけ。
-  function print() { const report = ref.current?.closest(".report-print") as HTMLElement | null; if (report) printElement(report); }
+  async function print() {
+    if (!printer) { const report = ref.current?.closest(".report-print") as HTMLElement | null; if (report) printElement(report); return; }
+    setPrinting(true); setError(""); setSent(false);
+    try { await post("/api/printer/print", { kind: "report", sessionId: session.id }); setSent(true); }
+    catch (e) { setError((e as Error).message); }
+    finally { setPrinting(false); }
+  }
   return <div className="report-actions" ref={ref}>
-    <button type="button" className="secondary" onClick={print}><Printer size={18}/>印刷</button>
+    <button type="button" className="secondary" disabled={printing} onClick={print}><Printer size={18}/>{printing ? "送信中…" : printer ? "レシートプリンタで印刷" : "印刷"}</button>
     <button type="button" className="secondary" disabled={busy} onClick={async () => {
       setBusy(true); setError("");
       try { downloadCsv(sessionCsv(session, await loadSessionEvents(session.id)), `register-${day}-${session.id.slice(0, 8)}.csv`); }
@@ -261,6 +356,7 @@ function ReportActions({ session }: { session: RegisterSession }) {
       finally { setBusy(false); }
     }}><Download size={18}/>{busy ? "作成中…" : "CSV出力"}</button>
     {error && <p className="alert" role="alert">{error}</p>}
+    {sent && <p className="success-message" role="status">レシートプリンタに送りました。</p>}
   </div>;
 }
 

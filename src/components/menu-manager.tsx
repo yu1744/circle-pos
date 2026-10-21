@@ -34,6 +34,20 @@ export function MenuManager() {
   const products = live.data.filter(p => `${p.name} ${p.category ?? ""}`.includes(filter));
   const paging = usePaging(products, { itemHeight: PRODUCT_ROW_HEIGHT }, filter);
   const keypad = useKeypadEnabled();
+  // 売り切れの切り替えは営業中にいちばん多い操作なので、商品を選んだらすぐ1回で保存できるようにする。
+  // ほかの項目は保存済み（最新）の値のまま送る。フォームで書きかけた内容は使わない。
+  const saved = selected && live.data.find(p => p.id === selected.id);
+  const canToggle = !!saved && !saved.isHidden && !(saved.isAvailable && saved.stock === 0);
+  async function toggleSoldOut(p: Product) {
+    if (guard.current) return;
+    guard.current = true; setBusy(true); setError(""); setMessage("");
+    try {
+      const data = productSchema.parse({ name: p.name, price: p.price, category: p.category ?? "", imageUrl: p.imageUrl ?? "", sortOrder: p.sortOrder, isAvailable: !p.isAvailable, isHidden: p.isHidden, revision: p.revision ?? 0, taxRate: p.taxRate ?? DEFAULT_TAX_RATE });
+      await post(`/api/products/${p.id}`, { ...data, staffToken: staff?.token });
+      setSelected(null); setMessage(`「${p.name}」を${p.isAvailable ? "売り切れ" : "販売中"}にしました。`);
+    } catch (e) { setError((e as Error).message); }
+    finally { guard.current = false; setBusy(false); }
+  }
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <LiveStatus {...live}/>
@@ -56,7 +70,7 @@ export function MenuManager() {
         catch (e) { setError((e as Error).message); }
         finally { guard.current = false; setBusy(false); }
       }}>
-        <h2>{live.data.some(p => p.id === selected.id) ? "商品を編集" : "商品を追加"}</h2>
+        <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}</h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !staff} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
         <fieldset disabled={busy}>
           <label>商品名<input name="name" defaultValue={selected.name} required maxLength={100}/></label>
           <NumericField name="price" label="税込価格（円）" defaultValue={selected.price}/>
