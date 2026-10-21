@@ -9,7 +9,8 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
   return api(async () => {
     const { orderId, action } = await context.params;
     idSchema.parse(orderId);
-    const user = await authorize(request, (action === "ready" || action === "undo-ready") ? ["kitchen"] : ["cashier"]);
+    // 番号札を印刷できなかったとき、セルフ注文の端末でもスタッフが再印刷・キャンセルできる（どちらも担当者のIDとパスが必要）。
+    const user = await authorize(request, (action === "ready" || action === "undo-ready") ? ["kitchen"] : action === "reprint" || action === "cancel" ? ["cashier", "kiosk"] : ["cashier"]);
     if (action === "cancel" || action === "refund") {
       const data = z.object({ reason: z.string().trim().min(1).max(200), staffToken: staffTokenSchema }).parse(await body(request));
       return transition(orderId, action, user.uid, data);
@@ -26,7 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       return applyDiscount(orderId, user.uid, data);
     }
     if (action === "reprint") return reprintTicket(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
-    if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
+    if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema, print: z.boolean().optional(), to: z.string().max(40).optional(), note: z.string().max(40).optional() }).parse(await body(request)));
     if (action === "square-start") {
       const data = z.object({ platform: z.enum(["ios", "android"]), staffToken: staffTokenSchema }).parse(await body(request));
       return startSquare(orderId, data.platform, user.uid, data.staffToken);

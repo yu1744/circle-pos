@@ -11,6 +11,9 @@ import { Kiosk } from "../src/components/kiosk";
 import Home from "../src/app/page";
 import { AuditLog } from "../src/components/audit-log";
 import { PickupMonitor } from "../src/components/monitor";
+import { DeviceSettingsManager } from "../src/components/devices";
+import { WaitStatusView } from "../src/components/wait-status";
+import { CASHIER_SCREENS } from "../src/lib/screens";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { businessDate } from "../src/lib/orders/domain";
@@ -24,6 +27,7 @@ import { calls, clerk, closedState, events, manager, openState, orders, products
  */
 async function check(page: Page, name: string, options: { noScroll?: boolean } = {}) {
   await page.waitForTimeout(150);
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `test-results/screens/${test.info().project.name}/${name}.png` });
   const layout = await page.evaluate(() => {
     const body = document.querySelector(".page-body") as HTMLElement | null;
@@ -113,6 +117,7 @@ test("売上管理", async ({ mount, page }) => {
   const shifted = orders.map(o => ({ ...o, paidAt: o.paidAt === null ? null : day + 43_200_000 - (o.paidAt % 3_600_000) }));
   const report = { ...summarizeSales(shifted, day, day + 86_400_000), cancellations: summarizeCancellations([{ ...orders[1], fulfillmentStatus: "cancelled", cancelledAt: day + 3_600_000, cancelReason: "注文間違い", cancelStaffName: "佐藤" }], day, day + 86_400_000), from: today, to: today, generatedAt: day + 43_200_000 };
   await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager, responses: { "/api/sales": report } } satisfies Fixtures });
+  await expect(page.getByRole("button", { name: "今日" }), "今日の日付で開く").toHaveAttribute("aria-pressed", "true");
   await check(page, "sales");
   await page.getByRole("button", { name: "売上を集計・更新" }).click();
   await expect(page.getByRole("heading", { name: "担当者別売上" })).toBeVisible();
@@ -121,6 +126,14 @@ test("売上管理", async ({ mount, page }) => {
 test("調理管理", async ({ mount, page }) => {
   await mount(<Shell title="調理管理" subtitle="注文順に表示" fill manual="kitchen"><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders, registerState: openState } satisfies Fixtures });
   await check(page, "kitchen", { noScroll: !phone() });
+  // 品目の多い伝票（A-05 は5品）は、入るだけ出して残りを「ほか N 品」にし、ボタンが伝票からはみ出さない。
+  const ticket = page.locator("article.ticket", { hasText: "A-05" });
+  const more = ticket.locator(".ticket-more");
+  if (await more.count()) {
+    expect(await ticket.locator(".ticket-items > div").count(), "1品だけにならない").toBeGreaterThan(1);
+    const [box, items] = await Promise.all([more.boundingBox(), ticket.locator(".ticket-items").boundingBox()]);
+    expect(box!.y + box!.height, "「ほか N 品」が品目欄に収まる").toBeLessThanOrEqual(items!.y + items!.height + 1);
+  }
 });
 test("セルフ注文（営業中）", async ({ mount, page }) => {
   await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12 } satisfies Fixtures });
@@ -173,13 +186,347 @@ test("注文完了", async ({ mount, page }) => {
   await page.getByRole("button", { name: /注文内容を確認する/ }).click();
   await page.getByRole("button", { name: "注文を確定する" }).click();
   await expect(page.getByText("A-25")).toBeVisible();
-  await expect(page.getByText("番号札をお取りください")).toBeVisible();
+  await expect(page.getByText("番号札をお取りになり、お呼出しまでお待ちください")).toBeVisible();
+  await expect(page.getByText(/待ち状況を確認できます/)).toBeVisible();
+  await expect(page.getByText("お会計（￥400）は商品のお受け取り時です。")).toBeVisible();
   await page.waitForTimeout(2000);
   await check(page, "kiosk-done", { noScroll: !phone() });
+  // 注文画面に戻ったら、商品の枠を測り直して最初と同じ件数を並べる（以前は1件ずつになっていた）。
+  await expect(page.locator(".product-grid")).toBeVisible({ timeout: 10_000 });
+  if (!phone()) expect(await page.locator(".product-card").count(), "戻ったあとも複数の商品が並ぶ").toBeGreaterThan(1);
+  await check(page, "kiosk-after-done", { noScroll: !phone() });
 });
 
 test("呼出表示", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
   await expect(page.getByRole("heading", { name: /お呼び出し中/ })).toBeVisible();
   await check(page, "monitor", { noScroll: true });
+});
+
+test("機器設定", async ({ mount, page }) => {
+  const now = Date.now();
+  await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: manager, printers: [{ id: "default", lastSeenAt: now - 5_000, waiting: 0 }] } satisfies Fixtures });
+  await expect(page.getByText("状態：接続中")).toBeVisible();
+  await expect(page.getByRole("button", { name: "テスト印刷" })).toBeEnabled();
+  // 読み取りテスト：リーダーはキーボードとして続けて文字を送り、Enter で終わる。
+  await page.keyboard.type("KRC0123456789abcdef");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".scan-test").getByText(/番号札の QR です/)).toBeVisible();
+  await check(page, "devices");
+});
+test("機器設定（オフ・担当者が責任者でない）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: clerk, devices: { printer: false, qrReader: false } } satisfies Fixtures });
+  await expect(page.getByText("状態：オフ")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "オン（使う）" }).first()).toBeDisabled();
+  await expect(page.getByText(/責任者だけが切り替えられます/)).toBeVisible();
+  await check(page, "devices-off");
+});
+test("受付・会計（番号札の QR を読み取る）", async ({ mount, page }) => {
+  const scanned = orders.map(o => o.id === "o5" ? { ...o, id: "order5abcdef" } : o);
+  const target = scanned.find(o => o.id === "order5abcdef")!;
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: scanned, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await page.keyboard.type("KRCorder5abcdef");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: target.callNumber })).toBeVisible();
+  // スマートフォン幅では注文を選ぶと一覧（検索欄）が隠れる。
+  if (!phone()) await expect(page.getByRole("textbox", { name: "呼出番号で検索" })).toHaveValue("");
+  await page.keyboard.type("KRCnotfound123");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/読み取った番号札の注文が見つかりません/)).toBeVisible();
+});
+
+test("待ち状況（お客様のスマートフォン）", async ({ mount, page }) => {
+  let status: object = { status: "queued", callNumber: "A-25", ahead: 3, waitMinutes: 12 };
+  await page.route("**/api/wait/**", route => route.fulfill({ json: status }));
+  await mount(<Shell title="待ち状況" subtitle="番号札の QR から" customerFacing><WaitStatusView ticket="KRCorder25"/></Shell>, { hooksConfig: { role: null } satisfies Fixtures });
+  await expect(page.getByText("A-25")).toBeVisible();
+  await expect(page.getByText(/あなたの前に/)).toContainText("3件");
+  await expect(page.getByText("調理完了まで 約12分（目安）")).toBeVisible();
+  await check(page, "wait-queued");
+  // 調理が完了したら、画面を開き直したときにすぐ切り替わる。
+  status = { status: "ready", callNumber: "A-25" };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("heading", { name: "調理が完了しました" })).toBeVisible();
+  await check(page, "wait-ready");
+});
+
+test("注文完了（番号札を印刷できなかった）", async ({ mount, page }) => {
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, responses: {
+    "/api/orders": { id: "o99", callNumber: "A-25", printing: true, printJobId: "job1" },
+    "/api/printer/jobs": { status: "failed", code: "EPTR_REC_EMPTY" },
+    "/api/staff/sign-in": { token: "t", staffId: "s1", staffName: "相澤", expiresAt: Date.now() + 3_600_000 },
+  } } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await page.getByRole("button", { name: /注文内容を確認する/ }).click();
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  await expect(page.getByText("番号札を印刷しています…")).toBeVisible();
+  await expect(page.getByText("番号札を印刷できませんでした")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText(/近くのスタッフをお呼びください/)).toBeVisible();
+  await expect(page.getByText(/秒後に注文画面へ戻ります/), "スタッフが来るまで戻らない").toHaveCount(0);
+  // 案内は少し遅れて浮き上がるので、出そろってから撮る。
+  await page.waitForTimeout(1500);
+  await check(page, "kiosk-print-failed");
+  await page.getByRole("button", { name: /スタッフ用/ }).click();
+  await page.getByRole("textbox", { name: "ID" }).fill("0001");
+  await page.getByRole("textbox", { name: "パス" }).fill("2468");
+  await page.getByRole("button", { name: "操作を選ぶ" }).click();
+  await expect(page.getByRole("heading", { name: /A-25 の対応（担当：相澤）/ })).toBeVisible();
+  await check(page, "kiosk-print-failed-staff");
+  await page.getByRole("button", { name: "注文をキャンセル" }).click();
+  await page.getByRole("button", { name: "キャンセルする" }).click();
+  await expect(page.locator(".product-grid")).toBeVisible();
+});
+test("端末メニューとタブは同じ画面を同じ順番で並べる", async ({ mount, page }) => {
+  await mount(<Home/>, { hooksConfig: { role: "cashier" } satisfies Fixtures });
+  const labels = await page.locator(".terminal-group").first().locator(".terminal-card h2").allTextContents();
+  expect(labels).toEqual(CASHIER_SCREENS.map(s => s.label));
+});
+test("使い方（画面の画像付き）", async ({ mount, page }) => {
+  // 画面テストのサーバーは public を配信しないので、作った画像をそのまま返す。
+  await page.route("**/manual/*.jpg", route => route.fulfill({ path: `public${new URL(route.request().url()).pathname}` }));
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: "使い方" }).click();
+  const image = page.getByRole("img", { name: "受付・会計：会計の画面" });
+  await expect(image).toBeVisible();
+  expect(await image.evaluate(el => (el as HTMLImageElement).naturalWidth), "画像を読み込めている").toBeGreaterThan(0);
+  await image.scrollIntoViewIfNeeded();
+  await check(page, "manual-dialog");
+});
+
+test("注文完了（プリンタがオンなのにつながっていない）", async ({ mount, page }) => {
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, responses: {
+    "/api/orders": { id: "o99", callNumber: "A-07", printing: false, printJobId: null, printProblem: "offline" },
+    "/api/staff/sign-in": { token: "t", staffId: "s1", staffName: "相澤", expiresAt: Date.now() + 3_600_000 },
+  } } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await page.getByRole("button", { name: /注文内容を確認する/ }).click();
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  // 待たずに、すぐスタッフを呼ぶ案内にする。
+  await expect(page.getByText("番号札を印刷できませんでした")).toBeVisible({ timeout: 1_000 });
+  await expect(page.getByText(/秒後に注文画面へ戻ります/)).toHaveCount(0);
+  await page.getByRole("button", { name: /スタッフ用/ }).click();
+  await page.getByRole("textbox", { name: "ID" }).fill("0001");
+  await page.getByRole("textbox", { name: "パス" }).fill("2468");
+  await page.getByRole("button", { name: "操作を選ぶ" }).click();
+  await expect(page.getByText(/プリンタからの問い合わせがありません/)).toBeVisible();
+  await page.getByRole("button", { name: "番号を伝えて注文画面に戻る" }).click();
+  await expect(page.locator(".product-grid")).toBeVisible();
+});
+
+test("セルフ注文（操作がないと最初に戻る）", async ({ mount, page }) => {
+  await page.clock.install();
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByRole("dialog", { name: "ご注文を続けますか？" })).toBeVisible();
+  await check(page, "kiosk-idle");
+  // 「続ける」を押せば、選んだ商品はそのまま残る。
+  await page.getByRole("button", { name: "注文を続ける" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".cart-line")).toHaveCount(1);
+  // 確認画面で離れても、応答がなければ取り消して最初に戻る。
+  await page.getByRole("button", { name: /注文内容を確認する/ }).click();
+  await page.clock.fastForward(61_000);
+  await expect(page.getByRole("dialog", { name: "ご注文を続けますか？" })).toBeVisible();
+  await page.clock.fastForward(16_000);
+  await expect(page.locator(".product-grid")).toBeVisible();
+  await expect(page.getByText("商品が選択されていません。")).toBeVisible();
+});
+test("調理管理（品目の合計と遅れている伝票）", async ({ mount, page }) => {
+  // 注文の時刻（12:00 から2分おきにさかのぼる）に合わせて、時計を止めて撮る。
+  await page.clock.setFixedTime(new Date("2026-10-19T12:00:00+09:00"));
+  await mount(<Shell title="調理管理" subtitle="注文順に表示" fill manual="kitchen"><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders, registerState: openState } satisfies Fixtures });
+  const totals = page.getByLabel("調理待ちの品目の合計");
+  await expect(totals.locator("li").first()).toContainText("焼きそば");
+  // A-01 は2分前、A-05 は10分前、A-10 は20分前。
+  await expect(page.locator("article.ticket", { hasText: "A-01" })).not.toHaveClass(/ticket-(warn|late)/);
+  // スマートフォン幅では1ページの伝票が少なく、A-05 は次のページになる。
+  if (!phone()) await expect(page.locator("article.ticket", { hasText: "A-05" })).toHaveClass(/ticket-warn/);
+  await expect(page.locator("article.ticket", { hasText: "2時間" })).toHaveCount(0);
+  await check(page, "kitchen-totals", { noScroll: !phone() });
+});
+test("受付・会計（一覧の絞り込み）", async ({ mount, page }) => {
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  const filter = page.getByRole("radiogroup", { name: "一覧の絞り込み" });
+  await expect(filter.getByRole("radio", { name: /すべて/ })).toHaveAttribute("aria-checked", "true");
+  // 調理完了は4の倍数の番号（A-04, A-08, …）。
+  await filter.getByRole("radio", { name: /受取待ち/ }).click();
+  await expect(filter.getByRole("radio", { name: /受取待ち/ })).toContainText("6");
+  await expect(page.locator(".order-row").first()).toContainText("A-04");
+  for (const row of await page.locator(".order-row").all()) await expect(row).toContainText("調理完了");
+  await check(page, "cashier-filter-ready", { noScroll: !phone() });
+  await filter.getByRole("radio", { name: /未会計/ }).click();
+  for (const row of await page.locator(".order-row").all()) await expect(row).toContainText("未会計");
+});
+test("メニュー管理（売り切れをすぐ切り替える）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
+  await page.getByRole("button", { name: /焼きそば/ }).first().click();
+  await page.getByRole("button", { name: "売り切れにする" }).click();
+  await expect(page.getByText("「焼きそば」を売り切れにしました。")).toBeVisible();
+  // 販売状態で売り切れにした商品は「販売を再開する」、残数0で売り切れの商品は残数を直す必要があるので出さない。
+  const search = page.getByRole("textbox", { name: "商品名・カテゴリで検索" });
+  await search.fill("チョコ");
+  await page.getByRole("button", { name: /チョコバナナ/ }).first().click();
+  await expect(page.getByRole("button", { name: "販売を再開する" })).toBeVisible();
+  await check(page, "menu-resume", { noScroll: !phone() });
+  await search.fill("フランク");
+  await page.getByRole("button", { name: /フランクフルト/ }).first().click();
+  await expect(page.getByRole("button", { name: /売り切れにする|販売を再開する/ })).toHaveCount(0);
+});
+test("売上管理（期間のボタンですぐ集計）", async ({ mount, page }) => {
+  const today = businessDate(new Date());
+  const day = Date.parse(`${today}T00:00:00+09:00`);
+  const report = { ...summarizeSales([], day, day + 86_400_000), cancellations: [], from: today, to: today, generatedAt: day };
+  await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager, responses: { "/api/sales": report } } satisfies Fixtures });
+  await page.getByRole("button", { name: "昨日" }).click();
+  await expect(page.getByRole("button", { name: "昨日" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "今日" }).click();
+  await expect(page.getByText("この期間に会計完了した注文はありません。")).toBeVisible();
+  await check(page, "sales-presets");
+});
+test("調理管理（新着の伝票）", async ({ mount, page }) => {
+  // A-01 は 11:58 の注文。30秒後の時刻で開くと、A-01 だけが新着になる。
+  await page.clock.setFixedTime(new Date("2026-10-19T11:58:30+09:00"));
+  await mount(<Shell title="調理管理" subtitle="注文順に表示" fill manual="kitchen"><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders, registerState: openState } satisfies Fixtures });
+  await expect(page.locator("article.ticket", { hasText: "A-01" })).toHaveClass(/ticket-new/);
+  await expect(page.locator("article.ticket", { hasText: "A-01" }).getByText("新着")).toBeVisible();
+  await expect(page.locator("article.ticket-new")).toHaveCount(1);
+  await expect(page.locator("article.ticket", { hasText: "A-01" }).getByText("たった今")).toBeVisible();
+  // 伝票が浮き上がる動きが終わってから撮る。
+  await page.waitForTimeout(600);
+  await check(page, "kitchen-new", { noScroll: !phone() });
+});
+test("精算（受け渡し前の注文が残っていると精算できない）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /精算の前に片付ける注文（24件）/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "精算する" }), "金種の入力と精算ボタンは出さない").toHaveCount(0);
+  await check(page, "register-close-blocked", { noScroll: !phone() });
+  // 未会計は責任者がまとめて取消できる。理由がないと確定できない。
+  await page.getByRole("button", { name: /未会計 \d+件をまとめて取消/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "まとめて取り消す" })).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "取消理由" }).fill("営業終了までに来店なし");
+  await check(page, "register-void-all");
+  await dialog.getByRole("button", { name: "まとめて取り消す" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+test("精算（担当者が責任者でなければまとめて取消できない）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: clerk, registerState: openState, session, events, orders } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  await expect(page.getByRole("button", { name: /まとめて取消/ })).toBeDisabled();
+  await expect(page.getByText(/まとめて取消は責任者だけができます/)).toBeVisible();
+});
+test("精算（注文がすべて片付いていれば金種を入力して精算できる）", async ({ mount, page }) => {
+  const done = orders.map(o => ({ ...o, fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders: done } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  await expect(page.getByRole("button", { name: "精算する" })).toBeVisible();
+  await expect(page.getByText(/精算の前に片付ける注文/)).toHaveCount(0);
+});
+test("受付・会計（精算後は前の営業の注文を出さない）", async ({ mount, page }) => {
+  const previous = orders.slice(0, 5).map(o => ({ ...o, sessionId: "r0", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: previous, staff, currentStaff: clerk, registerState: closedState } satisfies Fixtures });
+  await expect(page.locator(".order-row")).toHaveCount(0);
+  await expect(page.getByText("精算済みの営業の注文は表示しません。売上は「売上管理」で確認できます。")).toBeVisible();
+  await check(page, "cashier-after-close", { noScroll: !phone() });
+});
+test("受付・会計（今の営業の注文だけを出す）", async ({ mount, page }) => {
+  const mixed = [
+    ...orders.slice(0, 2).map(o => ({ ...o, id: `old-${o.id}`, callNumber: `A-9${o.id.slice(1)}`, sessionId: "r0", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const })),
+    ...orders.slice(0, 3).map(o => ({ ...o, sessionId: "r1", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const })),
+  ];
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: mixed, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await expect(page.locator(".order-row")).toHaveCount(3);
+  await expect(page.locator(".order-row", { hasText: "A-91" })).toHaveCount(0);
+});
+test("レジ開け（前の営業の受け渡し前の注文が残っているとレジ開けできない）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: closedState, orders: orders.slice(0, 4) } satisfies Fixtures });
+  await expect(page.getByRole("heading", { name: /レジ開けの前に片付ける注文（4件）/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /レジ開けする/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /未会計 \d+件をまとめて取消/ })).toBeEnabled();
+  await check(page, "register-open-blocked", { noScroll: !phone() });
+});
+test("精算の手順ガイド", async ({ mount, page }) => {
+  const done = orders.map(o => ({ ...o, fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders: done } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  const steps = page.getByRole("list", { name: "手順" });
+  // 注文は片付いているので、いまの手順は Square の照合。
+  await expect(steps.locator("li.done")).toHaveCount(1);
+  await expect(steps.locator('[aria-current="step"]')).toHaveText(/Squareと照合/);
+  await check(page, "register-close-guide", { noScroll: !phone() });
+  // Square 売上（23,100円）がある営業は、アプリの売上を入れないと精算できない。
+  await expect(page.getByRole("button", { name: "精算する" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Squareアプリの売上" }).fill("22600");
+  await expect(page.locator(".square-diff")).toContainText("−￥500");
+  await expect(steps.locator("li.warn"), "差額がある手順は注意の色").toHaveAttribute("title", "Squareと照合");
+  await expect(steps.locator('[aria-current="step"]')).toHaveText(/現金を数える/);
+  await check(page, "register-close-square", { noScroll: !phone() });
+  await page.getByRole("button", { name: "手順を見る" }).click();
+  const dialog = page.getByRole("dialog", { name: "精算（レジ締め）の手順" });
+  await expect(dialog.getByText("いまの手順")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "過不足が出たとき" })).toBeVisible();
+  await check(page, "register-close-guide-dialog");
+});
+test("点検（中間締め）の手順ガイド", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders } satisfies Fixtures });
+  await page.getByRole("tab", { name: "点検", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "点検（中間締め）" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "手順" }).locator('[aria-current="step"]')).toHaveText(/現金を数える/);
+  await page.getByRole("button", { name: "手順を見る" }).click();
+  await expect(page.getByRole("dialog", { name: "点検（中間締め）の手順" })).toBeVisible();
+  await check(page, "register-check-guide-dialog");
+});
+test("テンキーの表示は、入力欄の値に合わせて変わる（テンキーと入力欄が別の部品でも）", async ({ mount, page }) => {
+  test.skip(phone(), "スマートフォン幅ではテンキーを出さない");
+  const done = orders.map(o => ({ ...o, fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders: done } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  await page.getByRole("textbox", { name: "Squareアプリの売上" }).click();
+  for (const key of ["2", "2", "6", "00"]) await page.locator(".keypad").getByRole("button", { name: key, exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Squareアプリの売上" })).toHaveValue("22600");
+  await expect(page.locator(".keypad-display")).toContainText("22,600");
+  await expect(page.locator(".square-diff")).toContainText("−￥500");
+  // 金種の枚数も同じ。
+  await page.getByRole("textbox", { name: /10,000/ }).first().click();
+  await page.locator(".keypad").getByRole("button", { name: "3", exact: true }).click();
+  await expect(page.locator(".keypad-display")).toContainText("3");
+});
+test("受付・会計（呼出番号の QR を、カーソルの位置に関係なく読む）", async ({ mount, page }) => {
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  const search = page.getByRole("textbox", { name: "呼出番号で検索" });
+  // 検索欄にカーソルがあっても、読み取った番号が欄に足されず、その注文が開く。
+  await search.click();
+  await page.keyboard.type("01"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible();
+  if (!phone()) await expect(search).toHaveValue("");
+  // 続けて読んでも「0120」にならず、次の注文に切り替わる。
+  await page.keyboard.type("A-20"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "A-20" })).toBeVisible();
+  if (!phone()) await expect(search).toHaveValue("");
+  // カーソルが入力欄にないときも読む。
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.type("A07"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "A-07" })).toBeVisible();
+  await page.keyboard.type("99"); await page.keyboard.press("Enter");
+  await expect(page.getByText("読み取った呼出番号（99）の注文が見つかりません。受け渡し済みか、前の営業の番号です。")).toBeVisible();
+});
+test("受付・会計（人が打った番号は読み取りとして扱わない）", async ({ mount, page }) => {
+  test.skip(phone(), "スマートフォン幅では注文を選ぶと検索欄が隠れる");
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  const search = page.getByRole("textbox", { name: "呼出番号で検索" });
+  await search.pressSequentially("12", { delay: 150 });
+  await search.press("Enter");
+  await expect(search).toHaveValue("12");
+  await expect(page.locator(".order-row")).toHaveCount(1);
+});
+test("受付・会計（日本語入力がオンの Windows でも呼出番号の QR を読む）", async ({ mount, page }) => {
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  // IME がオンだと key が "Process" になる。押されたキーの位置（code）から読む。
+  await page.evaluate(() => {
+    for (const code of ["Digit0", "Digit5"]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Process", code, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByRole("heading", { name: "A-05" })).toBeVisible();
 });

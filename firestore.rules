@@ -46,6 +46,11 @@ service cloud.firestore {
       allow read: if roleIn(['cashier']);
       allow write: if false;
     }
+    // 周辺機器（レシートプリンタ・QRリーダー）を使うかどうか。変更はサーバー経由（責任者のみ）。
+    match /settings/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

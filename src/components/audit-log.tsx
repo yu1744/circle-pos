@@ -16,17 +16,18 @@ const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/
 const DETAIL_LABELS: Record<string, string> = {
   amount: "金額", reason: "理由", subtotal: "小計", discount: "割引", total: "合計", count: "回数", reissue: "再発行", openingFloat: "釣銭準備金",
   counted: "実現金残高", expected: "理論在高", difference: "過不足", carryOver: "繰越準備金", deposit: "銀行預入金", transactionId: "Square取引ID",
+  squareSales: "Square売上", squareReported: "Square売上（アプリ）", squareDifference: "Square差額",
   code: "ID", manager: "責任者", name: "名前", active: "有効", failures: "失敗回数", pinChanged: "初回のパス変更", created: "新規登録",
   price: "価格", stock: "残数", isAvailable: "販売中", isHidden: "販売停止", taxRate: "税率", category: "カテゴリ", sortOrder: "表示順", imageUrl: "画像URL",
 };
 /** 金額の項目は円で、過不足は符号付きで見せる。 */
-const MONEY = new Set(["amount", "subtotal", "discount", "total", "openingFloat", "counted", "expected", "carryOver", "deposit"]);
+const MONEY = new Set(["amount", "subtotal", "discount", "total", "openingFloat", "counted", "expected", "carryOver", "deposit", "squareSales", "squareReported"]);
 const yen = (n: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(n);
 function format(key: string, value: string | number | boolean | null) {
   if (value === true) return "はい";
   if (value === false) return "いいえ";
   if (typeof value === "number" && MONEY.has(key)) return yen(value);
-  if (typeof value === "number" && key === "difference") return value === 0 ? yen(0) : `${value > 0 ? "+" : "−"}${yen(Math.abs(value))}`;
+  if (typeof value === "number" && (key === "difference" || key === "squareDifference")) return value === 0 ? yen(0) : `${value > 0 ? "+" : "−"}${yen(Math.abs(value))}`;
   return String(value ?? "");
 }
 const describe = (entry: AuditEntry) => Object.entries(entry.details ?? {}).map(([key, value]) => `${DETAIL_LABELS[key] ?? key}：${format(key, value)}`).join("　");

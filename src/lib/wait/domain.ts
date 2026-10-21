@@ -34,3 +34,12 @@ export function estimateWaitMinutes(samples: WaitSample[], queued: number, now: 
   // 1分未満を「約0分」と出さないよう、最低1分にする。
   return Math.max(1, minutes);
 }
+
+/**
+ * お客様が番号札の QR から見る待ち状況。ログインなしで見られるので、呼出番号・状態・前の件数・目安だけを返す
+ * （品目・金額は返さない）。注文IDは推測できない長さなので、番号札を持っている人だけが開ける。
+ */
+export type WaitStatus =
+  | { status: "queued"; callNumber: string; ahead: number; waitMinutes: number | null }
+  | { status: "ready" | "completed" | "cancelled"; callNumber: string }
+  | { status: "not-found" };

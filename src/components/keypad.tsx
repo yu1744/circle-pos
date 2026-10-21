@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Delete } from "lucide-react";
 
 /**
@@ -20,7 +20,7 @@ export function useKeypadEnabled() {
 /** amount は金額・枚数（先頭の0を残さない）、code はID・パス（「0001」のように先頭の0も意味を持つ）。 */
 type Kind = "amount" | "code";
 type Target = { value: () => string; onChange: (value: string) => void; maxLength: number; label: string; kind: Kind; password: boolean; placeholder?: string; autoFocus: boolean };
-type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target>; activeRef: { current: string | null } };
+type Context = { activeId: string | null; activate: (id: string | null) => void; targets: Map<string, Target>; activeRef: { current: string | null }; changed: () => void; version: number };
 const KeypadContext = createContext<Context | null>(null);
 
 export function KeypadProvider({ children }: { children: ReactNode }) {
@@ -28,8 +28,12 @@ export function KeypadProvider({ children }: { children: ReactNode }) {
   const targets = useRef(new Map<string, Target>());
   const activeRef = useRef<string | null>(null);
   activeRef.current = activeId;
-  // 値を作り直すと、下の autoFocus の処理が再描画のたびに走って入力先が最初の欄に戻ってしまう。
-  const value = useMemo(() => ({ activeId, activate: setActiveId, targets: targets.current, activeRef }), [activeId]);
+  // 入力欄の値が変わったら数え直して、テンキーの表示（入力中の値）を描き直す。
+  // テンキーと入力欄が別の部品にあると（レジ点検・精算、メニュー管理など）、欄の値が変わってもテンキーは描き直されないため。
+  const [version, setVersion] = useState(0);
+  const changed = useCallback(() => setVersion(v => v + 1), []);
+  // 入力先・値が変わったときだけ作り直す。下の登録処理は変わらない部品（一覧・切り替え関数・参照）だけに依存するので、入力先は最初の欄に戻らない。
+  const value = useMemo(() => ({ activeId, activate: setActiveId, targets: targets.current, activeRef, changed, version }), [activeId, changed, version]);
   return <KeypadContext.Provider value={value}>{children}</KeypadContext.Provider>;
 }
 
@@ -41,6 +45,8 @@ export function NumericInput({ value, onChange, label, maxLength = 8, password =
   const id = useId();
   const latest = useRef({ value, onChange, maxLength, label });
   latest.current = { value, onChange, maxLength, label };
+  const changed = context?.changed;
+  useEffect(() => { changed?.(); }, [value, changed]);
   // 入力先が切り替わっても登録をやり直さないよう、変わらない部品（一覧・切り替え関数・現在の入力先の参照）だけに依存する。
   const targets = context?.targets, activateTarget = context?.activate, activeRef = context?.activeRef;
   useLayoutEffect(() => {

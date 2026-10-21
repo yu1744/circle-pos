@@ -43,6 +43,10 @@ export type RegisterSession = {
   openingDenominations?: Record<string, number>; openedStaffName?: string; closedStaffName?: string;
   cashSales: number; cashRefunds: number; payIn: number; payOut: number; squareSales: number;
   salesCount: number; refundCount: number;
+  /** 未会計のまま取り消した（void）注文の件数・金額。この項目より前の営業にはない。 */
+  voidCount?: number; voidAmount?: number;
+  /** 精算のときに Square アプリで確かめた売上と、記録した Square 売上との差（アプリ − システム）。入力しなかった営業は null。 */
+  squareReported?: number | null; squareDifference?: number | null;
   closedAt?: number; closedBy?: string; denominations?: Record<string, number>;
   counted?: number; expected?: number; difference?: number; carryOver?: number; deposit?: number;
 };

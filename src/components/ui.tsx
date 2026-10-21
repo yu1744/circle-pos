@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
-import { CircleHelp, LayoutGrid, LogOut, ReceiptText, WifiOff, X } from "lucide-react";
+import { CircleHelp, LayoutGrid, LogOut, Printer, QrCode, ReceiptText, WifiOff, X } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
+import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
+import { useLastScan } from "@/hooks/use-qr";
+import { printerState } from "@/lib/printer/epson";
 import { KeypadProvider } from "./keypad";
-import { MANUALS, MANUAL_ORDER, type Manual, type ManualKey } from "@/lib/manual";
+import { MANUALS, MANUAL_ORDER, manualImage, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
 import { useSession } from "./session";
 
@@ -33,6 +36,29 @@ function RegisterStatusBadge() {
   const at = openedAt ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }).format(openedAt) : "";
   return <span className="register-status open"><b>営業中</b>{day && <span>営業日 {day}・{at} レジ開け</span>}</span>;
 }
+/** 周辺機器の状態。プリンタの状態を読める受付・会計の画面だけに出し、押すと機器設定を開く。 */
+function DeviceStatus() {
+  const session = useSession();
+  if (session.role !== "cashier" && session.role !== "admin") return null;
+  return <DeviceStatusBadges/>;
+}
+export const PRINTER_LABEL = { off: "オフ", none: "未接続", stale: "未接続", error: "エラー", ok: "接続中" } as const;
+export const clockTime = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" }).format(at);
+function DeviceStatusBadges() {
+  const settings = useDeviceSettings();
+  const printers = usePrinterStatus();
+  const scan = useLastScan();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(timer); }, []);
+  if (settings.loading) return null;
+  const printer = printerState(printers, settings.printer, now);
+  const tone = printer === "ok" ? "ok" : printer === "off" ? "off" : "bad";
+  return <a className="device-status" href="/devices" aria-label="機器設定">
+    <span className={`device-badge ${tone}`}><Printer size={15}/><span>プリンタ </span>{PRINTER_LABEL[printer]}</span>
+    {/* iPad では QR リーダーの接続を確かめられないので、最後に読み取った時刻を出す。 */}
+    <span className={`device-badge ${settings.qrReader ? "info" : "off"}`}><QrCode size={15}/><span>QR </span>{!settings.qrReader ? "オフ" : scan ? `${clockTime(scan.at)} 読取` : "未読取"}</span>
+  </a>;
+}
 /** 誤操作を防ぐため、ログアウトは必ず確認をはさむ。未ログインの画面には出さない。 */
 function SignOut() {
   const session = useSession();
@@ -40,7 +66,7 @@ function SignOut() {
   if (!session.user) return null;
   return <>
     <button type="button" className="topbar-action" onClick={() => setConfirming(true)}><LogOut size={18}/><span>ログアウト</span></button>
-    <ConfirmDialog open={confirming} title="ログアウトしますか？" confirmLabel="ログアウト"
+    <ConfirmDialog open={confirming} title="ログアウトしますか？" confirmLabel="ログアウト" compact
       onCancel={() => setConfirming(false)}
       onConfirm={() => { setConfirming(false); void signOut(firebaseClient().auth); }}>
       <p>この端末（{session.role || "権限なし"}）のログインを解除します。</p>
@@ -60,7 +86,7 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
   const [manualOpen, setManualOpen] = useState(false);
   const showManual = manual && !monitor && !customerFacing;
   return <div className={monitor ? "app monitor-app" : "app"}>
-    <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
+    <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <DeviceStatus/>}{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" aria-label="使い方" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
     <KeypadProvider><main className={tabbed ? "main tabbed" : "main"}>{tabbed || monitor ? <h1 className="sr-only">{title}</h1> : <div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div>}<div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
     {showManual && <ManualDialog open={manualOpen} initial={manual} onClose={() => setManualOpen(false)}/>}
@@ -76,8 +102,9 @@ export function Empty({ title, children }: { title: string; children: ReactNode 
   return <div className="empty"><h2>{title}</h2><p>{children}</p></div>;
 }
 /** window.confirm の代わりに使う確認ダイアログ。背景の操作とEscでの取り消しはdialog要素に任せる。 */
-export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, confirmDisabled = false, hideCancel = false, onConfirm, onCancel, children }:
-  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; confirmDisabled?: boolean; hideCancel?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
+/** `compact` は文だけの短い確認に使う。入力欄やテンキーのあるダイアログと違い、中身の高さに合わせて小さく出す。 */
+export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめる", busy = false, confirmDisabled = false, hideCancel = false, compact = false, onConfirm, onCancel, children }:
+  { open: boolean; title: string; confirmLabel: string; cancelLabel?: string; busy?: boolean; confirmDisabled?: boolean; hideCancel?: boolean; compact?: boolean; onConfirm: () => void; onCancel: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -86,7 +113,7 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめ
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
-  return <dialog className="modal" ref={ref} aria-labelledby={titleId}
+  return <dialog className={`modal ${compact ? "modal-compact" : ""}`} ref={ref} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}
     onClick={event => { if (event.target === ref.current && !busy) onCancel(); }}>
     <div className="modal-body">
@@ -100,11 +127,18 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "やめ
     </div>
   </dialog>;
 }
-export function ManualContent({ manual, headingLevel = 3 }: { manual: Manual; headingLevel?: 2 | 3 }) {
+export function ManualContent({ manual, manualKey, headingLevel = 3 }: { manual: Manual; manualKey: ManualKey; headingLevel?: 2 | 3 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return <div className="manual-content">
     <p className="manual-account">使用アカウント：{manual.account}</p>
-    {manual.sections.map(section => <section key={section.heading}><Heading>{section.heading}</Heading><ol>{section.steps.map(step => <li key={step}>{step}</li>)}</ol></section>)}
+    {manual.sections.map(section => { const image = manualImage(manualKey, section.heading); return <section key={section.heading} className={image ? "with-image" : ""}>
+      <Heading>{section.heading}</Heading>
+      <div className="manual-section-body">
+        <ol>{section.steps.map(step => <li key={step}>{step}</li>)}</ol>
+        {/* 画像を作っていないときは出さない。 */}
+        {image && <img src={image} alt={`${manual.title}：${section.heading}の画面`} loading="lazy" onError={event => { event.currentTarget.hidden = true; }}/>}
+      </div>
+    </section>; })}
   </div>;
 }
 /** 操作中の画面の上に重ねて読む。閉じるとそのまま操作に戻れる。 */
@@ -126,7 +160,7 @@ function ManualDialog({ open, initial, onClose }: { open: boolean; initial: Manu
     <div className="modal-body">
       <div className="manual-modal-head"><h2 id={titleId}>使い方：{manual.title}</h2><button type="button" className="text-button" aria-label="閉じる" onClick={onClose}><X size={22}/></button></div>
       <nav className="manual-switch" aria-label="ほかの画面の使い方">{MANUAL_ORDER.map(k => <button type="button" key={k} className={k === key ? "" : "secondary"} aria-pressed={k === key} onClick={() => { setKey(k); ref.current?.querySelector(".manual-scroll")?.scrollTo({ top: 0 }); }}>{MANUALS[k].title}</button>)}</nav>
-      <div className="manual-scroll"><ManualContent manual={manual}/></div>
+      <div className="manual-scroll"><ManualContent manual={manual} manualKey={key}/></div>
       <div className="manual-modal-foot"><button type="button" onClick={onClose}>閉じる</button></div>
     </div>
   </dialog>;
@@ -147,8 +181,21 @@ export function Dialog({ open, title, onClose, wide = false, children }: { open:
     <div className="modal-body"><h2 id={titleId}>{title}</h2>{open && children}</div>
   </dialog>;
 }
+/** 現在時刻。interval ごとに更新する（経過時間の表示や、待ち時間の長い伝票の色分けに使う）。サーバーの描画と合わせるため、表示されるまでは 0。 */
+export function useNow(interval = 30_000) {
+  const [now, setNow] = useState(0);
+  useEffect(() => { const update = () => setNow(Date.now()); update(); const timer = setInterval(update, interval); return () => clearInterval(timer); }, [interval]);
+  return now;
+}
+/** 経過時間。60分を超えたら「1時間5分」のように時間で表す（分だけだと桁が増えて読みにくい）。 */
+export function elapsedLabel(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  if (minutes < 60) return `${minutes}分`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours}時間${minutes % 60}分` : `${hours}時間`;
+}
 export function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(since);
-  useEffect(() => { const update = () => setNow(Date.now()); update(); const timer = setInterval(update, 30_000); return () => clearInterval(timer); }, [since]);
-  return <span>{Math.max(0, Math.floor((now - since) / 60_000))}分前</span>;
+  const now = useNow();
+  const ms = now ? now - since : 0;
+  return <span>{ms < 60_000 ? "たった今" : `${elapsedLabel(ms)}前`}</span>;
 }
