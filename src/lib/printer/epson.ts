@@ -18,7 +18,9 @@ export type ReceiptData = {
 };
 /** 精算レポート。画面のレポートと同じ「項目・値」の並びを印字する。 */
 export type ReportData = { storeName: string; title: string; rows: [string, string][]; printedAt: number };
-export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "test"; data: { storeName: string; requestedAt: number } };
+/** クーポン券。発行した枚数を1回の印刷で出し、1枚ごとに切る。 */
+export type CouponPrintData = { storeName: string; label: string; note: string; validUntil: string; codes: string[] };
+export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName: string; requestedAt: number } };
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NEWLINE = "&#10;";
@@ -28,17 +30,39 @@ const jst = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/T
 const document = (lines: string[]) => `<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">${lines.join("")}</epos-print>`;
 /** 80mm 紙・フォントAの1行の幅（半角48文字）。半角（ASCII・¥・半角カナ）以外は、×なども含めて全角の2文字分として数える。 */
 export const LINE_WIDTH = 48;
+/**
+ * 紙の幅ごとの1行の文字数（フォントA）。80mm 紙は576ドットで48文字（既定）、58mm 紙は印字幅 420 ドットで35文字。
+ * プリンタ本体の用紙幅の設定と合わせる（80mm 紙を入れていても、プリンタが 58mm の設定だと35文字で折り返す）。
+ */
+export function paperColumns(mm: string | undefined) { return mm?.trim() === "58" ? 35 : 48; }
 const widthOf = (value: string) => [...value].reduce((sum, c) => sum + (/[\u0020-\u007e\u00a5\uff61-\uff9f]/.test(c) ? 1 : 2), 0);
+/**
+ * 1行に収まらない文を折り返す。プリンタに任せると「…くださ／い」のように1文字だけ次の行に残るので、
+ * 行の長さがそろうように分け、句読点や閉じかっこは行の先頭に来ないよう前の行に付ける。
+ */
+export function wrapText(value: string, width: number) {
+  const total = widthOf(value);
+  if (total <= width) return [value];
+  const target = Math.ceil(total / Math.ceil(total / width));
+  const lines: string[] = []; let line = "";
+  for (const c of value) {
+    const closing = /[、。，．」』）)！？]/.test(c);
+    if (line && widthOf(line + c) > target && !(closing && widthOf(line + c) <= width)) { lines.push(line); line = ""; }
+    line += c;
+  }
+  if (line) lines.push(line);
+  return lines.map(l => l.trimEnd());
+}
 /** 左に項目、右に値。収まらないときは値を次の行の右端に送る。 */
 export function columns(label: string, value: string, width = LINE_WIDTH) {
   const gap = width - widthOf(label) - widthOf(value);
   return gap >= 1 ? label + " ".repeat(gap) + value : label + "\n" + " ".repeat(Math.max(0, width - widthOf(value))) + value;
 }
 /**
- * 印刷のオプション。logo はプリンタに登録した NV ロゴのキー（key1, key2）、image はアプリに入れたロゴ画像（src/lib/printer/logo.ts）。
+ * 印刷のオプション。columns は1行の文字数（紙の幅。paperColumns）。logo はプリンタに登録した NV ロゴのキー（key1, key2）、image はアプリに入れたロゴ画像（src/lib/printer/logo.ts）。
  * どのレシートも先頭にロゴを出す。優先はプリンタに登録したロゴ（送る量が少ない）→ ロゴ画像 → 店名。
  */
-export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null };
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
 export type RasterImage = { width: number; height: number; data: string };
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
@@ -56,14 +80,17 @@ export function logoKeyOf(value: string | undefined): [number, number] | null {
  */
 function writer(options: PrintOptions = {}) {
   const lines: string[] = [];
+  const width = options.columns ?? LINE_WIDTH;
   const raw = (value: string) => lines.push(value);
-  const text = (value: string, attrs = "") => { for (const line of value.split("\n")) lines.push(`<text lang="ja" smooth="true"${attrs}>${escape(line)}${NEWLINE}</text>`); };
+  // 横倍角の行は、1行に入る文字数が半分になる。
+  const text = (value: string, attrs = "") => { for (const line of value.split("\n")) for (const part of wrapText(line, /dw="true"/.test(attrs) ? Math.floor(width / 2) : width)) lines.push(`<text lang="ja" smooth="true"${attrs}>${escape(part)}${NEWLINE}</text>`); };
+  const cols = (label: string, value: string) => columns(label, value, width);
   const reset = () => raw('<text reverse="false" ul="false" em="false" dw="false" dh="false"/>');
   const align = (value: "left" | "center" | "right") => raw(`<text align="${value}"/>`);
-  const rule = (char: "-" | "=" = "-") => text(char.repeat(LINE_WIDTH));
+  const rule = (char: "-" | "=" = "-") => text(char.repeat(width));
   const feed = (count = 1) => raw(`<feed line="${count}"/>`);
   return {
-    lines, raw, text, rule, align, feed, reset,
+    lines, raw, text, cols, rule, align, feed, reset,
     /** ロゴ（プリンタに登録したもの、なければロゴ画像）か店名。 */
     header(storeName: string) {
       align("center");
@@ -71,21 +98,21 @@ function writer(options: PrintOptions = {}) {
       else if (options.image) { raw(`<image width="${options.image.width}" height="${options.image.height}" color="color_1" mode="mono">${options.image.data}</image>`); feed(); }
       else if (storeName) { text(storeName, ' em="true" dw="true" dh="true"'); reset(); feed(); }
     },
-    /** 白黒反転の帯。横倍角なので、24桁に左右の空白で埋めて紙の幅いっぱいにする。 */
+    /** 白黒反転の帯。横倍角なので、1行の文字数の半分まで左右を空白で埋めて紙の幅いっぱいにする。 */
     band(title: string) {
       align("center");
-      const pad = Math.max(0, LINE_WIDTH / 2 - widthOf(title));
+      const pad = Math.max(0, Math.floor(width / 2) - widthOf(title));
       text(" ".repeat(Math.floor(pad / 2)) + title + " ".repeat(Math.ceil(pad / 2)), ' reverse="true" em="true" dw="true" dh="true"');
       reset(); feed();
     },
     /** 本文の小見出し。前に1行あけ、太字で区切る。 */
     section(title: string) { align("left"); feed(); text(`■ ${title}`, ' em="true"'); reset(); },
     /** 合計など、いちばん大事な金額。縦倍角・太字で、項目と金額を左右に並べる。 */
-    total(label: string, value: string) { align("left"); text(columns(label, value), ' em="true" dh="true"'); reset(); },
+    total(label: string, value: string) { align("left"); text(cols(label, value), ' em="true" dh="true"'); reset(); },
     /** 下部。店名と日時をそろえる（ロゴを出したときも、発行元が分かるよう店名を入れる）。 */
     footer(storeName: string, label: string, at: number) {
       align("left"); rule("=");
-      text(columns(label, jst(at)));
+      text(cols(label, jst(at)));
       if (storeName) { align("center"); text(storeName); }
     },
     end() { feed(3); raw('<cut type="feed"/>'); return document(lines); },
@@ -104,19 +131,19 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   if (ticket.total === undefined) for (const item of ticket.items) w.text(`${item.name}  ×${item.quantity}`);
   else {
     // 品目ごとに数量と金額、最後にお受け取り時に払う合計。
-    for (const item of ticket.items) w.text(columns(`${item.name} ×${item.quantity}`, item.price === undefined ? "" : yen(item.price * item.quantity)));
+    for (const item of ticket.items) w.text(w.cols(`${item.name} ×${item.quantity}`, item.price === undefined ? "" : yen(item.price * item.quantity)));
     w.rule();
-    if (ticket.discount) { w.text(columns("小計", yen(ticket.total + ticket.discount))); w.text(columns("割引", yen(-ticket.discount))); }
+    if (ticket.discount) { w.text(w.cols("小計", yen(ticket.total + ticket.discount))); w.text(w.cols("割引", yen(-ticket.discount))); }
     w.total("合計（税込）", yen(ticket.total));
   }
   w.rule("=");
   w.align("center");
   if (ticket.waitMinutes !== null) w.text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
-  w.text("番号が呼ばれたら受付へお越しください");
+  w.text("番号が呼ばれたら\n受付へお越しください");
   w.text("お会計は商品のお受け取り時です", ' em="true"');
   w.reset();
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
-  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
+  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると\n待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
   return w.end();
 }
 
@@ -136,16 +163,16 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   w.text(`但し ${r.note}`);
   w.text("上記正に領収いたしました");
   w.rule("=");
-  for (const item of r.items) w.text(columns(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
+  for (const item of r.items) w.text(w.cols(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
   w.rule();
-  if (r.discount > 0) { w.text(columns("小計", yen(r.subtotal))); w.text(columns(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
+  if (r.discount > 0) { w.text(w.cols("小計", yen(r.subtotal))); w.text(w.cols(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
   w.total("合計", yen(r.total));
-  for (const t of r.taxes) w.text(columns(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+  for (const t of r.taxes) w.text(w.cols(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
   if (r.items.some(i => i.reduced)) w.text("※は軽減税率（8%）対象です。");
   w.rule();
-  if (r.method) w.text(columns("お支払い", r.method));
-  w.text(columns("番号", r.reference));
-  if (r.staffName) w.text(columns("担当", r.staffName));
+  if (r.method) w.text(w.cols("お支払い", r.method));
+  w.text(w.cols("番号", r.reference));
+  if (r.staffName) w.text(w.cols("担当", r.staffName));
   w.footer("", "日時", r.paidAt);
   w.align("center");
   w.text(r.storeName || "（店舗名未設定）", ' em="true"');
@@ -167,7 +194,7 @@ export function reportXml(r: ReportData, options: PrintOptions = {}) {
   const half = (value: string) => value.replace(/￥/g, "¥");
   for (const [label, value] of r.rows) {
     if (value === "") w.section(half(label).replace(/^【(.*)】$/, "$1"));
-    else w.text(columns(half(label), half(value)));
+    else w.text(w.cols(half(label), half(value)));
   }
   w.footer(r.storeName, "印刷日時", r.printedAt);
   return w.end();
@@ -184,7 +211,32 @@ export function testXml({ storeName, requestedAt }: { storeName: string; request
   return w.end();
 }
 
+/** クーポン券。割引を大きく、有効期限・使い方・QR とコードを入れ、1枚ごとにカットする。 */
+export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
+  const w = writer(options);
+  c.codes.forEach((code, index) => {
+    w.header(c.storeName);
+    w.band("クーポン");
+    w.raw(`<text width="3" height="3" em="true">${escape(c.label)}${NEWLINE}</text>`);
+    w.raw('<text width="1" height="1" em="false"/>');
+    if (c.note) w.text(c.note);
+    w.text(`有効期限 ${c.validUntil.replace(/-/g, "/")} まで`, ' em="true"');
+    w.reset();
+    w.align("left"); w.rule("=");
+    w.text("お会計のときに、番号札と一緒に\nスタッフへお渡しください。");
+    w.text("1枚につき1回・1注文に限り使えます。\nほかの割引とは併用できません。");
+    w.rule("=");
+    w.align("center");
+    w.raw(`<symbol type="qrcode_model_2" level="level_m" width="6">${escape(code)}</symbol>`);
+    w.text(code);
+    w.text(`${index + 1} / ${c.codes.length}`);
+    if (index < c.codes.length - 1) { w.feed(3); w.raw('<cut type="feed"/>'); }
+  });
+  return w.end();
+}
+
 export function jobXml(job: PrintJob, options: PrintOptions = {}) {
+  if (job.kind === "coupons") return couponsXml(job.data, options);
   if (job.kind === "receipt") return receiptXml(job.data, options);
   if (job.kind === "report") return reportXml(job.data, options);
   if (job.kind === "test") return testXml(job.data, options);

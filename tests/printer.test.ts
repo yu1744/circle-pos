@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, jobXml, logoKeyOf, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
+import { columns, jobXml, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGO } from "../src/lib/printer/logo";
 
@@ -159,4 +159,21 @@ test("ロゴ画像は白黒の点の画像として先頭に印刷し、プリ�
   assert.match(xml, /模擬店&#10;<\/text><feed line="3"\/>/, "店名は下部に出す");
   const nv = reportXml({ storeName: "", title: "精算レポート", rows: [], printedAt: 0 }, { logo: [48, 48], image: RECEIPT_LOGO });
   assert.ok(nv.includes('<logo key1="48" key2="48"/>') && !nv.includes("<image"), "登録したロゴを優先");
+});
+test("58mm の設定（35文字）では、区切り線・左右の行・帯をその幅に合わせ、収まらない文は行の長さをそろえて折り返す", () => {
+  assert.equal(paperColumns(undefined), 48, "指定がなければ 80mm 紙");
+  assert.equal(paperColumns("58"), 35);
+  const xml = ticketXml({ ...ticket, items: [{ name: "NOBUYA DEBUG", quantity: 1, price: 47400 }], total: 47400 }, { columns: 35 });
+  assert.ok(xml.includes(`>${"=".repeat(35)}&#10;`) && !xml.includes("=".repeat(36)), "区切り線は35文字");
+  assert.ok(xml.includes(columns("NOBUYA DEBUG ×1", "¥47,400", 35)), "品目と金額を35文字に並べる");
+  assert.match(xml, /reverse="true"[^>]*> {4,5}呼出番号 {4,5}&#10;/, "帯は横倍角で17文字分");
+  const texts = [...xml.matchAll(/<text ([^>]*)>([^<]*)&#10;<\/text>/g)].filter(([, attrs]) => !/width="[2-9]"/.test(attrs));
+  for (const [, attrs, body] of texts) {
+    const width = [...body.replace(/&amp;/g, "&")].reduce((sum, c) => sum + (/[ -~¥｡-ﾟ]/.test(c) ? 1 : 2), 0) * (/dw="true"/.test(attrs) ? 2 : 1);
+    assert.ok(width <= 35, `「${body}」が35文字を超えない（${width}）`);
+  }
+  const wrapped = wrapText("番号が呼ばれたら受付へお越しください", 35);
+  assert.equal(wrapped.join(""), "番号が呼ばれたら受付へお越しください");
+  assert.ok(wrapped.length === 2 && wrapped.every(line => [...line].length >= 8), `1文字だけ次の行に残さず、行の長さをそろえる（${wrapped.join("／")}）`);
+  assert.deepEqual(wrapText("お会計のときに、番号札と一緒にスタッフへお渡しください。", 35).every(line => !/^[、。]/.test(line)), true, "句読点を行の先頭にしない");
 });

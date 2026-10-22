@@ -41,7 +41,7 @@ test("overview-home", async ({ mount, page }) => {
 test("cashier-pay", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", printers, orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   await page.getByRole("button", { name: /A-02/ }).first().click();
-  await shoot(page, "cashier-pay", [page.getByRole("button", { name: "現金でお会計" }), page.getByRole("button", { name: /Square決済を準備/ })]);
+  await shoot(page, "cashier-pay", [page.getByRole("button", { name: "現金でお会計" }), page.getByRole("button", { name: /Squareで決済/ })]);
 });
 test("cashier-receipt", async ({ mount, page }) => {
   const paid = orders.find(o => o.paymentStatus === "paid")!;
