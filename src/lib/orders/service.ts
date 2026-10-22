@@ -48,7 +48,7 @@ export async function createOrder(uid: string, input: unknown) {
       if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
     });
     tx.create(ref, { ...order, sessionId: session.id, createdBy: uid });
-    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount }, id) ?? null;
+    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items) }, id) ?? null;
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
     return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem };
@@ -199,7 +199,7 @@ export async function reprintTicket(id: string, uid: string, staffToken: string)
     await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
     const order = doc.data() as Order;
-    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, waitMinutes: null, storeName: storeName(), qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
+    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0), waitMinutes: null, storeName: storeName(), qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
     audit(tx, "order.ticket-reprint", { uid, ...staff, target: { type: "order", id, label: order.callNumber } });
     return { ok: true, printJobId };
   });

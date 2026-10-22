@@ -19,11 +19,11 @@ type Output = { file: string; comment: string; parts: Part[]; exportName: string
 const OUTPUTS: Output[] = [
   {
     file: "src/lib/printer/logo.ts", exportName: "RECEIPT_LOGOS", single: false,
-    comment: "レシートのロゴ。shop は先頭に印刷する店舗のロゴ（幅 256 ドット・約32mm。番号札が長くならないよう控えめにする）、\n * poweredBy は末尾の「Powered by」に添える SoLaLabs のロゴ（幅 160 ドット）。",
+    comment: "レシートのロゴ。shop は先頭に印刷する店舗のロゴ（幅 256 ドット・約32mm。番号札が長くならないよう控えめにする）、\n * poweredBy は末尾の「Powered by」に添える SoLaLabs のロゴ（幅 224 ドット）。",
     parts: [
       // カラーで薄い緑が多いので、誤差拡散で白黒にし、中間の色を濃くして文字が飛ばないようにする。
       { name: "shop", source: "assets/shop-logo.png", width: 256, mode: "dither", gamma: 1.8 },
-      { name: "poweredBy", source: "assets/solalabs-logo.png", width: 160, mode: "threshold" },
+      { name: "poweredBy", source: "assets/solalabs-logo.png", width: 224, mode: "threshold" },
     ],
   },
   {
