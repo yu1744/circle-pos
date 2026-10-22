@@ -190,7 +190,9 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   w.header(r.storeName);
   w.band(r.reissue ? "領収書（再発行）" : "領収書");
   w.align("left");
-  w.text(`${r.to} 様`, ' dw="true" dh="false"');
+  // 宛名を空けたときは、お客様が手で書けるよう下線だけを引いて空ける（「上様」にはしない）。
+  if (r.to.trim()) w.text(`${r.to} 様`, ' dw="true" dh="false"');
+  else w.text(`${"　".repeat(Math.max(4, Math.floor((options.columns ?? LINE_WIDTH) / 4) - 2))}様`, ' dw="true" dh="false" ul="true"');
   w.reset();
   w.align("center");
   w.raw(`<text width="2" height="2" em="true">${escape(yen(r.total))}${NEWLINE}</text>`);

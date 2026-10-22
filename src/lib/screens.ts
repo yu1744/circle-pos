@@ -7,6 +7,7 @@ import type { TerminalRole } from "@/types/order";
 export type Screen = { href: string; label: string; text: string; role: TerminalRole; group: "daily" | "admin" | "terminal"; device: string };
 export const CASHIER_SCREENS: Screen[] = [
   { href: "/cashier", label: "受付・会計", text: "呼出番号から注文を選び、現金／Squareで会計して手渡し", role: "cashier", group: "daily", device: "受付・会計アカウント" },
+  { href: "/receipts", label: "領収書", text: "注文から、または金額を入力して領収書を発行（レシート・横型）", role: "cashier", group: "daily", device: "受付・会計アカウント" },
   { href: "/register", label: "レジ点検・精算", text: "レジ開け・入出金・点検・精算（レジ締め）", role: "cashier", group: "daily", device: "受付・会計アカウント" },
   { href: "/menu", label: "メニュー管理", text: "商品・価格・カテゴリ・販売状態・残数の編集", role: "cashier", group: "admin", device: "受付・会計アカウント" },
   { href: "/sales", label: "売上管理", text: "日別・商品別集計・CSV出力", role: "cashier", group: "admin", device: "受付・会計アカウント" },

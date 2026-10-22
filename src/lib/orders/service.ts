@@ -176,7 +176,7 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
       const discount = order.discountAmount ?? 0;
       enqueue(tx, { kind: "receipt", data: {
         storeName: storeName(), registrationNumber: process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "",
-        to: input.to?.trim() || "上様", note: input.note?.trim() || "お品代として", reissue: count > 1,
+        to: input.to?.trim() ?? "", note: input.note?.trim() || "お品代として", reissue: count > 1,
         items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
         subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
         taxes: taxBreakdown(order.items, discount), paidAt: order.paidAt ?? order.createdAt,
