@@ -255,7 +255,11 @@ test("お客様に渡す紙には、店舗の名前・住所・URL を入れ、�
   assert.match(ticketXml({ ...ticket, total: 800 }, { store: { ...store, tel: "03-0000-0000" } }), /TEL 03-0000-0000/);
   const receipt = receiptXml({ storeName: "想空Labs", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: false, items: [], subtotal: 0, discount: 0, discountReason: "", total: 0, taxes: [], paidAt: 0, method: "現金", reference: "A-25", staffName: "" }, { store });
   assert.ok(receipt.indexOf("渋谷道玄坂東急ビル2F−C") < receipt.indexOf("登録番号"), "領収書は発行元の住所のあとに登録番号");
-  assert.ok(!reportXml({ storeName: "", title: "点検レポート", rows: [], printedAt: 0 }, { store }).includes("道玄坂"), "店内用のレポートには住所を入れない");
+  // 点検・精算・売上のレポートとテスト印刷も、末尾をそろえて店舗の情報を入れる（店名は重ねない）。
+  for (const paper of [reportXml({ storeName: "想空Labs", title: "点検レポート", rows: [], printedAt: 0 }, { store, image: RECEIPT_LOGOS.shop }), jobXml({ kind: "test", data: { storeName: "想空Labs", requestedAt: 0 } }, { store, image: RECEIPT_LOGOS.shop })]) {
+    for (const text of ["〒150-0043 東京都渋谷区道玄坂1丁目10番8号", "渋谷道玄坂東急ビル2F−C", "https://solalabs.jp"]) assert.ok(paper.includes(`${text}&#10;`), text);
+    assert.equal(paper.match(/想空Labs&#10;/g)?.length, 1, "店名は末尾の1回だけ（先頭はロゴ）");
+  }
 });
 test("Powered by の URL は、店舗の URL と同じなら重ねて出さない", () => {
   const poweredBy = { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" };

@@ -121,7 +121,7 @@ function writer(options: PrintOptions = {}) {
       text(cols(label, jst(at)));
       if (storeName) { align("center"); text(storeName); }
     },
-    /** 店舗の名前・住所・電話・URL（お客様に渡す紙の末尾。一般的なレシートと同じく発行元を示す）。 */
+    /** 店舗の名前・住所・電話・URL（どの紙も末尾にそろえて入れる。一般的なレシートと同じく発行元を示す）。 */
     storeInfo() {
       const store = options.store;
       if (!store) return;
@@ -232,7 +232,9 @@ export function reportXml(r: ReportData, options: PrintOptions = {}) {
     if (value === "") w.section(half(label).replace(/^【(.*)】$/, "$1"));
     else w.text(w.cols(half(label), half(value)));
   }
-  w.footer(r.storeName, "印刷日時", r.printedAt);
+  // 店舗の情報を出すときは、店名はそこに入るので日時の下には重ねない。
+  w.footer(options.store ? "" : r.storeName, "印刷日時", r.printedAt);
+  w.storeInfo();
   w.poweredBy();
   return w.end();
 }
@@ -244,7 +246,8 @@ export function testXml({ storeName, requestedAt }: { storeName: string; request
   w.band("テスト印刷");
   w.align("center");
   w.text("この紙が出ていれば、プリンタはつながっています。");
-  w.footer(storeName, "印刷日時", requestedAt);
+  w.footer(options.store ? "" : storeName, "印刷日時", requestedAt);
+  w.storeInfo();
   w.poweredBy();
   return w.end();
 }
