@@ -1082,3 +1082,17 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .step-guide > ol { flex: 1 1 100%; }
   .step-guide > ol > li { flex-shrink: 0; }
 }
+
+/* クーポン：一覧は行の高さをそろえてページ送り。発行のフォームは右の列。 */
+.coupon-filter { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); padding: 0 0 12px; background: transparent; border-bottom: 0; }
+.coupon-list.paged { flex: 1; min-height: 0; overflow: hidden; border-top: 1px solid var(--line); }
+.coupon-row { height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.coupon-row > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.coupon-row > div:last-child { align-items: flex-end; flex-shrink: 0; }
+.coupon-row strong { font-size: 18px; }
+.coupon-row small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coupon-row.used strong, .coupon-row.expired strong { color: var(--muted); }
+.coupon-form h2 { display: flex; align-items: center; gap: 8px; }
+.coupon-form fieldset { display: grid; gap: 12px; }
+.page-body.fill .management-layout > .management-panel > .coupon-list { flex: 1; }
+.coupon-form fieldset > .segmented { grid-column: 1 / -1; }

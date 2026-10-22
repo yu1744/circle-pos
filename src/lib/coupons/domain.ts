@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { staffTokenSchema } from "@/lib/staff/domain";
+
+/**
+ * クーポン。1枚ごとに推測されにくいコード（CPN-XXXX-XXXX-XXXX）を持ち、使い捨て。
+ * レシートプリンタで QR 付きの券を印刷し、受付・会計で「番号札の QR → クーポンの QR」の順に読むと、その注文に割引を付ける。
+ * 使用済み・期限切れは一覧で分けて残し（アーカイブ）、RETENTION_DAYS 日たったら Firestore の TTL（expireAt）で消える。
+ */
+export type Coupon = {
+  id: string; type: "amount" | "percent"; value: number; note: string;
+  /** 有効期限（日本時間の日付。その日の終わりまで使える）。 */
+  validUntil: string;
+  status: "active" | "used";
+  issuedAt: number; issuedStaffName?: string;
+  usedAt?: number | null; orderId?: string | null; callNumber?: string | null; usedStaffName?: string | null;
+};
+export const COUPON_RETENTION_DAYS = 30;
+export const COUPON_MAX_COUNT = 100;
+/** 読み間違えやすい文字（0/O・1/I/L）を除いた英大文字と数字。 */
+export const COUPON_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+export const couponIssueSchema = z.object({
+  staffToken: staffTokenSchema,
+  type: z.enum(["amount", "percent"]),
+  value: z.number().int().min(1).max(100_000),
+  count: z.number().int().min(1).max(COUPON_MAX_COUNT),
+  validUntil: z.iso.date(),
+  note: z.string().trim().max(40),
+}).refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" });
+
+/** ランダムなバイト列からコードを作る（CPN-XXXX-XXXX-XXXX）。 */
+export function couponCode(bytes: Uint8Array) {
+  const chars = [...bytes.slice(0, 12)].map(b => COUPON_ALPHABET[b % COUPON_ALPHABET.length]).join("");
+  return `CPN-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+/** QR リーダーで読んだ文字からクーポンのコードを取り出す（大文字にそろえる）。クーポンでなければ null。 */
+export function couponCodeFromQr(text: string) {
+  const match = text.trim().toUpperCase().match(/CPN-?([A-Z0-9]{4})-?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
+  return match ? `CPN-${match[1]}-${match[2]}-${match[3]}` : null;
+}
+export const couponLabel = (coupon: Pick<Coupon, "type" | "value">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き` : `${coupon.value}%引き`;
+/** 有効期限の日の終わり（日本時間）。 */
+export const couponDeadline = (validUntil: string) => Date.parse(`${validUntil}T00:00:00+09:00`) + 86_400_000;
+export function couponState(coupon: Pick<Coupon, "status" | "validUntil">, now: number): "active" | "used" | "expired" {
+  if (coupon.status === "used") return "used";
+  return now >= couponDeadline(coupon.validUntil) ? "expired" : "active";
+}
+/** 自動で消す日時（Firestore の TTL）。使用済みは使った日から、未使用は有効期限から RETENTION_DAYS 日後。 */
+export function couponExpireAt(coupon: Pick<Coupon, "validUntil">, usedAt?: number | null) {
+  return new Date((usedAt ?? couponDeadline(coupon.validUntil)) + COUPON_RETENTION_DAYS * 86_400_000);
+}

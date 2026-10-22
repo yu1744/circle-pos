@@ -5,5 +5,7 @@
       { "fieldPath": "createdAt", "order": "ASCENDING" }
     ] }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "coupons", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }

@@ -6,6 +6,7 @@ import { useOnline } from "@/hooks/use-live";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { useLastScan, useQrScanner } from "@/hooks/use-qr";
 import { callNumberFromQr, orderIdFromQr, type DeviceSettings } from "@/lib/devices/domain";
+import { couponCodeFromQr } from "@/lib/coupons/domain";
 import { printerState } from "@/lib/printer/epson";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
@@ -74,9 +75,10 @@ function ScanTest() {
   const orderId = last ? orderIdFromQr(last.text) : null;
   const number = last ? callNumberFromQr(last.text) : null;
   const label = number === null ? "" : `A-${String(number).padStart(2, "0")}`;
+  const coupon = last ? couponCodeFromQr(last.text) : null;
   return <div className="scan-test" aria-live="polite">
     <p><b>読み取りテスト</b>：この画面のまま、番号札の QR を読み取ってください。</p>
-    {last ? <p className={orderId || number !== null ? "device-state ok" : "device-state bad"}>{time(last.at)} に読み取り（この端末）：{orderId ? `番号札の QR です${label ? `（呼出番号 ${label}）` : ""}` : number !== null ? `呼出番号（${label}）の QR です` : `番号札・呼出番号の QR ではありません（${last.text.slice(0, 40)}）`}</p>
+    {last ? <p className={orderId || number !== null || coupon ? "device-state ok" : "device-state bad"}>{time(last.at)} に読み取り（この端末）：{coupon ? `クーポンの QR です（${coupon}）` : orderId ? `番号札の QR です${label ? `（呼出番号 ${label}）` : ""}` : number !== null ? `呼出番号（${label}）の QR です` : `番号札・呼出番号の QR ではありません（${last.text.slice(0, 40)}）`}</p>
       : <p className="device-state off">この端末ではまだ読み取っていません。</p>}
     <p className="device-note">カーソルがどこにあっても読み取れます。何も出ないときは、リーダーと端末の接続（Bluetooth のペアリング・USB ケーブル）と、リーダーが読み取り後に Enter を送る設定になっているかを確認してください。文字が化けるときは、リーダーのキーボード配列の設定を端末（日本語キーボード／英語キーボード）に合わせてください。</p>
   </div>;

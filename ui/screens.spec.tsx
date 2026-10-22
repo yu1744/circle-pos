@@ -13,6 +13,7 @@ import { AuditLog } from "../src/components/audit-log";
 import { PickupMonitor } from "../src/components/monitor";
 import { DeviceSettingsManager } from "../src/components/devices";
 import { WaitStatusView } from "../src/components/wait-status";
+import { CouponManager } from "../src/components/coupons";
 import { CASHIER_SCREENS } from "../src/lib/screens";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
@@ -579,4 +580,38 @@ test("売上管理（印刷）", async ({ mount, page }) => {
   await page.getByRole("button", { name: "売上を集計・更新" }).click();
   await page.getByRole("button", { name: "レシートプリンタで印刷" }).click();
   await expect(page.getByText("売上レポートをレシートプリンタに送りました。")).toBeVisible();
+});
+test("クーポン（発行と一覧）", async ({ mount, page }) => {
+  const now = Date.now(), today = businessDate(new Date());
+  const coupons = [
+    { id: "CPN-AAAA-BBBB-CCCC", type: "amount", value: 100, note: "2日目来場特典", validUntil: today, status: "active", issuedAt: now },
+    { id: "CPN-DDDD-EEEE-FFFF", type: "percent", value: 10, note: "", validUntil: today, status: "used", issuedAt: now, usedAt: now, callNumber: "A-09" },
+    { id: "CPN-GGGG-HHHH-JJJJ", type: "amount", value: 50, note: "", validUntil: "2026-01-01", status: "active", issuedAt: now },
+  ];
+  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", staff, currentStaff: manager, responses: { "/api/coupons": { coupons, codes: ["CPN-AAAA-BBBB-CCCC"], printed: true } } } satisfies Fixtures });
+  const filter = page.getByRole("radiogroup", { name: "クーポンの絞り込み" });
+  await expect(filter.getByRole("radio", { name: /未使用/ })).toContainText("1");
+  await expect(page.locator(".coupon-row")).toHaveCount(1);
+  await page.getByRole("textbox", { name: "割引額（円）" }).fill("100");
+  await page.getByRole("textbox", { name: "枚数" }).fill("20");
+  await check(page, "coupons", { noScroll: !phone() });
+  await page.getByRole("button", { name: "¥100引きを20枚発行して印刷" }).click();
+  await expect(page.getByRole("dialog", { name: "¥100引き × 20枚を発行しますか？" })).toBeVisible();
+  await page.getByRole("button", { name: "発行する" }).click();
+  await expect(page.getByText(/1枚を発行しました。レシートプリンタで印刷しています。/)).toBeVisible();
+  await filter.getByRole("radio", { name: /使用済み/ }).click();
+  await expect(page.locator(".coupon-row")).toContainText("A-09");
+});
+test("受付・会計（番号札 → クーポンの順に読むと割引が付き、先にクーポンを読むと案内を出す）", async ({ mount, page }) => {
+  const scanned = orders.map(o => o.id === "o1" ? { ...o, id: "order1abcdef" } : o);
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: scanned, staff, currentStaff: clerk, registerState: openState, responses: { "/api/orders/order1abcdef/coupon": { ok: true, label: "¥100引き", discount: 100, totalAmount: 700 } } } satisfies Fixtures });
+  // 画面が出そろって読み取りを受け付けるようになってから読む。
+  await expect(page.locator(".order-row").first()).toBeVisible();
+  await page.waitForTimeout(100);
+  await page.keyboard.type("CPN-ABCD-EFGH-JKMN"); await page.keyboard.press("Enter");
+  await expect(page.getByText("先に受付番号（番号札の QR）を読み込んでください。")).toBeVisible();
+  await page.keyboard.type("https://pos.example.com/wait/A-01-KRCorder1abcdef"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible();
+  await page.keyboard.type("CPN-ABCD-EFGH-JKMN"); await page.keyboard.press("Enter");
+  await expect(page.getByText("A-01 にクーポン（¥100引き）を使いました。お会計は ￥700 です。")).toBeVisible();
 });

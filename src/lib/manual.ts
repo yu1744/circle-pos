@@ -2,7 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
-export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices";
+export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 /**
  * 節に添える画面の画像（public/manual/<名前>.jpg）。`npm run manual:images` で、テスト用のデータを入れた画面を撮って作り直す。
@@ -143,6 +143,7 @@ export const MANUALS: Record<ManualKey, Manual> = {
         "レジ開け前・精算後は会計できない。「レジ点検・精算」でレジ開けする。",
       ] },
       { heading: "割引・領収書", steps: [
+        "クーポン：番号札の QR を読み取って注文を開いてから、クーポンの QR を読み取ると割引が付く（先にクーポンを読むと、番号札から読むよう案内が出る）。",
         "未会計の注文は「割引」から金額（円）か率（%）で割引できる。理由を入れて「割引を設定」。0にすると割引を外せる。Square決済を始めた後や会計後は変えられない。",
         "会計済みの注文は「領収書」から宛名と但し書きを入れて印刷する。レシートプリンタがオンならレシートプリンタに、オフならこの端末の印刷（AirPrint など）で出る。2回目以降は「再発行」と印字される。",
         "番号札プリンタがつながっていない・エラーのときは、一覧の上に知らせが出る。印刷できなかった番号札は、明細の「番号札を再印刷」で出し直す。",
@@ -229,6 +230,26 @@ export const MANUALS: Record<ManualKey, Manual> = {
       ] },
     ],
   },
+  coupons: {
+    title: "クーポン", account: "受付・会計アカウント（発行は責任者）",
+    sections: [
+      { heading: "発行", steps: [
+        "「金額（円）」か「率（%）」を選び、割引の値・枚数（100枚まで）・有効期限・メモ（券に印刷・任意）を入れる。",
+        "「…を発行して印刷」→ 確認画面で「発行する」。レシートプリンタで、QR 付きの券が1枚ずつ切れて出る。プリンタが使えないときは印刷されないので、つないでから発行し直す。",
+        "発行は責任者だけができ、操作ログに残る。",
+      ] },
+      { heading: "使い方（受付・会計）", steps: [
+        "お客様の番号札の QR を読み取って注文を開き、続けてクーポンの QR を読み取ると割引が付く。",
+        "先にクーポンを読み取ると「先に受付番号（番号札の QR）を読み込んでください」と出る。番号札から読み直す。",
+        "クーポンは1枚につき1回だけ使える。未会計の注文だけに使え、ほかの割引と重ねられない。",
+        "クーポンを使った未会計の注文をキャンセルしたとき、割引を変えた・外したときは、券は未使用に戻る（もう一度使える）。",
+      ] },
+      { heading: "一覧と保管", steps: [
+        "左の一覧で、未使用・使用済み（使った呼出番号と日時）・期限切れを確かめられる。",
+        "使用済みは使った日から、未使用は有効期限から30日たつと自動で削除される。割引の記録は注文と操作ログに残る。",
+      ] },
+    ],
+  },
   sales: {
     title: "売上管理", account: "受付・会計アカウント",
     sections: [
@@ -261,4 +282,4 @@ export const MANUALS: Record<ManualKey, Manual> = {
   },
 };
 /** 端末メニュー・タブと同じ順番（受付・会計の画面 → ほかの端末）。 */
-export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "register", "menu", "sales", "staff", "audit", "devices", "kiosk", "kitchen", "monitor"];
+export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "register", "menu", "sales", "staff", "coupons", "audit", "devices", "kiosk", "kitchen", "monitor"];
