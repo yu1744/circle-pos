@@ -2,19 +2,22 @@ import "server-only";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
-import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffIdSchema, staffInputSchema, staffPinChangeSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
+import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffBadgeCode, staffBadgeSignInSchema, staffIdSchema, staffInputSchema, staffPinChangeSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 import { audit } from "@/lib/audit/service";
+import { randomBytes } from "node:crypto";
+import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
 
 /**
  * staff        … 名前・ID・有効/無効。cashierが読める。
  * staffSecrets … パスのハッシュと失敗回数。サーバーのみ。
  * staffCodes   … IDの重複を防ぐための ID→担当者 の対応。サーバーのみ。
  * staffSessions… 切り替えで発行したトークンのハッシュ。サーバーのみ。
+ * staffBadges  … 担当者カード（QR）の合言葉のハッシュ → 担当者。サーバーのみ。今のカードのハッシュは staffSecrets の badgeHash に持つ。
  */
 const refs = () => {
   const { db } = firebaseAdmin();
-  return { db, staff: (id: string) => db.collection("staff").doc(id), secret: (id: string) => db.collection("staffSecrets").doc(id), code: (code: string) => db.collection("staffCodes").doc(code), session: (token: string) => db.collection("staffSessions").doc(hashStaffToken(token)) };
+  return { db, staff: (id: string) => db.collection("staff").doc(id), secret: (id: string) => db.collection("staffSecrets").doc(id), code: (code: string) => db.collection("staffCodes").doc(code), session: (token: string) => db.collection("staffSessions").doc(hashStaffToken(token)), badge: (hash: string) => db.collection("staffBadges").doc(hash) };
 };
 
 /** お金を扱う操作の前に呼ぶ。トランザクション内の読み取りなので、書き込みより前に呼ぶこと。 */
@@ -109,7 +112,7 @@ export async function changeOwnPin(input: unknown, uid: string) {
  */
 export async function deleteStaff(staffId: string, staffToken: unknown, uid: string) {
   staffIdSchema.parse(staffId);
-  const { db, staff, secret, code } = refs();
+  const { db, staff, secret, code, badge } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
     let actor: { staffId: string; staffName: string } | null = null;
@@ -117,10 +120,12 @@ export async function deleteStaff(staffId: string, staffToken: unknown, uid: str
       actor = await requireStaff(tx, staffToken, { manager: true });
       if (actor.staffId === staffId) throw new HttpError(409, "自分自身は削除できません。ほかの責任者に操作してもらってください。");
     }
-    const doc = await tx.get(staff(staffId));
+    const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
     if (!doc.exists) return { ok: true };
     if (managers.size === 1 && managers.docs[0].id === staffId) throw new HttpError(409, "最後の責任者は削除できません。先にほかの担当者を責任者にしてください。");
     if (doc.get("code")) tx.delete(code(doc.get("code")));
+    // 担当者カードも使えなくする（カードの対応はパスと同じ staffSecrets に持っている）。
+    if (secretDoc.get("badgeHash")) tx.delete(badge(secretDoc.get("badgeHash")));
     tx.delete(secret(staffId));
     tx.delete(staff(staffId));
     audit(tx, "staff.delete", { uid, ...actor, target: { type: "staff", id: staffId, label: doc.get("name") }, details: { code: doc.get("code") ?? "" } });
@@ -165,6 +170,56 @@ export async function signInStaff(uid: string, input: unknown) {
     return { token, staffId, staffName: staffDoc.get("name") as string, expiresAt };
   });
   if ("error" in result) throw new HttpError(result.status ?? 401, result.error);
+  return result;
+}
+
+/**
+ * 担当者カード（QR）を発行・再発行する（責任者のみ）。合言葉を新しく作り、前のカードは使えなくする。
+ * カードは同じトランザクションでレシートプリンタに印刷予約する。合言葉は画面にも保存にも残さないので、プリンタが使えないときは発行しない。
+ */
+export async function issueStaffBadge(staffId: string, uid: string, staffToken: unknown) {
+  staffIdSchema.parse(staffId);
+  const { db, staff, secret, badge } = refs();
+  return db.runTransaction(async tx => {
+    const actor = await requireStaff(tx, staffToken, { manager: true });
+    const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
+    if (!doc.exists) throw new HttpError(404, "担当者が見つかりません。");
+    if (!doc.get("active")) throw new HttpError(409, "無効になっている担当者のカードは発行できません。先に有効に戻してください。");
+    if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、担当者カードを発行できません。機器設定でプリンタがオンで「接続中」になっているか確かめてください。");
+    const now = Date.now(), value = staffBadgeCode(randomBytes(32)), hash = hashStaffToken(value);
+    const previous = secretDoc.get("badgeHash") as string | undefined;
+    if (previous) tx.delete(badge(previous));
+    tx.create(badge(hash), { staffId, issuedAt: now });
+    tx.set(secret(staffId), { badgeHash: hash }, { merge: true });
+    tx.update(staff(staffId), { badgeIssuedAt: now, updatedAt: now, updatedBy: uid });
+    enqueue(tx, { kind: "staffBadge", data: { storeName: storeName(), name: doc.get("name"), code: doc.get("code") ?? "", badge: value, issuedAt: now, reissue: Boolean(previous) } });
+    audit(tx, "staff.badge-issue", { uid, ...actor, target: { type: "staff", id: staffId, label: doc.get("name") }, details: { reissue: Boolean(previous) } });
+    return { ok: true, printed: true, reissue: Boolean(previous) };
+  });
+}
+
+/**
+ * 担当者カード（QR）で切り替える（会計の QR リーダー用）。合言葉は推測できない長さなので、パスのような失敗回数の制限は設けない。
+ * 初回のパス変更が残っている担当者は、IDとパスで切り替えて新しいパスを決めてもらう。
+ */
+export async function signInStaffWithBadge(uid: string, input: unknown) {
+  const { badge: value } = staffBadgeSignInSchema.parse(input);
+  const { db, staff, badge, session } = refs();
+  type Result = { error: string; status: number } | { token: string; staffId: string; staffName: string; expiresAt: number };
+  const result = await db.runTransaction(async (tx): Promise<Result> => {
+    const badgeDoc = await tx.get(badge(hashStaffToken(value)));
+    if (!badgeDoc.exists) return { error: "この担当者カードは使えません（再発行された古いカードか、削除された担当者のカードです）。", status: 401 };
+    const staffId = badgeDoc.get("staffId") as string;
+    const staffDoc = await tx.get(staff(staffId));
+    if (!staffDoc.exists) return { error: "この担当者カードは使えません（削除された担当者のカードです）。", status: 401 };
+    if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。", status: 409 };
+    if (staffDoc.get("mustChangePin")) return { error: "パスの変更が必要です。一度だけIDとパスで切り替えて、新しいパスを決めてください。", status: 403 };
+    const now = Date.now(), token = newStaffToken(), expiresAt = now + STAFF_SESSION_MS, staffName = staffDoc.get("name") as string;
+    tx.set(session(token), { staffId, createdAt: now, createdBy: uid, expiresAt });
+    audit(tx, "staff.sign-in", { uid, staffId, staffName, target: { type: "staff", id: staffId, label: staffName }, details: { method: "badge" } });
+    return { token, staffId, staffName, expiresAt };
+  });
+  if ("error" in result) throw new HttpError(result.status, result.error);
   return result;
 }
 

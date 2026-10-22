@@ -35,3 +35,22 @@ export const STAFF_SESSION_MS = 12 * 60 * 60_000;
 /** パスをこの回数続けて間違えると、そのIDをしばらく使えなくする。4桁の数字は総当たりで破られやすいため。 */
 export const STAFF_MAX_FAILURES = 5;
 export const STAFF_LOCK_MS = 5 * 60_000;
+
+/**
+ * 担当者カード（QR）。会計の QR リーダーで読むと、IDとパスを入れずにその担当者に切り替わる。
+ * QR の中身は推測されにくい合言葉（KRCSTAFF-XXXX…）だけで、担当者のIDは入れない（サーバーは合言葉のハッシュから担当者を探す）。
+ * QR リーダーは大文字・小文字を取り違えることがあるので、合言葉は英大文字と数字だけにする。再発行すると古いカードは使えなくなる。
+ */
+export const STAFF_BADGE_PREFIX = "KRCSTAFF-";
+/** 読み間違えやすい文字（0/O・1/I/L）を除いた英大文字と数字（クーポンと同じ）。24文字で約119ビット。 */
+export const STAFF_BADGE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const STAFF_BADGE_LENGTH = 24;
+export function staffBadgeCode(bytes: Uint8Array) {
+  return STAFF_BADGE_PREFIX + [...bytes.slice(0, STAFF_BADGE_LENGTH)].map(b => STAFF_BADGE_ALPHABET[b % STAFF_BADGE_ALPHABET.length]).join("");
+}
+/** QR リーダーで読んだ文字から担当者カードの合言葉を取り出す（大文字にそろえる）。担当者カードでなければ null。 */
+export function staffBadgeFromQr(text: string) {
+  const match = text.trim().toUpperCase().match(new RegExp(`^${STAFF_BADGE_PREFIX}([${STAFF_BADGE_ALPHABET}]{${STAFF_BADGE_LENGTH}})$`));
+  return match ? STAFF_BADGE_PREFIX + match[1] : null;
+}
+export const staffBadgeSignInSchema = z.object({ badge: z.string().max(64).transform((value, ctx) => staffBadgeFromQr(value) ?? (ctx.addIssue({ code: "custom", message: "担当者カードを読み取れませんでした。" }), z.NEVER)) }).strict();
