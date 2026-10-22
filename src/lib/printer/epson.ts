@@ -278,6 +278,18 @@ export function parsePrintResponse(xml: string) {
 export const PRINT_RETRY_MS = 60_000;
 /** プリンタからの問い合わせがこの時間途絶えたら、画面に警告を出す。 */
 export const PRINTER_STALE_MS = 60_000;
+/**
+ * 短い間隔で続くことを間引く。プリンタの問い合わせ間隔が1秒の設定でも、データベースを読む・書くのはこの間隔までにする
+ * （問い合わせのたびに読み書きすると、1日で十数万回になって費用がかかる）。key（プリンタ）ごとに、前に通した時刻を覚える。
+ */
+export function createThrottle(intervalMs: number) {
+  const last = new Map<string, number>();
+  return (key: string, now: number) => {
+    if (now - (last.get(key) ?? -Infinity) < intervalMs) return false;
+    last.set(key, now);
+    return true;
+  };
+}
 /** 送り直しの上限。超えたら失敗として残す（無限に紙を出し続けないため）。 */
 export const PRINT_MAX_ATTEMPTS = 3;
 /** エラーをこの時間だけ画面に出し続ける（用紙を足したあとも残り続けないように）。 */
