@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, Banknote, Check, CreditCard, History, PackageCheck, Printer, ReceiptText, Search, Smartphone, Tag, Ticket } from "lucide-react";
 import { useRelay } from "@/hooks/use-payment-relay";
 import { squarePlatform } from "@/lib/square/protocol";
+import { playSound, useSoundUnlock } from "@/lib/sound";
 import { useCashierOrders, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useCurrentStaff } from "@/hooks/use-staff";
@@ -33,6 +34,8 @@ const LIST_FILTERS = [
   { key: "unpaid", label: "未会計", test: (o: Order) => o.paymentStatus === "unpaid" && o.fulfillmentStatus === "pending" },
 ] as const;
 export function Cashier() {
+  // QR・クーポンの読み取り音。最初の操作（画面に触れる・QR リーダーの入力）で鳴らせるようにする。
+  useSoundUnlock();
   const register = useRegisterState(); const registerOpen = !!register.data?.sessionId;
   const live = useCashierOrders(register.data?.sessionId ?? null); const online = useOnline();
   const { staff, isManager } = useCurrentStaff();
@@ -54,11 +57,11 @@ export function Cashier() {
     if (coupon) {
       const target = current.find(o => o.id === selected);
       setMessage("");
-      if (!target) { setScanError("先に受付番号（番号札の QR）を読み込んでください。"); return; }
-      if (!staff) { setScanError("担当者を設定してから、クーポンを読み込んでください。"); return; }
+      if (!target) { playSound("error"); setScanError("先に受付番号（番号札の QR）を読み込んでください。"); return; }
+      if (!staff) { playSound("error"); setScanError("担当者を設定してから、クーポンを読み込んでください。"); return; }
       void post<{ label: string; totalAmount: number }>(`/api/orders/${target.id}/coupon`, { code: coupon, staffToken: staff.token })
-        .then(result => { setScanError(""); setMessage(`${target.callNumber} にクーポン（${result.label}）を使いました。お会計は ${yen(result.totalAmount)} です。`); })
-        .catch(e => setScanError((e as Error).message));
+        .then(result => { playSound("coupon"); setScanError(""); setMessage(`${target.callNumber} にクーポン（${result.label}）を使いました。お会計は ${yen(result.totalAmount)} です。`); })
+        .catch(e => { playSound("error"); setScanError((e as Error).message); });
       return;
     }
     const id = orderIdFromQr(text), number = callNumberFromQr(text);
@@ -66,6 +69,7 @@ export function Cashier() {
     const found = id ? current.find(o => o.id === id)
       : number !== null ? [...current].sort((a, b) => Number(b.fulfillmentStatus === "pending") - Number(a.fulfillmentStatus === "pending")).find(o => Number(o.callNumber.replace(/\D/g, "")) === number) : undefined;
     setSearch(""); setMessage("");
+    playSound(found ? "scan" : "error");
     if (found) { setSelected(found.id); setScanError(""); }
     else setScanError(id ? `読み取った番号札${label ? `（${label}）` : ""}の注文が見つかりません。受け渡し済みか、前の営業の番号札です。`
       : number !== null ? `読み取った呼出番号（${label}）の注文が見つかりません。受け渡し済みか、前の営業の番号です。`
@@ -127,9 +131,10 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, can
         if (name === "square-start") window.location.href = result.url;
       }
       if (name === "complete") onComplete();
+      if (name === "coupon") playSound("coupon");
       if (name === "square-reconcile") { setLaunchUrl(""); setNoCharge(false); }
       return true;
-    } catch (e) { setError((e as Error).message); return false; }
+    } catch (e) { if (name === "coupon") playSound("error"); setError((e as Error).message); return false; }
     finally { guard.current = false; setBusy(false); }
   }
   const canPay = enabled && registerOpen && !!staffToken;
