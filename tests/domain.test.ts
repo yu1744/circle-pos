@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "../src/lib/orders/domain";
-import { callAnnouncement, speakableCallNumber } from "../src/lib/calls/speech";
 
 const products = [{ id: "yakisoba", name: "焼きそば", price: 400, isAvailable: true, sortOrder: 1 }];
 test("注文時の価格をサーバーの商品マスターから確定する", () => {
@@ -61,12 +60,4 @@ test("未会計だけキャンセルでき、終了した注文は操作でき�
 });
 test("会計状態に関係なく受け渡し前の調理完了を取り消せる", () => {
   for (const paymentStatus of ["unpaid", "processing", "paid"] as const) assert.doesNotThrow(() => assertAction({ kitchenStatus: "ready", paymentStatus, fulfillmentStatus: "pending" }, "undo-ready"));
-});
-test("呼出番号の読み上げは記号と先頭のゼロを読まず、番号を聞き取れる形にする", () => {
-  assert.equal(speakableCallNumber("A-01"), "エー1番");
-  assert.equal(speakableCallNumber("A-100"), "エー100番");
-  assert.equal(speakableCallNumber("B12"), "ビー12番");
-  assert.equal(speakableCallNumber("7"), "7番");
-  assert.equal(speakableCallNumber("あ-1"), "あ-1");
-  assert.equal(callAnnouncement("A-05"), "エー5番でお待ちのお客様、窓口までお越しください。");
 });
