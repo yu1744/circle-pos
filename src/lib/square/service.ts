@@ -107,7 +107,7 @@ export async function squareCallback(input: unknown, uid: string) {
   return { ok: false, orderId: id, status: "processing", message: "決済結果は未確定です。Squareの取引履歴を確認し、受付画面で照合してください。" };
 }
 
-export async function reconcileSquare(id: string, uid: string, input: { transactionId?: string; confirmNoCharge?: boolean }) {
+export async function reconcileSquare(id: string, uid: string, input: { transactionId?: string; confirmNoCharge?: boolean; staffToken?: string }) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   const order = await ref.get();
@@ -121,9 +121,11 @@ export async function reconcileSquare(id: string, uid: string, input: { transact
   await db.runTransaction(async tx => {
     const [current, currentAttempt] = await tx.getAll(ref, attemptRef);
     if (current.get("paymentStatus") !== "processing" || current.get("activeAttemptId") !== attemptId || currentAttempt.get("transactionId")) throw new HttpError(409, "決済状態が変わりました。再確認してください。");
-    tx.update(attemptRef, { status: "canceled", resolvedAt: Date.now(), resolvedBy: uid, resolution: "staff_confirmed_no_charge" });
+    // 請求がないことを確かめた担当者を記録する（お金にかかわる訂正なので、担当者なしでは戻せない）。
+    const staff = await requireStaff(tx, input.staffToken);
+    tx.update(attemptRef, { status: "canceled", resolvedAt: Date.now(), resolvedBy: uid, resolution: "staff_confirmed_no_charge", resolvedStaffName: staff.staffName });
     tx.update(ref, { paymentStatus: "unpaid", paymentMethod: null, activeAttemptId: null });
-    audit(tx, "payment.square-no-charge", { uid, target: { type: "order", id, label: current.get("callNumber") }, details: { amount: current.get("totalAmount") } });
+    audit(tx, "payment.square-no-charge", { uid, ...staff, target: { type: "order", id, label: current.get("callNumber") }, details: { amount: current.get("totalAmount") } });
   });
   return { ok: true, orderId: id, status: "unpaid" };
 }

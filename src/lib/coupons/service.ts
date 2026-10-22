@@ -12,21 +12,39 @@ import type { Order } from "@/types/order";
 
 const coupons = () => firebaseAdmin().db.collection("coupons");
 
-/** クーポンを発行する（責任者のみ）。レシートプリンタが使えれば、同じトランザクションで券の印刷を予約する。 */
+/** クーポンを発行する（責任者のみ）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
 export async function issueCoupons(uid: string, input: unknown) {
   const { staffToken, type, value, count, validUntil, note } = couponIssueSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
     const staff = await requireStaff(tx, staffToken, { manager: true });
-    const print = await printerAvailable(tx);
+    // 券を印刷できないまま発行すると、誰の手にも渡らない使えるクーポンが残るので、プリンタが使えるときだけ発行する。
+    if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、クーポンを発行できません。機器設定でプリンタがオンで「接続中」になっているか確かめてください。");
     const now = Date.now();
     // 12文字・31種類（約 5×10^17 通り）なので重なることはまずないが、重なったら create が失敗して発行全体をやり直せる。
     const codes = Array.from({ length: count }, () => couponCode(randomBytes(12)));
     for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
     const label = couponLabel({ type, value });
-    if (print) enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, codes } });
+    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, codes } });
     audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note } });
-    return { codes, printed: print };
+    return { codes, printed: true };
+  });
+}
+
+/** 未使用のクーポンの券を印刷し直す（紙詰まり・用紙切れのあとなど）。担当者を記録し、操作ログに残す。 */
+export async function reprintCoupon(uid: string, input: { code: string; staffToken: string }) {
+  const { db } = firebaseAdmin();
+  return db.runTransaction(async tx => {
+    const doc = await tx.get(coupons().doc(input.code));
+    if (!doc.exists) throw new HttpError(404, "クーポンが見つかりません。");
+    const coupon = { ...doc.data(), id: doc.id } as Coupon;
+    if (couponState(coupon, Date.now()) !== "active") throw new HttpError(409, "印刷し直せるのは未使用で有効期限内のクーポンだけです。");
+    const staff = await requireStaff(tx, input.staffToken);
+    if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、印刷できません。");
+    const label = couponLabel(coupon);
+    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note: coupon.note, validUntil: coupon.validUntil, codes: [coupon.id] } });
+    audit(tx, "coupon.reprint", { uid, ...staff, target: { type: "coupon", id: coupon.id, label }, details: { coupon: coupon.id } });
+    return { ok: true };
   });
 }
 

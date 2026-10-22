@@ -35,7 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       return startSquare(orderId, data.platform, user.uid, data.staffToken);
     }
     if (action === "square-reconcile") {
-      const data = z.object({ transactionId: z.string().regex(/^[a-zA-Z0-9_-]{1,192}$/).optional(), confirmNoCharge: z.boolean().optional() }).parse(await body(request));
+      const data = z.object({ transactionId: z.string().regex(/^[a-zA-Z0-9_-]{1,192}$/).optional(), confirmNoCharge: z.boolean().optional(), staffToken: staffTokenSchema.optional() }).parse(await body(request));
       return reconcileSquare(orderId, user.uid, data);
     }
     throw new HttpError(404, "操作が見つかりません。");

@@ -55,6 +55,11 @@ async function check(page: Page, name: string, options: { noScroll?: boolean } =
     if (layout.mainRight !== null) expect(layout.mainRight, "テンキーと本文が重ならない").toBeLessThanOrEqual(layout.keypad.left);
   }
 }
+/** 画面が出そろい、QR リーダーの読み取りを受け付けるようになるまで待つ（表示の直後に読むと、受け付ける前に文字が届くことがある）。 */
+async function readyToScan(page: Page) {
+  await expect(page.locator(".order-row, .scan-test").first()).toBeVisible();
+  await page.waitForTimeout(100);
+}
 const phone = () => test.info().project.name === "phone";
 
 test("端末メニュー", async ({ mount, page }) => {
@@ -207,6 +212,7 @@ test("呼出表示", async ({ mount, page }) => {
 test("機器設定", async ({ mount, page }) => {
   const now = Date.now();
   await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: manager, printers: [{ id: "default", lastSeenAt: now - 5_000, waiting: 0 }] } satisfies Fixtures });
+  await readyToScan(page);
   await expect(page.getByText("状態：接続中")).toBeVisible();
   await expect(page.getByRole("button", { name: "テスト印刷" })).toBeEnabled();
   // 読み取りテスト：リーダーはキーボードとして続けて文字を送り、Enter で終わる。
@@ -226,6 +232,7 @@ test("受付・会計（番号札の QR を読み取る）", async ({ mount, pag
   const scanned = orders.map(o => o.id === "o5" ? { ...o, id: "order5abcdef" } : o);
   const target = scanned.find(o => o.id === "order5abcdef")!;
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: scanned, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await readyToScan(page);
   await page.keyboard.type("KRCorder5abcdef");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: target.callNumber })).toBeVisible();
@@ -496,6 +503,7 @@ test("テンキーの表示は、入力欄の値に合わせて変わる（テ�
 });
 test("受付・会計（呼出番号の QR を、カーソルの位置に関係なく読む）", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await readyToScan(page);
   const search = page.getByRole("textbox", { name: "呼出番号で検索" });
   // 検索欄にカーソルがあっても、読み取った番号が欄に足されず、その注文が開く。
   await search.click();
@@ -524,6 +532,7 @@ test("受付・会計（人が打った番号は読み取りとして扱わな�
 });
 test("受付・会計（日本語入力がオンの Windows でも呼出番号の QR を読む）", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await readyToScan(page);
   // IME がオンだと key が "Process" になる。押されたキーの位置（code）から読む。
   await page.evaluate(() => {
     for (const code of ["Digit0", "Digit5"]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Process", code, bubbles: true, cancelable: true }));
@@ -534,6 +543,7 @@ test("受付・会計（日本語入力がオンの Windows でも呼出番号�
 test("受付・会計（番号札の URL の QR から呼出番号を取り出して選ぶ）", async ({ mount, page }) => {
   const scanned = orders.map(o => o.id === "o9" ? { ...o, id: "order9abcdef" } : o);
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: scanned, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await readyToScan(page);
   // お客様のスマートフォンでも開ける URL。リーダーの配列違いで「:」が「*」になっても読める。
   await page.keyboard.type("https*//pos.example.com/wait/A-09-KRCorder9abcdef"); await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "A-09" })).toBeVisible();
@@ -588,7 +598,7 @@ test("クーポン（発行と一覧）", async ({ mount, page }) => {
     { id: "CPN-DDDD-EEEE-FFFF", type: "percent", value: 10, note: "", validUntil: today, status: "used", issuedAt: now, usedAt: now, callNumber: "A-09" },
     { id: "CPN-GGGG-HHHH-JJJJ", type: "amount", value: 50, note: "", validUntil: "2026-01-01", status: "active", issuedAt: now },
   ];
-  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", staff, currentStaff: manager, responses: { "/api/coupons": { coupons, codes: ["CPN-AAAA-BBBB-CCCC"], printed: true } } } satisfies Fixtures });
+  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", staff, currentStaff: manager, printers: [{ id: "default", lastSeenAt: now, waiting: 0 }], responses: { "/api/coupons": { coupons, codes: ["CPN-AAAA-BBBB-CCCC"], printed: true } } } satisfies Fixtures });
   const filter = page.getByRole("radiogroup", { name: "クーポンの絞り込み" });
   await expect(filter.getByRole("radio", { name: /未使用/ })).toContainText("1");
   await expect(page.locator(".coupon-row")).toHaveCount(1);
@@ -599,8 +609,18 @@ test("クーポン（発行と一覧）", async ({ mount, page }) => {
   await expect(page.getByRole("dialog", { name: "¥100引き × 20枚を発行しますか？" })).toBeVisible();
   await page.getByRole("button", { name: "発行する" }).click();
   await expect(page.getByText(/1枚を発行しました。レシートプリンタで印刷しています。/)).toBeVisible();
+  // 未使用のクーポンは1枚ずつ印刷し直せる。
+  await page.locator(".coupon-row").getByRole("button", { name: "再印刷" }).click();
+  await expect(page.getByText("CPN-AAAA-BBBB-CCCC を印刷し直しています。")).toBeVisible();
   await filter.getByRole("radio", { name: /使用済み/ }).click();
   await expect(page.locator(".coupon-row")).toContainText("A-09");
+  await expect(page.locator(".coupon-row").getByRole("button", { name: "再印刷" }), "使用済みは印刷し直せない").toHaveCount(0);
+});
+test("クーポン（プリンタが使えないときは発行できない）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", staff, currentStaff: manager, responses: { "/api/coupons": { coupons: [] } } } satisfies Fixtures });
+  await page.getByRole("textbox", { name: "割引額（円）" }).fill("100");
+  await expect(page.getByRole("button", { name: /発行して印刷/ })).toBeDisabled();
+  await expect(page.getByText(/レシートプリンタが使えないため発行できません/)).toBeVisible();
 });
 test("受付・会計（番号札 → クーポンの順に読むと割引が付き、先にクーポンを読むと案内を出す）", async ({ mount, page }) => {
   const scanned = orders.map(o => o.id === "o1" ? { ...o, id: "order1abcdef" } : o);
