@@ -9,6 +9,7 @@ export const PWA_APPS: PwaApp[] = [
   { key: "kiosk", name: "セルフ注文", shortName: "セルフ注文", startUrl: "/kiosk", description: "お客様用タブレットの注文画面", orientation: "any" },
   { key: "kitchen", name: "調理管理", shortName: "調理管理", startUrl: "/kitchen", description: "厨房端末の伝票", orientation: "any" },
   { key: "monitor", name: "呼出表示", shortName: "呼出表示", startUrl: "/monitor", description: "店頭モニターの呼出番号", orientation: "landscape" },
+  { key: "pay", name: "決済待機", shortName: "決済待機", startUrl: "/pay", description: "PC から送られた Square 決済をスマホで受ける", orientation: "any" },
   { key: "cashier", name: "受付・会計", shortName: "受付・会計", startUrl: "/cashier", description: "受付・会計と管理の画面", orientation: "any" },
 ];
 /** 上部バー（暖簾の藍）と同じ色。ステータスバーや起動画面に使う。 */

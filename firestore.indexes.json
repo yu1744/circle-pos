@@ -6,6 +6,7 @@
     ] }
   ],
   "fieldOverrides": [
-    { "collectionGroup": "coupons", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "coupons", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "paymentRelays", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
 }

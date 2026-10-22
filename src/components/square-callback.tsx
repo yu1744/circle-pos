@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, CreditCard } from "lucide-react";
-import { parseCallback } from "@/lib/square/protocol";
+import { SQUARE_RETURN_KEY, parseCallback } from "@/lib/square/protocol";
 import { post } from "./session";
 export function SquareCallback() {
   const payload = useRef<ReturnType<typeof parseCallback> | null>(null);
@@ -10,6 +10,15 @@ export function SquareCallback() {
   const [message, setMessage] = useState("Squareの決済結果を照合しています…");
   const [status, setStatus] = useState<"loading" | "paid" | "error">("loading");
   const [orderId, setOrderId] = useState("");
+  // スマホの決済待機画面から始めた決済は、終わったら待機画面に戻る。
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  // 戻り先は1回だけ使う（残すと、同じ端末で受付・会計から始めた決済まで待機画面に戻ってしまう）。
+  useEffect(() => { try { setReturnTo(localStorage.getItem(SQUARE_RETURN_KEY)); localStorage.removeItem(SQUARE_RETURN_KEY); } catch { setReturnTo(null); } }, []);
+  useEffect(() => {
+    if (status !== "paid" || returnTo !== "/pay") return;
+    const timer = setTimeout(() => { window.location.href = "/pay"; }, 2_000);
+    return () => clearTimeout(timer);
+  }, [status, returnTo]);
   const verify = useCallback(async () => {
     if (running.current) return; running.current = true; setStatus("loading");
     try {
@@ -35,5 +44,5 @@ export function SquareCallback() {
     }
     void verify();
   }, [verify]);
-  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><p role="status">{message}</p>{status === "error" && <button onClick={verify}>もう一度確認する</button>}<Link className="button secondary" href={`/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`}>受付・お渡しへ戻る</Link></section>;
+  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><p role="status">{message}</p>{status === "error" && <button onClick={verify}>もう一度確認する</button>}{returnTo === "/pay" ? <Link className="button secondary" href="/pay">決済待機に戻る</Link> : <Link className="button secondary" href={`/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`}>受付・お渡しへ戻る</Link>}</section>;
 }

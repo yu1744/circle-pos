@@ -7,6 +7,7 @@ import { z } from "zod";
 export const AUDIT_ACTIONS = {
   "payment.cash": "現金会計",
   "payment.square-start": "Square決済を開始",
+  "payment.square-relay": "Square決済をスマホへ送る",
   "payment.square-complete": "Square決済を確定",
   "payment.square-no-charge": "Square決済なしで未会計に戻す",
   "order.discount": "割引",

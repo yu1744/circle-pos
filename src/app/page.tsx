@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, Printer, ShoppingBag, SlidersHorizontal, Ticket, TrendingUp, UsersRound } from "lucide-react";
+import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, Printer, ShoppingBag, SlidersHorizontal, Smartphone, Ticket, TrendingUp, UsersRound } from "lucide-react";
 import { Shell } from "@/components/ui";
 import { useSession } from "@/components/session";
 import { CASHIER_SCREENS, TERMINAL_SCREENS, type Screen } from "@/lib/screens";
@@ -9,7 +9,7 @@ import type { TerminalRole } from "@/types/order";
 
 const ICONS: Record<string, typeof CreditCard> = {
   "/cashier": CreditCard, "/register": Calculator, "/menu": SlidersHorizontal, "/sales": TrendingUp, "/staff": UsersRound, "/audit": ClipboardList, "/coupons": Ticket, "/devices": Printer,
-  "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/monitor": Monitor,
+  "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/monitor": Monitor,
 };
 /** 端末ごとにまとめる。受付・会計の端末は、画面上部のタブと同じ画面を同じ順番で並べ、毎日の営業で使う画面を目立たせる。 */
 const GROUPS: { title: string; note: string; screens: Screen[] }[] = [

@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+/** PC からスマホの「決済待機」画面へ送った依頼を待つ時間。これを過ぎた依頼は始められない。 */
+export const RELAY_WAIT_MS = 5 * 60_000;
+/** この端末で Square POS アプリを開けるか（iPhone・iPad・Android）。PC などでは null。 */
+export function squarePlatform(): "ios" | "android" | null {
+  if (typeof navigator === "undefined") return null;
+  const ua = navigator.userAgent;
+  return /Android/i.test(ua) ? "android" : /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ? "ios" : null;
+}
+/** Square から戻ってきたあとに開く画面（スマホの決済待機画面から始めたとき）を覚える場所。 */
+export const SQUARE_RETURN_KEY = "krc-square-return";
+
 export type Launch = { amount: number; applicationId: string; locationId: string; callbackUrl: string; state: string; note: string };
 export function squareUrl(platform: "ios" | "android", value: Launch) {
   if (platform === "ios") return "square-commerce-v1://payment/create?data=" + encodeURIComponent(JSON.stringify({
