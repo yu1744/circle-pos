@@ -10,7 +10,7 @@ import { MANUAL_RECEIPT_METHODS, manualTaxes, type ManualReceiptMethod } from "@
 import { printElement } from "@/lib/print";
 import { CashierNav } from "./section-nav";
 import { NumericInput } from "./keypad";
-import { RECEIPT_TO_PLACEHOLDER, REGISTRATION_NUMBER, ReceiptFormatPicker, ReceiptPanel, ReceiptPaper, STORE_NAME, type ReceiptFormat } from "./receipt";
+import { RECEIPT_TO_PLACEHOLDER, ReceiptFormatPicker, ReceiptPanel, ReceiptPaper, STORE_NAME, STORE_NAME_MISSING, type ReceiptFormat } from "./receipt";
 import { post } from "./session";
 import { Empty, clockTime, yen } from "./ui";
 import type { Order } from "@/types/order";
@@ -114,7 +114,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
       <fieldset className="receipt-method"><legend>お支払い方法</legend>
         <div className="list-filter" role="radiogroup" aria-label="お支払い方法">{(Object.keys(MANUAL_RECEIPT_METHODS) as ManualReceiptMethod[]).map(key => <button type="button" key={key || "none"} role="radio" aria-checked={form.method === key} className={form.method === key ? "" : "secondary"} onClick={() => set({ method: key })}>{{ cash: "現金", card: "カード等", other: "その他", "": "書かない" }[key]}</button>)}</div>
       </fieldset>
-      {(!STORE_NAME || !REGISTRATION_NUMBER) && <p className="alert" role="status">店舗名または登録番号が未設定です。インボイスとして使えないため、管理者に設定を依頼してください。</p>}
+      {!STORE_NAME && <p className="alert" role="status">{STORE_NAME_MISSING}</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       {message && <p className="success-message" role="status">{message}</p>}
       <button type="submit" disabled={!online || busy || !staffToken || total <= 0}><Printer size={18}/>{busy ? "記録中…" : `${total > 0 ? `${yen(total)}の` : ""}領収書を${toPrinter ? "レシートプリンタで印刷" : "印刷"}`}</button>
