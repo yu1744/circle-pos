@@ -1099,3 +1099,23 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .topbar { padding-top: env(safe-area-inset-top); }
 .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .coupon-row > .coupon-reprint { flex-shrink: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
+/* 前の営業の注文（領収書の再発行など）。入口は右側の欄・テンキーの上。右側の欄が隠れる幅では一覧の下に出す。 */
+.past-orders-open { display: inline-flex; align-items: center; gap: 6px; align-self: center; font-size: 14px; }
+.order-list-panel > .past-orders-open.list-only { display: none; flex-shrink: 0; padding: 8px 12px; }
+@media (max-width: 1100px) { .order-list-panel > .past-orders-open.list-only { display: inline-flex; } }
+.order-detail-panel > .past-orders-open { margin-top: 8px; }
+.past-orders { flex: 1 1 0; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: 12px; margin: 12px 0 16px; }
+.past-orders-search { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.past-order-list { display: grid; border-top: 1px solid var(--line); }
+.past-order-row { display: grid; grid-template-columns: 100px 80px 1fr auto; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; background: white; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; font-weight: 400; }
+.past-order-row strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.past-order-row b { font-variant-numeric: tabular-nums; }
+.past-order-detail { display: grid; gap: 12px; }
+.past-order-detail h3 { display: flex; align-items: baseline; gap: 12px; font-size: 28px; }
+.past-order-detail h3 small { font-size: 14px; color: var(--muted); }
+.past-order-detail .payment-total { margin: 0; }
+@media (max-width: 700px) {
+  .past-orders-search { grid-template-columns: 1fr; }
+  .past-order-row { grid-template-columns: 80px 1fr auto; }
+  .past-order-row > span:nth-of-type(1) { display: none; }
+}

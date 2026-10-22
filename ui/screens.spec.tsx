@@ -436,7 +436,7 @@ test("受付・会計（精算後は前の営業の注文を出さない）", as
   const previous = orders.slice(0, 5).map(o => ({ ...o, sessionId: "r0", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: previous, staff, currentStaff: clerk, registerState: closedState } satisfies Fixtures });
   await expect(page.locator(".order-row")).toHaveCount(0);
-  await expect(page.getByText("精算済みの営業の注文は表示しません。売上は「売上管理」で確認できます。")).toBeVisible();
+  await expect(page.getByText("精算済みの営業の注文は表示しません。「前の営業の注文を探す」から開けます。")).toBeVisible();
   await check(page, "cashier-after-close", { noScroll: !phone() });
 });
 test("受付・会計（今の営業の注文だけを出す）", async ({ mount, page }) => {
@@ -634,4 +634,19 @@ test("受付・会計（番号札 → クーポンの順に読むと割引が付
   await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible();
   await page.keyboard.type("CPN-ABCD-EFGH-JKMN"); await page.keyboard.press("Enter");
   await expect(page.getByText("A-01 にクーポン（¥100引き）を使いました。お会計は ￥700 です。")).toBeVisible();
+});
+test("受付・会計（前の営業の注文を探して領収書を出す）", async ({ mount, page }) => {
+  const past = orders.slice(0, 3).map(o => ({ ...o, businessDate: "2026-10-18", sessionId: "r0", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const, paymentMethod: "cash" as const, paidAt: o.createdAt }));
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: [], staff, currentStaff: clerk, registerState: closedState, responses: { "/api/orders/history": { orders: past, truncated: false } } } satisfies Fixtures });
+  await page.getByRole("button", { name: /前の営業の注文を探す/ }).first().click();
+  const dialog = page.getByRole("dialog", { name: "前の営業の注文" });
+  await dialog.getByRole("button", { name: "探す" }).click();
+  await expect(dialog.locator(".past-order-row")).toHaveCount(3);
+  await dialog.getByRole("textbox", { name: "呼出番号（任意）" }).fill("2");
+  await expect(dialog.locator(".past-order-row")).toHaveCount(1);
+  await check(page, "cashier-past-orders");
+  await dialog.locator(".past-order-row").click();
+  await expect(dialog.getByRole("heading", { name: /A-02/ })).toBeVisible();
+  await dialog.getByRole("button", { name: /領収書/ }).click();
+  await expect(page.getByRole("dialog", { name: "領収書" })).toBeVisible();
 });
