@@ -61,9 +61,10 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
 /**
  * 印刷のオプション。columns は1行の文字数（紙の幅。paperColumns）。logo はプリンタに登録した NV ロゴのキー（key1, key2）、image はアプリに入れたロゴ画像（src/lib/printer/logo.ts）。
  * どのレシートも先頭にロゴを出す。優先はプリンタに登録したロゴ（送る量が少ない）→ ロゴ画像 → 店名。
+ * poweredBy は末尾に小さく入れる「Powered by」とシステムの提供元（SoLaLabs）のロゴ・URL。
  * payments は番号札に出すお支払い方法のロゴ（Square で使えるカード・電子マネー）。80mm 紙の幅いっぱいの画像なので、58mm の設定では出さない。
  */
-export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null };
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; url: string } | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
 export type RasterImage = { width: number; height: number; data: string };
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
@@ -117,6 +118,15 @@ function writer(options: PrintOptions = {}) {
       text(cols(label, jst(at)));
       if (storeName) { align("center"); text(storeName); }
     },
+    /** 末尾に小さく「Powered by」と提供元のロゴ・URL を入れる（フォントBの小さな字）。 */
+    poweredBy() {
+      if (!options.poweredBy) return;
+      feed(); align("center");
+      raw('<text font="font_b"/>'); text("Powered by");
+      image(options.poweredBy.logo);
+      text(options.poweredBy.url);
+      raw('<text font="font_a"/>');
+    },
     end() { feed(3); raw('<cut type="feed"/>'); return document(lines); },
   };
 }
@@ -151,6 +161,7 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   }
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
   if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
+  w.poweredBy();
   return w.end();
 }
 
@@ -185,6 +196,7 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   w.text(r.storeName || "（店舗名未設定）", ' em="true"');
   w.reset();
   w.text(`登録番号 ${r.registrationNumber || "（未設定）"}`);
+  w.poweredBy();
   return w.end();
 }
 
@@ -204,6 +216,7 @@ export function reportXml(r: ReportData, options: PrintOptions = {}) {
     else w.text(w.cols(half(label), half(value)));
   }
   w.footer(r.storeName, "印刷日時", r.printedAt);
+  w.poweredBy();
   return w.end();
 }
 
@@ -215,6 +228,7 @@ export function testXml({ storeName, requestedAt }: { storeName: string; request
   w.align("center");
   w.text("この紙が出ていれば、プリンタはつながっています。");
   w.footer(storeName, "印刷日時", requestedAt);
+  w.poweredBy();
   return w.end();
 }
 
@@ -238,6 +252,7 @@ export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
     w.raw(`<symbol type="qrcode_model_2" level="level_m" width="6">${escape(code)}</symbol>`);
     w.text(code);
     w.text(`${index + 1} / ${c.codes.length}`);
+    w.poweredBy();
     if (index < c.codes.length - 1) { w.feed(3); w.raw('<cut type="feed"/>'); }
   });
   return w.end();
