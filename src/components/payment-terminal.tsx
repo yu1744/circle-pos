@@ -44,6 +44,13 @@ export function PaymentTerminal() {
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
+  async function cancel() {
+    if (!relay) return;
+    setBusy(true); setError("");
+    try { await post(`/api/payment-relays/${relay.id}/cancel`, {}); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
   if (!relay) return <section className="pay-terminal pay-waiting" aria-live="polite">
     <span className="pay-waiting-mark" aria-hidden="true"><Smartphone size={44} strokeWidth={1.6}/></span>
     <h2>決済待機中</h2>
@@ -58,6 +65,8 @@ export function PaymentTerminal() {
     <ul className="pay-items">{relay.items.map(item => <li key={item.name}><span>{item.name}</span><b>× {item.quantity}</b></li>)}</ul>
     {error && <p className="alert" role="alert">{error}</p>}
     <button type="button" className="pay-start" disabled={busy || !online} onClick={() => void start()}><CreditCard size={24}/>{busy ? "Square を開いています…" : "Squareで決済"}</button>
+    {/* PC で別の注文に切り替えたなど、この依頼を使わないときはスマホから取り消せる。 */}
+    <button type="button" className="secondary pay-cancel" disabled={busy || !online} onClick={() => void cancel()}>この依頼を取り消す</button>
     {waiting.length > 1 && <p className="fine-print">ほかに {waiting.length - 1} 件の依頼が待っています。</p>}
   </section>;
 }

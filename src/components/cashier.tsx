@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Banknote, Check, CreditCard, History, PackageCheck, Printer, ReceiptText, Search, Smartphone, Tag, Ticket } from "lucide-react";
-import { useRelay } from "@/hooks/use-payment-relay";
-import { squarePlatform } from "@/lib/square/protocol";
+import { useOrderRelay } from "@/hooks/use-payment-relay";
+import { RELAY_WAIT_MS, squarePlatform } from "@/lib/square/protocol";
 import { playSound, useSoundUnlock } from "@/lib/sound";
 import { useCashierOrders, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
@@ -141,20 +141,20 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, can
   // PC など Square POS アプリを開けない端末では、スマホの「決済待機」画面へ決済を送る。
   const [remoteSquare, setRemoteSquare] = useState(false);
   useEffect(() => setRemoteSquare(!squarePlatform()), []);
-  const [relayId, setRelayId] = useState<string | null>(null);
-  const relay = useRelay(relayId);
-  const waitingRelay = relay?.status === "waiting" && relay.orderId === order.id ? relay : null;
+  // 送った依頼は注文ごとに探す（別の注文に切り替えて戻ってきても、待機中なら表示して取り消せる）。5分を過ぎた依頼はスマホでも始められないので出さない。
+  const orderRelay = useOrderRelay(order.id);
+  const waitingRelay = orderRelay && Date.now() - orderRelay.createdAt <= RELAY_WAIT_MS ? orderRelay : null;
   async function sendToPhone() {
     if (guard.current) return;
     guard.current = true; setBusy(true); setError("");
-    try { setRelayId((await post<{ relayId: string }>("/api/payment-relays", { orderId: order.id, staffToken })).relayId); }
+    try { await post<{ relayId: string }>("/api/payment-relays", { orderId: order.id, staffToken }); }
     catch (e) { setError((e as Error).message); }
     finally { guard.current = false; setBusy(false); }
   }
   async function cancelRelay() {
-    if (!relayId) return;
+    if (!waitingRelay) return;
     setBusy(true); setError("");
-    try { await post(`/api/payment-relays/${relayId}/cancel`, {}); setRelayId(null); }
+    try { await post(`/api/payment-relays/${waitingRelay.id}/cancel`, {}); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
