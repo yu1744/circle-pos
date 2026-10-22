@@ -35,10 +35,22 @@ export type Order = {
   receiptCount?: number;
   refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;
 };
+/** 1回の営業の売上の内訳。この営業で会計した注文と、この営業で取り消した注文から作る。金額は税込・円。 */
+export type SessionSummary = {
+  businessDate: string;
+  /** 割引前の売上・割引（うちクーポン）・割引後の売上・会計取消（返金）・純売上（割引後の売上 − 会計取消）。 */
+  gross: number; discount: number; discountCount: number; couponCount: number; couponDiscount: number;
+  sales: number; refunds: number; refundCount: number; net: number;
+  /** 純会計件数（会計件数 − 取消件数）・点数・客単価（純売上 ÷ 純会計件数、四捨五入）。 */
+  count: number; items: number; average: number;
+  methods: { method: "cash" | "square"; count: number; amount: number }[];
+  taxes: { rate: number; amount: number; tax: number }[];
+  products: { name: string; quantity: number; amount: number }[];
+};
 /** 呼出表示だけが読む最小の投影。monitorに注文の中身を渡さないため、番号と状態しか持たない。 */
 export type Call = { id: string; callNumber: string; status: "queued" | "ready"; queuedAt: number; readyAt: number | null };
 /** 今のレジ営業を指す1件だけのドキュメント（registerState/current）。セルフ注文もこれで営業中かを判断する。 */
-export type RegisterState = { sessionId: string | null; openedAt?: number | null; lastCarryOver: number; updatedAt: number; lastSessionId?: string; lastCloseRequestId?: string };
+export type RegisterState = { sessionId: string | null; openedAt?: number | null; lastCarryOver: number; updatedAt: number; lastSessionId?: string; lastCloseRequestId?: string; /** これまでの精算の回数（精算番号の通し番号）。 */ closeCount?: number };
 /** レジ開けから精算までの1回分。金額の集計は会計・入出金と同じトランザクションで積み上げる。 */
 export type RegisterSession = {
   id: string; status: "open" | "closed"; openedAt: number; openedBy: string; openingFloat: number;
@@ -51,6 +63,10 @@ export type RegisterSession = {
   squareReported?: number | null; squareDifference?: number | null;
   closedAt?: number; closedBy?: string; denominations?: Record<string, number>;
   counted?: number; expected?: number; difference?: number; carryOver?: number; deposit?: number;
+  /** 精算番号（精算の通し番号。1から数え、戻らない）。この項目より前の営業にはない。 */
+  closeNumber?: number;
+  /** 精算のときに、この営業の注文から集計した売上の内訳（一般的な精算レポートの売上の項目）。この項目より前の営業にはない。 */
+  summary?: SessionSummary;
 };
 export type RegisterEvent = {
   id: string; type: "open" | "pay-in" | "pay-out" | "check" | "close" | "refund";
