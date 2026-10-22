@@ -72,7 +72,7 @@ function simulateDay(seed: number) {
       if (rand() < 0.07) {
         drawer -= totalAmount;
         session.cashRefunds += totalAmount; session.refundCount++;
-        Object.assign(order, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", cancelledAt: at + 30_000 });
+        Object.assign(order, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", cancelledAt: at + 30_000, refundedAt: at + 30_000 });
       }
     } else if (pay < 0.85) {
       // Square はドロアの現金に関係しない。
