@@ -967,10 +967,22 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .register-diff.stacked div.strong dd { font-size: 26px; }
 .register-diff.stacked div.mismatch { background: transparent; }
 .denom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-content: start; }
-.denom-cell { display: grid; grid-template-columns: 82px minmax(0, 96px) minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #eef0f3; }
-.denom-name { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 金種ごとに枠で囲み、「金種 × 枚数 枚 ＝ 金額」を1行に並べる。枚数を入れた行は金額を濃くする。 */
+.denom-cell { display: grid; grid-template-columns: 70px 14px minmax(56px, 88px) 18px minmax(0, 1fr); gap: 6px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: white; }
+.denom-cell.counted { border-color: #b9cfe4; background: #f7fafd; }
+.denom-name { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.denom-op, .denom-unit { color: var(--muted); font-size: 14px; text-align: center; }
 .denom-cell input { min-height: 52px; text-align: right; font-size: 22px; font-variant-numeric: tabular-nums; }
-.denom-amount { text-align: right; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.denom-amount { display: flex; justify-content: space-between; gap: 4px; color: #9aa3ab; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.denom-cell.counted .denom-amount { color: var(--ink); font-weight: 700; }
+/* 列が狭いとき（iPad の精算タブなど）は「×」「枚」を省いて詰め、金額が枠からはみ出さないようにする。 */
+.denom-grid { container: denom / inline-size; }
+@container denom (max-width: 560px) {
+  .denom-cell { grid-template-columns: 64px minmax(40px, 52px) minmax(0, 1fr); gap: 4px; padding: 4px 8px; }
+  .denom-op, .denom-unit { display: none; }
+  .denom-name { font-size: 13px; }
+  .denom-amount { font-size: 13px; }
+}
 .denom-total { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; background: #eef3f8; border-radius: 4px; }
 .denom-total span { color: var(--muted); font-size: 13px; }
 .denom-total strong { font-size: 24px; font-variant-numeric: tabular-nums; }

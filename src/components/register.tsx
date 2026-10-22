@@ -175,12 +175,15 @@ function MovementForm({ online, session, keypad }: { online: boolean; session: R
 /** 金種の枚数。1画面に収めるため5行×2列の格子にする。 */
 function DenominationInput({ value, onChange }: { value: Record<string, number>; onChange: (value: Record<string, number>) => void }) {
   return <div className="denom-grid">
-    {DENOMINATIONS.map((d, i) => <label key={d} className="denom-cell">
+    {/* 「¥10,000 × [枚数] 枚 ＝ 金額」と左から式として読めるようにし、金種ごとに枠で区切る（隣の列の数字とつながって見えないように）。 */}
+    {DENOMINATIONS.map((d, i) => { const pieces = value[String(d)] || 0; return <label key={d} className={`denom-cell ${pieces ? "counted" : ""}`}>
       <span className="denom-name">{yen(d)}</span>
-      <NumericInput label={`${yen(d)}の枚数`} maxLength={3} value={value[String(d)] ? String(value[String(d)]) : ""} placeholder="0" autoFocus={i === 0}
+      <span className="denom-op" aria-hidden="true">×</span>
+      <NumericInput label={`${yen(d)}の枚数`} maxLength={3} value={pieces ? String(pieces) : ""} placeholder="0" autoFocus={i === 0}
         onChange={v => onChange({ ...value, [String(d)]: Math.min(Number(v || 0), MAX_PIECES) })}/>
-      <span className="denom-amount">{yen(d * (value[String(d)] || 0))}</span>
-    </label>)}
+      <span className="denom-unit" aria-hidden="true">枚</span>
+      <span className="denom-amount"><span aria-hidden="true">＝</span>{yen(d * pieces)}</span>
+    </label>; })}
     <div className="denom-total"><span>合計（1金種999枚まで）</span><strong>{yen(countCash(value))}</strong></div>
   </div>;
 }
