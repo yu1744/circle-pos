@@ -11,6 +11,7 @@ import { ApiError, post } from "./session";
 import { ConfirmDialog, Empty, LiveStatus, yen } from "./ui";
 import { cartSchema } from "@/lib/orders/domain";
 import { usePrintResult } from "@/hooks/use-print-result";
+import { playSound, useSoundUnlock } from "@/lib/sound";
 import { TicketTrouble } from "./kiosk-ticket";
 
 /** 注文の結果。printJobId は番号札の印刷予約（印刷できたかを確かめる）。 */
@@ -45,6 +46,8 @@ function useIdleReset(active: boolean, onReset: () => void) {
 export function Kiosk() {
   const live = useLive("products");
   const online = useOnline();
+  // お客様が画面に触れたら音を出せるようにする（注文完了の音のため）。
+  useSoundUnlock();
   const register = useRegisterState();
   const waitMinutes = useWaitEstimate();
   const [category, setCategory] = useState("");
@@ -103,7 +106,8 @@ export function Kiosk() {
       const request = pending ?? { requestId: crypto.randomUUID(), items: entries.map(([productId, quantity]) => ({ productId, quantity })) };
       sessionStorage.setItem("krc-pending-order", JSON.stringify(request)); setPending(request);
       const result = await post<Receipt>("/api/orders", request);
-      sessionStorage.removeItem("krc-pending-order"); setPending(null); setReceipt(result); setConfirming(false); setRemaining(8);
+      // 注文が確定して呼出番号が出る瞬間に、明るい音で知らせる。
+      sessionStorage.removeItem("krc-pending-order"); setPending(null); setReceipt(result); playSound("complete"); setConfirming(false); setRemaining(8);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 400 || e.status === 409)) {
         sessionStorage.removeItem("krc-pending-order"); setPending(null); setConfirming(false); setError(e.message);
