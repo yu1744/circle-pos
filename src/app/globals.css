@@ -572,6 +572,8 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .staff-bar > button { min-height: 44px; padding: 8px 14px; }
 .staff-sign-in { display: grid; gap: 12px; }
 .staff-bar a { color: var(--accent); }
+.staff-toast { position: fixed; z-index: 40; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(92vw, 560px); margin: 0; white-space: normal; box-shadow: 0 8px 24px rgb(22 48 73 / .25); }
+.staff-badge-hint { margin: 0; color: var(--muted); font-size: 13px; }
 .staff-list { display: grid; gap: 8px; }
 
 /*

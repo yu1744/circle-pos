@@ -1,10 +1,12 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { setCurrentStaff, useCurrentStaff, type CurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
-import { staffCodeSchema, staffPinSchema, weakPin } from "@/lib/staff/domain";
+import { staffBadgeFromQr, staffCodeSchema, staffPinSchema, weakPin } from "@/lib/staff/domain";
+import { useQrScanner } from "@/hooks/use-qr";
+import { playSound } from "@/lib/sound";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { Keypad, NumericInput } from "./keypad";
@@ -14,8 +16,9 @@ type SignIn = CurrentStaff | { pinChangeRequired: true };
 /**
  * お金を扱う画面の上に置く担当者欄。IDとパスで切り替える。
  * required のときは、担当者を設定するまで切り替えのダイアログを閉じられないようにして、画面を操作させない。
+ * badgeScan のときは、担当者カード（QR）を QR リーダーで読むだけでも切り替える（QR リーダーがある会計の画面だけ）。
  */
-export function StaffBar({ required = true }: { required?: boolean }) {
+export function StaffBar({ required = true, badgeScan = false }: { required?: boolean; badgeScan?: boolean }) {
   const { staff, isManager, list } = useCurrentStaff();
   const online = useOnline();
   const [open, setOpen] = useState(false);
@@ -41,6 +44,29 @@ export function StaffBar({ required = true }: { required?: boolean }) {
     } catch (e) { setError((e as Error).message); if (!changing) setPin(""); }
     finally { guard.current = false; setBusy(false); }
   }
+  // 担当者カード（QR）。ダイアログが開いていても読む。結果は、ダイアログが開いていればダイアログに、閉じていれば担当者欄に出す。
+  const [badgeMessage, setBadgeMessage] = useState(""); const [badgeError, setBadgeError] = useState("");
+  useEffect(() => {
+    if (!badgeMessage && !badgeError) return;
+    const timer = setTimeout(() => { setBadgeMessage(""); setBadgeError(""); }, 6000);
+    return () => clearTimeout(timer);
+  }, [badgeMessage, badgeError]);
+  useQrScanner(text => {
+    const badge = staffBadgeFromQr(text);
+    if (!badge || guard.current) return;
+    guard.current = true; setBusy(true); setBadgeMessage(""); setBadgeError("");
+    const previous = staff;
+    void post<CurrentStaff>("/api/staff/sign-in-badge", { badge })
+      .then(result => {
+        playSound("scan");
+        setCurrentStaff(result);
+        if (previous && previous.token !== result.token) void post("/api/staff/sign-out", { staffToken: previous.token }).catch(() => undefined);
+        setOpen(false); reset();
+        setBadgeMessage(`担当者カードで${result.staffName}さんに切り替えました。`);
+      })
+      .catch(e => { playSound("error"); if (open || locked) setError((e as Error).message); else setBadgeError((e as Error).message); })
+      .finally(() => { guard.current = false; setBusy(false); });
+  }, badgeScan);
   // 自分のパスの変更（今のパスが必要）。
   const [changeOpen, setChangeOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState(""); const [nextPin, setNextPin] = useState(""); const [nextConfirm, setNextConfirm] = useState("");
@@ -67,6 +93,9 @@ export function StaffBar({ required = true }: { required?: boolean }) {
     {staff && <button type="button" className="secondary" onClick={() => { setCurrentPin(""); setNextPin(""); setNextConfirm(""); setChangeError(""); setChanged(false); setChangeOpen(true); }}>パス変更</button>}
     {staff && <button type="button" className="secondary" onClick={signOut}>外れる</button>}
     {changed && <span role="status">パスを変更しました。</span>}
+    {/* 担当者欄は画面上部で小さく畳むので、カードで切り替えた結果は画面の上に重ねて数秒出す。 */}
+    {badgeMessage && <p className="success-message staff-toast" role="status">{badgeMessage}</p>}
+    {badgeError && <p className="alert staff-toast" role="alert">{badgeError}</p>}
     {!staff && !required && <span>担当者のIDとパスを入力すると、会計やレジ操作ができます。</span>}
     {list.error && <span role="alert">{list.error}</span>}
     <ConfirmDialog open={changeOpen && !!staff} title={`${staff?.staffName ?? ""}さんのパスを変更`} confirmLabel="パスを変更する" busy={busy} confirmDisabled={!changeValid || !online}
@@ -83,6 +112,7 @@ export function StaffBar({ required = true }: { required?: boolean }) {
       hideCancel={locked} busy={busy} confirmDisabled={!valid || !online}
       onCancel={() => { if (!locked) { setOpen(false); reset(); } }} onConfirm={signIn}>
       {locked && <p>この画面は、担当者を設定してから操作できます。</p>}
+      {badgeScan && !changing && <p className="staff-badge-hint">担当者カード（QR）を QR リーダーで読み取っても切り替えられます。</p>}
       {locked && noStaff && <p>担当者が登録されていません。<Link href="/staff">担当者管理</Link>で最初の担当者を登録してください。</p>}
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); if (valid) void signIn(); }}>
         {changing ? <>

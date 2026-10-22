@@ -22,7 +22,9 @@ export type ReceiptData = {
 export type ReportData = { storeName: string; title: string; rows: [string, string][]; printedAt: number };
 /** クーポン券。発行した枚数を1回の印刷で出し、1枚ごとに切る。 */
 export type CouponPrintData = { storeName: string; label: string; note: string; validUntil: string; condition?: string; codes: string[] };
-export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName: string; requestedAt: number } };
+/** 担当者カード（QR）。badge は QR に入れる合言葉。 */
+export type StaffBadgeData = { storeName: string; name: string; code: string; badge: string; issuedAt: number; reissue: boolean };
+export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName: string; requestedAt: number } } | { kind: "staffBadge"; data: StaffBadgeData };
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NEWLINE = "&#10;";
@@ -279,6 +281,26 @@ export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
   return w.end();
 }
 
+/** 担当者カード。名前とIDを大きく、会計の QR リーダーで読む QR を入れる。合言葉そのものは字では出さない（写し取られないように）。 */
+export function staffBadgeXml(b: StaffBadgeData, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(b.storeName);
+  w.band(b.reissue ? "担当者カード（再発行）" : "担当者カード");
+  w.raw(`<text width="2" height="2" em="true">${escape(b.name)}${NEWLINE}</text>`);
+  w.raw('<text width="1" height="1" em="false"/>');
+  if (b.code) w.text(`ID ${b.code}`);
+  w.align("left"); w.rule("=");
+  w.text("会計の画面で QR リーダーに読ませると、\nこの担当者に切り替わります（IDとパスは不要）。");
+  w.text("ほかの人に貸したり、見せたりしないでください。\nなくしたときは責任者に再発行を頼んでください。\n再発行すると、このカードは使えなくなります。");
+  w.rule("=");
+  w.align("center");
+  w.raw(`<symbol type="qrcode_model_2" level="level_m" width="6">${escape(b.badge)}</symbol>`);
+  w.footer(options.store ? "" : b.storeName, "発行日時", b.issuedAt);
+  w.storeInfo();
+  w.poweredBy();
+  return w.end();
+}
+
 /**
  * 印刷予約を Firestore に保存する形と、印刷するときの形の変換。Firestore は配列の中に配列を入れられないので、
  * レポートの行（[項目, 値]）は { label, value } にして保存し、印刷するときに戻す（以前はそのまま保存しようとして、
@@ -300,6 +322,7 @@ export function jobXml(job: PrintJob, options: PrintOptions = {}) {
   if (job.kind === "receipt") return receiptXml(job.data, options);
   if (job.kind === "report") return reportXml(job.data, options);
   if (job.kind === "test") return testXml(job.data, options);
+  if (job.kind === "staffBadge") return staffBadgeXml(job.data, options);
   return ticketXml(job.data, options);
 }
 

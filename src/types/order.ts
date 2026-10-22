@@ -11,7 +11,7 @@ export type Product = {
   taxRate?: 8 | 10;
 };
 /** 担当者。削除せず無効にすることで、過去の記録の担当者名を残す。 */
-export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; mustChangePin?: boolean; sortOrder: number; createdAt: number };
+export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; mustChangePin?: boolean; sortOrder: number; createdAt: number; /** 担当者カード（QR）を発行した日時。未発行なら null かなし。 */ badgeIssuedAt?: number | null };
 export type OrderItem = { productId: string; name: string; price: number; quantity: number; taxRate?: 8 | 10 };
 export type Order = {
   id: string; callNumber: string; businessDate: string; items: OrderItem[];

@@ -1,6 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import { useCurrentStaff } from "@/hooks/use-staff";
+import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
+import { printerState } from "@/lib/printer/epson";
 import { useOnline } from "@/hooks/use-live";
 import { staffCodeSchema, staffPinSchema, weakPin } from "@/lib/staff/domain";
 import { post } from "./session";
@@ -28,7 +30,12 @@ export function StaffManager() {
   const canEdit = isManager || noManager;
   const managerNames = list.data.filter(s => s.manager && s.active).map(s => `${s.name}（ID ${s.code}）`).join("・");
   const online = useOnline();
-  const [form, setForm] = useState({ name: "", code: "", pin: "", manager: false });
+  const [form, setForm] = useState({ name: "", code: "", pin: "", manager: false, badge: true });
+  // 担当者カード（QR）は印刷でしか渡さないので、レシートプリンタが使えて、責任者が切り替えているときだけ発行できる。
+  const devices = useDeviceSettings(); const printers = usePrinterStatus();
+  const printer = devices.printer && printerState(printers, devices.printer, Date.now()) === "ok";
+  const badgeReason = !printer ? "レシートプリンタが使えないため、担当者カードを印刷できません。プリンタが使えるようになったら、一覧の「カード発行」で発行できます。"
+    : !isManager ? "担当者カードは責任者が発行します。責任者に切り替えたあと、一覧の「カード発行」で発行できます。" : "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const guard = useRef(false);
@@ -41,6 +48,7 @@ export function StaffManager() {
     finally { guard.current = false; setBusy(false); }
   }
   const save = (id: string, data: Input, done: string) => request(`/api/staff/${id}`, data, "POST", done);
+  const issueBadge = (s: Pick<Staff, "id" | "name" | "badgeIssuedAt">) => request(`/api/staff/${s.id}/badge`, {}, "POST", `「${s.name}」の担当者カードを${s.badgeIssuedAt ? "再発行" : "発行"}しました。レシートプリンタから出るカードを本人に渡してください。`);
   const paging = usePaging(list.data, { itemHeight: STAFF_ROW_HEIGHT });
   const nextOrder = list.data.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1;
   const weakNew = (form.manager || noManager) && staffPinSchema.safeParse(form.pin).success && weakPin(form.pin);
@@ -60,24 +68,30 @@ export function StaffManager() {
         {list.error && <p className="alert" role="alert">{list.error}</p>}
         {!list.loading && !list.data.length && <p className="empty">まだ登録されていません。</p>}
         <div className="staff-list paged" ref={paging.ref}>{paging.visible.map(s => <StaffRow key={s.id} staff={s} self={s.id === current?.staffId} disabled={!online || busy || !canEdit} busy={busy} onError={setError}
-          onSave={(data, done) => save(s.id, data, done)} onDelete={() => request(`/api/staff/${s.id}`, {}, "DELETE", `「${s.name}」を削除しました。`)}/>)}</div>
+          onSave={(data, done) => save(s.id, data, done)} onDelete={() => request(`/api/staff/${s.id}`, {}, "DELETE", `「${s.name}」を削除しました。`)}
+          badgeDisabled={!online || busy || !isManager || !printer} badgeReason={badgeReason} onIssueBadge={() => issueBadge(s)}/>)}</div>
         {list.data.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
       </section>
-      <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (!validNew) return; const failed = await save(crypto.randomUUID(), { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder }, `「${form.name.trim()}」を登録しました。`); if (failed) setError(failed); else setForm({ name: "", code: "", pin: "", manager: false }); }}>
+      <form className="management-panel management-form" onSubmit={async e => { e.preventDefault(); if (!validNew) return; const id = crypto.randomUUID(), name = form.name.trim(); const failed = await save(id, { name: form.name.trim(), code: form.code, pin: form.pin, active: true, manager: form.manager || noManager, sortOrder: nextOrder }, `「${name}」を登録しました。`); if (failed) { setError(failed); return; }
+        setForm({ name: "", code: "", pin: "", manager: false, badge: form.badge });
+        // 登録に続けて担当者カードを印刷する。失敗しても登録はできているので、一覧から発行し直せることを伝える。
+        if (form.badge && !badgeReason) { const badgeFailed = await issueBadge({ id, name, badgeIssuedAt: null }); if (badgeFailed) setError(`「${name}」を登録しましたが、担当者カードを発行できませんでした（${badgeFailed}）。一覧の「カード発行」で発行し直してください。`); } }}>
         <h2>担当者を登録</h2>
         <label>名前<input value={form.name} maxLength={40} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="例：山田"/></label>
         <label>ID（数字1〜8桁）<NumericInput label="新しい担当者のID" kind="code" value={form.code} onChange={code => setForm({ ...form, code })} placeholder="例：0001"/></label>
         <label>パス（数字4〜8桁）<NumericInput label="新しい担当者のパス" kind="code" password value={form.pin} onChange={pin => setForm({ ...form, pin })}/></label>
         <label className="checkbox"><input type="checkbox" checked={form.manager || noManager} disabled={noManager} onChange={e => setForm({ ...form, manager: e.target.checked })}/>責任者（会計の取消・入出金・精算・担当者管理ができる）</label>
+        <label className="checkbox"><input type="checkbox" checked={form.badge && !badgeReason} disabled={!!badgeReason} onChange={e => setForm({ ...form, badge: e.target.checked })}/>担当者カード（QR）を印刷する（会計の画面で読み取ると、IDとパスを入れずに切り替わる）</label>
+        {badgeReason && <p className="button-reason">{badgeReason}</p>}
         {weakNew && <p className="button-reason">{WEAK}</p>}
-        <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : "登録する"}</button>
+        <button disabled={!online || busy || !validNew || !canEdit}>{busy ? "登録中…" : form.badge && !badgeReason ? "登録してカードを印刷" : "登録する"}</button>
       </form>
     </div>
   </div>{keypad && <aside className="keypad-dock"><Keypad><StaffInfo staff={list.data}/></Keypad></aside>}</div></>;
 }
 
-type Modal = "edit" | "pin" | "delete" | null;
-function StaffRow({ staff, self, disabled, busy, onSave, onDelete, onError }: { staff: Staff; self: boolean; disabled: boolean; busy: boolean; onError: (message: string) => void; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null> }) {
+type Modal = "edit" | "pin" | "badge" | "delete" | null;
+function StaffRow({ staff, self, disabled, busy, onSave, onDelete, onError, badgeDisabled, badgeReason, onIssueBadge }: { staff: Staff; self: boolean; disabled: boolean; busy: boolean; onError: (message: string) => void; onSave: (data: Input, done: string) => Promise<string | null>; onDelete: () => Promise<string | null>; badgeDisabled: boolean; badgeReason: string; onIssueBadge: () => Promise<string | null> }) {
   const [modal, setModal] = useState<Modal>(null);
   const [name, setName] = useState(staff.name); const [code, setCode] = useState(staff.code ?? ""); const [manager, setManager] = useState(Boolean(staff.manager));
   const [pin, setPin] = useState(""); const [confirmPin, setConfirmPin] = useState("");
@@ -96,11 +110,12 @@ function StaffRow({ staff, self, disabled, busy, onSave, onDelete, onError }: { 
       {!staff.active && <span className="inactive-badge">無効</span>}
       {staff.mustChangePin && <span className="inactive-badge">パス変更待ち</span>}
       {!staff.code && <span className="inactive-badge">ID未設定</span>}
-      <small>ID {staff.code || "—"}</small>
+      <small>ID {staff.code || "—"}{staff.badgeIssuedAt ? `・カード発行 ${new Date(staff.badgeIssuedAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}` : "・カード未発行"}</small>
     </div>
     <div className="staff-row-actions">
       <button type="button" className="secondary" disabled={disabled} onClick={() => open("edit")}>編集</button>
       <button type="button" className="secondary" disabled={disabled} onClick={() => open("pin")}>パス変更</button>
+      <button type="button" className="secondary" disabled={badgeDisabled || !staff.active} title={!staff.active ? "無効の担当者には発行できません" : badgeReason || undefined} onClick={() => open("badge")}>{staff.badgeIssuedAt ? "カード再発行" : "カード発行"}</button>
       <button type="button" className="secondary" disabled={disabled || !staff.code || (self && staff.active)} title={self && staff.active ? "自分自身は無効にできません" : undefined} onClick={() => run(() => onSave({ ...base, active: !staff.active }, `「${staff.name}」を${staff.active ? "無効" : "有効"}にしました。`))}>{staff.active ? "無効にする" : "有効に戻す"}</button>
       <button type="button" className="secondary danger" disabled={disabled || self} title={self ? "自分自身は削除できません" : undefined} onClick={() => open("delete")}>削除</button>
     </div>
@@ -122,9 +137,15 @@ function StaffRow({ staff, self, disabled, busy, onSave, onDelete, onError }: { 
       <Keypad/>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
+    <ConfirmDialog open={modal === "badge"} title={`「${staff.name}」の担当者カードを${staff.badgeIssuedAt ? "再発行" : "発行"}しますか？`} confirmLabel={staff.badgeIssuedAt ? "再発行して印刷" : "発行して印刷"} busy={busy}
+      onCancel={() => setModal(null)} onConfirm={() => run(onIssueBadge)}>
+      <p>レシートプリンタに担当者カード（QR）を印刷します。会計の画面で QR リーダーに読ませると、IDとパスを入れずにこの担当者に切り替わります。</p>
+      {staff.badgeIssuedAt ? <p><b>再発行すると、今までのカードは使えなくなります。</b>なくしたとき・人に見られたときに再発行してください。</p> : <p>カードは本人に渡し、ほかの人に貸さないよう伝えてください。</p>}
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
     <ConfirmDialog open={modal === "delete"} title={`「${staff.name}」を削除しますか？`} confirmLabel="削除する" busy={busy}
       onCancel={() => setModal(null)} onConfirm={() => run(onDelete)}>
-      <p>削除するとこの担当者のIDとパスでは切り替えできなくなります。過去の会計やレジの記録に残っている名前は消えません。</p>
+      <p>削除するとこの担当者のIDとパス・担当者カードでは切り替えできなくなります。過去の会計やレジの記録に残っている名前は消えません。</p>
       <p>一時的に使わないだけなら「無効にする」を使ってください。</p>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
