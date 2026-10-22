@@ -839,7 +839,8 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .page-body.fill .management-layout > form.management-panel { overflow: hidden; }
 .page-body.fill .keypad-dock { position: static; height: auto; min-height: 0; }
 /* 明細の下のボタン（割引・キャンセル）は高さと位置をそろえる */
-.cancel-order { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.cancel-order { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.cancel-order > button { padding: 8px 6px; white-space: nowrap; }
 .cancel-order > button { min-height: 52px; margin: 0; }
 .cancel-order > .fine-print { width: 100%; text-align: left; margin-top: 0; }
 /* 入力表示のラベルと値の縦位置をそろえる */
@@ -1103,7 +1104,9 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .past-orders-open { display: inline-flex; align-items: center; gap: 6px; align-self: center; font-size: 14px; }
 .order-list-panel > .past-orders-open.list-only { display: none; flex-shrink: 0; padding: 8px 12px; }
 @media (max-width: 1100px) { .order-list-panel > .past-orders-open.list-only { display: inline-flex; } }
-.order-detail-panel > .past-orders-open { margin-top: 8px; }
+/* 注文を選んでいないときの案内と入口は、欄の高さに合わせて中央に置き、欄からあふれさせない。 */
+.detail-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; }
+.detail-empty > .empty { flex: none; padding: 16px; }
 .past-orders { flex: 1 1 0; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: 12px; margin: 12px 0 16px; }
 .past-orders-search { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .past-order-list { display: grid; border-top: 1px solid var(--line); }
@@ -1118,4 +1121,71 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .past-orders-search { grid-template-columns: 1fr; }
   .past-order-row { grid-template-columns: 80px 1fr auto; }
   .past-order-row > span:nth-of-type(1) { display: none; }
+}
+
+/* お客様のセルフ注文。藍の案内と山吹の追加ボタンで次の操作を示す。 */
+.kiosk-app { --accent: #204d63; --accent-soft: #edf4f6; --muted: #52646d; background: #f5f8f9; }
+.kiosk-app .topbar { min-height: 56px; background: white; color: #204d63; border-bottom: 1px solid #dce6ea; }
+.kiosk-app .brand b { font-weight: 700; font-size: 18px; }
+.kiosk-app .clock { font-size: 16px; }
+.kiosk-app .topbar-actions { border-color: #dce6ea; }
+.kiosk-app .topbar-action { border-color: #dce6ea; }
+.kiosk-app .page-heading { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+.kiosk-app .main { padding-top: 22px; }
+.kiosk-welcome { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
+.kiosk-welcome h2 { color: #204d63; font-size: clamp(26px, 3vw, 36px); letter-spacing: .04em; }
+.kiosk-welcome p { margin-top: 6px; color: var(--muted); }
+.kiosk-payment-note { display: flex; align-items: center; gap: 12px; color: #204d63; font-weight: 700; }
+.kiosk-payment-note small { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); }
+.kiosk-steps { display: flex; align-items: center; gap: 28px; list-style: none; margin: 0 0 22px; padding: 0 0 16px; border-bottom: 1px solid #dce6ea; }
+.kiosk-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.kiosk-steps li > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e6ecef; font-weight: 700; }
+.kiosk-steps li[aria-current] { color: #204d63; font-weight: 700; }
+.kiosk-steps li[aria-current] > span { background: #204d63; color: white; }
+.kiosk-app .kiosk-layout { gap: 28px; }
+.kiosk-app .category-filter { gap: 8px; margin-bottom: 16px; }
+.kiosk-app .category-filter button { min-height: 48px; border-radius: 24px; padding: 10px 22px; }
+.kiosk-app .category-filter .secondary { border-color: #d5e0e4; }
+.kiosk-app .product-card { border-radius: 16px; border-color: #d5e0e4; }
+.kiosk-app .product-card.selected { border: 2px solid #204d63; background: #edf4f6; }
+.kiosk-app .product-card:disabled:not(.sold-out) { color: #52646d; }
+.kiosk-app .product-card.sold-out { background: #edf0f1; color: #65737a; }
+.kiosk-app .product-info { gap: 8px; padding: 20px; }
+.kiosk-app .product-name { font-size: 20px; padding-right: 20px; }
+.kiosk-app .product-bottom strong { font-size: 28px; }
+.kiosk-app .product-bottom small { display: inline; margin-left: 6px; font-size: 12px; }
+.product-add { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%; background: #f4c34f; color: #263b46; }
+.kiosk-app .product-count { border-radius: 20px; top: 8px; right: 8px; }
+.kiosk-app .cart-panel { border: 0; border-radius: 20px; padding: 24px; box-shadow: 0 4px 24px #204d630a; }
+.kiosk-app .cart-panel .section-title { background: white; margin: -4px 0 0; padding: 0 0 16px; flex-wrap: wrap; gap: 8px; }
+.kiosk-app .cart-panel .section-title h2 { font-size: 18px; }
+.kiosk-app .cart-clear { margin-left: auto; }
+.kiosk-app .cart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 0; font-size: 14px; }
+.kiosk-app .cart-empty strong { font-size: 18px; color: #204d63; }
+.kiosk-app .cart-line { flex-wrap: wrap; padding: 16px 0; }
+.kiosk-app .cart-line h3 { font-size: 16px; }
+.kiosk-app .cart-line .stepper { margin-left: auto; }
+.kiosk-app .stepper button { min-width: 44px; min-height: 44px; border-radius: 50%; }
+.kiosk-app .cart-total { background: white; margin: 16px 0; padding: 16px 0 0; border-bottom: 0; }
+.kiosk-app .cart-panel > .wide { border-radius: 12px; }
+.kiosk-cart-hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+.kiosk-app .order-confirm { width: 100%; max-width: 800px; border: 0; border-radius: 24px; padding: 32px; }
+.kiosk-app .order-confirm h2 { font-size: 28px; margin-bottom: 12px; }
+.kiosk-app .order-confirm .detail-items { margin-top: 24px; font-size: 18px; }
+.kiosk-app .payment-actions button { min-height: 64px; border-radius: 12px; }
+.kiosk-app .receipt, .kiosk-app .kiosk-closed { border: 0; border-radius: 24px; background: white; }
+@media (max-width: 760px) {
+  .kiosk-app .main { padding-top: 16px; }
+  .kiosk-welcome { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .kiosk-welcome p, .kiosk-payment-note { font-size: 13px; }
+  .kiosk-steps { gap: 12px; margin-bottom: 16px; }
+  .kiosk-steps li { gap: 5px; font-size: 11px; }
+  .kiosk-steps li > span { width: 23px; height: 23px; }
+  .kiosk-app .kiosk-layout { gap: 20px; }
+  .kiosk-app .product-info { padding: 14px; }
+  .kiosk-app .product-name { font-size: 18px; }
+  .kiosk-app .product-bottom strong { font-size: 24px; }
+  .kiosk-app .cart-panel { padding: 20px; }
+  .kiosk-app .order-confirm { padding: 20px; }
+  .kiosk-app .order-confirm h2 { font-size: 24px; }
 }
