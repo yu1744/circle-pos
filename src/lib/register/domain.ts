@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { toCsv } from "@/lib/csv";
 import { staffTokenSchema } from "@/lib/staff/domain";
-import type { Order, RegisterEvent, RegisterSession } from "@/types/order";
+import type { Order, RegisterEvent, RegisterSession, SessionSummary } from "@/types/order";
+import { TAX_RATES, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
+import { businessDate } from "@/lib/orders/domain";
 
 /** 日本円の金種。点検・精算ではこの順に枚数を入力する。 */
 export const DENOMINATIONS = [10000, 5000, 2000, 1000, 500, 100, 50, 10, 5, 1] as const;
@@ -66,8 +68,76 @@ export function squareCheck(session: Pick<RegisterSession, "squareSales">, repor
 const yen = (amount: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(amount);
 const signed = (amount: number) => amount === 0 ? yen(0) : `${amount > 0 ? "+" : "−"}${yen(Math.abs(amount))}`;
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
-/** 精算レポートの項目と値。画面のレポートとレシートプリンタの印刷で同じものを使う。 */
+/**
+ * 営業の売上の内訳を作る。paid はこの営業で会計した注文（あとで取り消したものも含む）、refunded はこの営業で会計を取り消した注文。
+ * 取消は取り消した営業で差し引く（会計した営業の売上はそのまま）。金額・件数・点数・税・商品別は、取消の分を差し引いた値にする。
+ */
+export function summarizeSession(paid: Order[], refunded: Order[], openedAt: number): SessionSummary {
+  const sign = (list: Order[], value: (o: Order) => number) => list.reduce((sum, o) => sum + value(o), 0);
+  const gross = sign(paid, o => o.subtotal ?? subtotalOf(o.items)), discount = sign(paid, o => o.discountAmount ?? 0);
+  const sales = sign(paid, o => o.totalAmount), refunds = sign(refunded, o => o.totalAmount), net = sales - refunds;
+  const count = paid.length - refunded.length;
+  const quantity = (o: Order) => o.items.reduce((sum, i) => sum + i.quantity, 0);
+  const taxes = new Map(TAX_RATES.map(rate => [rate as number, { rate: rate as number, amount: 0, tax: 0 }]));
+  const products = new Map<string, { name: string; quantity: number; amount: number }>();
+  for (const [list, k] of [[paid, 1], [refunded, -1]] as const) for (const o of list) {
+    for (const t of taxBreakdown(o.items, o.discountAmount ?? 0)) { const sum = taxes.get(t.rate)!; sum.amount += k * t.amount; sum.tax += k * t.tax; }
+    for (const i of o.items) { const p = products.get(i.productId) ?? { name: i.name, quantity: 0, amount: 0 }; p.quantity += k * i.quantity; p.amount += k * i.price * i.quantity; products.set(i.productId, p); }
+  }
+  const method = (m: "cash" | "square") => ({ method: m, count: paid.filter(o => o.paymentMethod === m).length - refunded.filter(o => o.paymentMethod === m).length,
+    amount: sign(paid.filter(o => o.paymentMethod === m), o => o.totalAmount) - sign(refunded.filter(o => o.paymentMethod === m), o => o.totalAmount) });
+  return {
+    businessDate: businessDate(new Date(openedAt)),
+    gross, discount, discountCount: paid.filter(o => (o.discountAmount ?? 0) > 0).length,
+    couponCount: paid.filter(o => o.couponCode).length, couponDiscount: sign(paid.filter(o => o.couponCode), o => o.discountAmount ?? 0),
+    sales, refunds, refundCount: refunded.length, net,
+    count, items: sign(paid, quantity) - sign(refunded, quantity), average: count > 0 ? Math.round(net / count) : 0,
+    methods: [method("cash"), method("square")],
+    taxes: [...taxes.values()].filter(t => t.amount !== 0).sort((a, b) => b.rate - a.rate),
+    products: [...products.values()].filter(p => p.quantity !== 0 || p.amount !== 0).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
+  };
+}
+const METHOD_NAMES = { cash: "現金", square: "Square" } as const;
+/** 精算番号の表示（No.0001）。 */
+export const closeNumberLabel = (value: number) => `No.${String(value).padStart(4, "0")}`;
+
+/**
+ * 精算レポートの項目と値。画面のレポートとレシートプリンタの印刷で同じものを使う。値が空の行は小見出し（【…】）。
+ * 一般的な精算レポート（Z レポート）にならい、売上（割引前・割引・取消・純売上）、件数・点数・客単価、税率別、支払方法別、現金の管理、商品別の順に並べる。
+ * 売上の内訳（summary）は精算のときに作るので、この項目より前の営業は現金と Square の欄だけを出す。
+ */
 export function reportRows(session: RegisterSession): [string, string][] {
+  const s = session.summary;
+  if (!s) return legacyReportRows(session);
+  const section = (title: string): [string, string] => [`【${title}】`, ""];
+  return [
+    ["営業日", s.businessDate],
+    ...(session.closeNumber ? [["精算番号", closeNumberLabel(session.closeNumber)] as [string, string]] : []),
+    ["営業時間", `${time(session.openedAt)} 〜 ${session.closedAt ? time(session.closedAt) : ""}`],
+    ["担当者（レジ開け／精算）", `${session.openedStaffName ?? "—"} ／ ${session.closedStaffName ?? "—"}`],
+    section("売上"),
+    ["総売上（割引前）", yen(s.gross)],
+    ["割引", `${s.discountCount}件 −${yen(s.discount)}`],
+    ...(s.couponCount ? [["　うちクーポン", `${s.couponCount}件 −${yen(s.couponDiscount)}`] as [string, string]] : []),
+    ["会計取消（返金）", `${s.refundCount}件 −${yen(s.refunds)}`],
+    ["純売上（税込）", yen(s.net)],
+    ["会計件数", `${s.count}件`], ["点数", `${s.items}点`], ["客単価", yen(s.average)],
+    section("税率別"), ...(s.taxes.length ? s.taxes.map(t => [`${t.rate}%対象 ${yen(t.amount)}`, `税 ${yen(t.tax)}`] as [string, string]) : [["売上なし", "—"] as [string, string]]),
+    section("支払方法別"), ...s.methods.map(m => [`${METHOD_NAMES[m.method]}（${m.count}件）`, yen(m.amount)] as [string, string]),
+    section("現金"),
+    ["釣銭準備金", yen(session.openingFloat)], ["現金売上", yen(session.cashSales)], ["入金", yen(session.payIn)], ["出金", `−${yen(session.payOut)}`], ["現金返金", `−${yen(session.cashRefunds)}`],
+    ["理論在高", yen(session.expected ?? expectedCash(session))], ["実現金残高", yen(session.counted ?? 0)], ["過不足", signed(session.difference ?? 0)],
+    ["繰越準備金", yen(session.carryOver ?? 0)], ["銀行預入金", yen(session.deposit ?? 0)],
+    section("Square"),
+    ["Square売上", yen(session.squareSales)],
+    ["Square売上（アプリで確認）", typeof session.squareReported === "number" ? yen(session.squareReported) : "未入力"], ["Square差額", typeof session.squareDifference === "number" ? signed(session.squareDifference) : "—"],
+    section("取消"),
+    ["未会計の注文取消", `${session.voidCount ?? 0}件 ${yen(session.voidAmount ?? 0)}`],
+    section("商品別"), ...(s.products.length ? s.products.map(p => [`${p.name} ×${p.quantity}`, yen(p.amount)] as [string, string]) : [["売上なし", "—"] as [string, string]]),
+  ];
+}
+/** 売上の内訳を作る前の営業の精算レポート（現金と Square の欄だけ）。 */
+function legacyReportRows(session: RegisterSession): [string, string][] {
   return [
     ["営業時間", `${time(session.openedAt)} 〜 ${session.closedAt ? time(session.closedAt) : ""}`],
     ["担当者（レジ開け／精算）", `${session.openedStaffName ?? "—"} ／ ${session.closedStaffName ?? "—"}`],
@@ -101,6 +171,19 @@ export const emptySession = { cashSales: 0, cashRefunds: 0, payIn: 0, payOut: 0,
 
 const EVENT_NAMES: Record<RegisterEvent["type"], string> = { open: "レジ開け", "pay-in": "入金", "pay-out": "出金", check: "点検", close: "精算", refund: "会計取消（返金）" };
 const jst = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(at);
+/** 精算レポートの CSV の、売上の内訳の部分（内訳を作る前の営業は出さない）。 */
+function summaryCsv(session: RegisterSession): (string | number)[][] {
+  const s = session.summary;
+  if (!s) return [];
+  return [
+    ["営業日", s.businessDate, "精算番号", session.closeNumber ? closeNumberLabel(session.closeNumber) : ""],
+    ["総売上（割引前）", "割引", "割引件数", "うちクーポン", "クーポン件数", "会計取消（返金）", "取消件数", "純売上（税込）", "会計件数", "点数", "客単価"],
+    [s.gross, -s.discount, s.discountCount, -s.couponDiscount, s.couponCount, -s.refunds, s.refundCount, s.net, s.count, s.items, s.average], [],
+    ["税率", "対象額（税込・割引後）", "消費税額"], ...s.taxes.map(t => [`${t.rate}%`, t.amount, t.tax]), [],
+    ["支払方法", "件数", "金額"], ...s.methods.map(m => [METHOD_NAMES[m.method], m.count, m.amount]), [],
+    ["商品名", "販売数", "売上（割引前）"], ...s.products.map(p => [p.name, p.quantity, p.amount]), [],
+  ];
+}
 /** 精算レポートのCSV。集計・金種・その営業の記録を1つのファイルにまとめる。 */
 export function sessionCsv(session: RegisterSession, events: RegisterEvent[]) {
   const pieces = (counts?: Record<string, number>) => DENOMINATIONS.map(d => counts?.[String(d)] ?? 0);
@@ -111,6 +194,7 @@ export function sessionCsv(session: RegisterSession, events: RegisterEvent[]) {
     ["釣銭準備金", "現金売上", "入金", "出金", "現金返金", "理論在高", "実現金残高", "過不足", "繰越準備金", "銀行預入金", "Square売上", "売上合計", "会計件数", "取消件数", "未会計取消件数", "未会計取消金額", "Square売上（アプリで確認）", "Square差額"],
     [session.openingFloat, session.cashSales, session.payIn, session.payOut, session.cashRefunds, session.expected ?? expectedCash(session), session.counted ?? "", session.difference ?? "", session.carryOver ?? "", session.deposit ?? "",
       session.squareSales, session.cashSales + session.squareSales - session.cashRefunds, session.salesCount, session.refundCount, session.voidCount ?? 0, session.voidAmount ?? 0, session.squareReported ?? "", session.squareDifference ?? ""], [],
+    ...summaryCsv(session),
     ["金種", ...DENOMINATIONS.map(String)], ["レジ開けの枚数", ...pieces(session.openingDenominations)], ["精算の枚数", ...pieces(session.denominations)], [],
     ["日時（日本時間）", "内容", "金額", "過不足", "呼出番号", "理由", "担当者"],
     ...[...events].sort((a, b) => a.createdAt - b.createdAt).map(e => [jst(e.createdAt), EVENT_NAMES[e.type], e.type === "pay-out" || e.type === "refund" ? -e.amount : e.amount, e.difference ?? "", e.callNumber ?? "", e.reason ?? "", e.staffName ?? ""]),

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DENOMINATIONS, countCash, expectedCash, settle } from "../src/lib/register/domain";
+import { DENOMINATIONS, closeNumberLabel, countCash, expectedCash, reportRows, settle, summarizeSession } from "../src/lib/register/domain";
 import { allocateDiscount, discountAmount, subtotalOf, taxBreakdown } from "../src/lib/orders/tax";
 import { summarizeSales } from "../src/lib/sales/domain";
 import type { Order, OrderItem } from "../src/types/order";
@@ -142,4 +142,36 @@ test("割引の税率別の配分は、どの金額でも合計が割引額に�
     assert.equal(taxes.reduce((sum, t) => sum + t.amount, 0), subtotal - discount, `n=${n}`);
     for (const t of taxes) assert.ok(t.tax >= 0 && t.tax < t.amount || t.amount === 0, `n=${n} 税額`);
   }
+});
+
+test("精算の売上の内訳：純売上・支払方法別・税率別・件数は、レジの集計（現金売上−返金＋Square売上）と一致する", () => {
+  for (let seed = 1; seed <= 2000; seed++) {
+    const { session, orders, openedAt } = simulateDay(seed);
+    const paid = orders.filter(o => o.paymentStatus === "paid" || o.paymentStatus === "refunded"), refunded = orders.filter(o => o.paymentStatus === "refunded");
+    const s = summarizeSession(paid, refunded, openedAt);
+    assert.equal(s.net, session.cashSales - session.cashRefunds + session.squareSales, `seed=${seed} 純売上`);
+    assert.equal(s.gross - s.discount, s.sales, `seed=${seed} 割引前−割引＝売上`);
+    assert.equal(s.sales - s.refunds, s.net, `seed=${seed} 売上−取消＝純売上`);
+    assert.equal(s.methods.find(m => m.method === "cash")!.amount, session.cashSales - session.cashRefunds, `seed=${seed} 現金`);
+    assert.equal(s.methods.find(m => m.method === "square")!.amount, session.squareSales, `seed=${seed} Square`);
+    assert.equal(s.count, session.salesCount - session.refundCount, `seed=${seed} 件数`);
+    assert.equal(s.taxes.reduce((sum, t) => sum + t.amount, 0), s.net, `seed=${seed} 税率別の合計`);
+    assert.equal(s.products.reduce((sum, p) => sum + p.amount, 0), s.gross - refunded.reduce((sum, o) => sum + (o.subtotal ?? 0), 0), `seed=${seed} 商品別（割引前）`);
+    assert.equal(s.businessDate, "2026-10-19");
+  }
+});
+
+test("精算レポート：営業日・精算番号・売上・税率別・支払方法別・現金・商品別の順に出し、内訳のない以前の営業は今までどおり", () => {
+  const { session, orders, openedAt } = simulateDay(7);
+  const paid = orders.filter(o => o.paymentStatus === "paid" || o.paymentStatus === "refunded"), refunded = orders.filter(o => o.paymentStatus === "refunded");
+  const base = { ...session, id: "r1", status: "closed" as const, openedAt, openedBy: "u", closedAt: openedAt + 3_600_000 };
+  const rows = reportRows({ ...base, closeNumber: 12, summary: summarizeSession(paid, refunded, openedAt) });
+  const labels = rows.map(([label]) => label);
+  assert.deepEqual(rows.slice(0, 2), [["営業日", "2026-10-19"], ["精算番号", "No.0012"]]);
+  const order = ["【売上】", "【税率別】", "【支払方法別】", "【現金】", "【Square】", "【取消】", "【商品別】"].map(l => labels.indexOf(l));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), labels.join(","));
+  for (const label of ["総売上（割引前）", "割引", "会計取消（返金）", "純売上（税込）", "会計件数", "点数", "客単価", "理論在高", "過不足"]) assert.ok(labels.includes(label), label);
+  assert.equal(closeNumberLabel(3), "No.0003");
+  const legacy = reportRows(base).map(([label]) => label);
+  assert.ok(!legacy.includes("【売上】") && legacy.includes("売上合計"));
 });

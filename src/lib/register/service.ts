@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
-import { checkRows, checkSchema, closeBlockMessage, closeBlockers, closeReceiptRows, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
+import { checkRows, checkSchema, summarizeSession, closeBlockMessage, closeBlockers, closeReceiptRows, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
 import type { Order, RegisterSession, RegisterState } from "@/types/order";
 
 const refs = () => {
@@ -102,15 +102,23 @@ export async function closeRegister(uid: string, input: unknown) {
     if (blockers.total) throw new HttpError(409, closeBlockMessage(blockers));
     const staff = await requireStaff(tx, staffToken, { manager: true });
     const print = await printerAvailable(tx);
+    // 売上の内訳（精算レポートの売上の項目）。この営業で会計した注文と、この営業で取り消した注文から作る。
+    const [paid, refunded] = await Promise.all([
+      tx.get(db.collection("orders").where("paidSessionId", "==", sessionRef.id)),
+      tx.get(db.collection("orders").where("refundSessionId", "==", sessionRef.id)),
+    ]);
+    const summary = summarizeSession(paid.docs.map(doc => ({ ...doc.data(), id: doc.id }) as Order), refunded.docs.map(doc => ({ ...doc.data(), id: doc.id }) as Order), session.openedAt);
+    // 精算番号は通し番号（戻らない）。精算の抜けがないかを、番号の連続で確かめられるようにする。
+    const closeNumber = (data.closeCount ?? 0) + 1;
     let result;
     let square;
     try { result = settle(session, denominations, carryOver); square = squareCheck(session, squareReported); } catch (e) { throw new HttpError(400, (e as Error).message); }
     const now = Date.now();
-    tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square });
+    tx.update(sessionRef, { status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square, closeNumber, summary });
     tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, ...square, createdAt: now, createdBy: uid, ...staff });
-    audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit, squareSales: session.squareSales, ...square } });
-    tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, updatedAt: now });
-    const closed = { id: sessionRef.id, ...session, status: "closed" as const, closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square };
+    audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { closeNumber, netSales: summary.net, counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit, squareSales: session.squareSales, ...square } });
+    tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, closeCount: closeNumber, updatedAt: now });
+    const closed = { id: sessionRef.id, ...session, status: "closed" as const, closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square, closeNumber, summary };
     // 精算のレシート。プリンタが使えないときは、精算後に開くレポートから端末の印刷で出す。
     if (print) enqueue(tx, { kind: "report", data: { storeName: storeName(), title: "精算レポート", rows: closeReceiptRows(closed), printedAt: now } });
     return { ...closed, printed: print };

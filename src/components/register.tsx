@@ -362,7 +362,10 @@ function EventList({ events }: { events: RegisterEvent[] }) {
 }
 
 function SessionReport({ session }: { session: RegisterSession }) {
-  return <table className="management-table"><tbody>{closeReceiptRows(session).map(([label, value], i) => <tr key={`${label}-${i}`}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>;
+  // 値が空の行は小見出し（売上・税率別・現金など）。
+  return <table className="management-table"><tbody>{closeReceiptRows(session).map(([label, value], i) => value === ""
+    ? <tr key={`${label}-${i}`} className="report-section"><th colSpan={2}>{label.replace(/^【(.*)】$/, "$1")}</th></tr>
+    : <tr key={`${label}-${i}`}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>;
 }
 
 /** 精算履歴。行を押すと精算レポート（印刷・CSV付き）をダイアログで開く。 */
