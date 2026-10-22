@@ -11,15 +11,20 @@ type Gray = { width: number; height: number; light: Float64Array };
 /**
  * 作る画像。crop は元の画像から切り出す範囲（ピクセル）。width は仕上がりの幅（8の倍数）。
  * group が同じものは同じ倍率で縮める（width は一番幅の広いものに使い、ほかは中身の幅に合わせる）。段ごとにロゴの大きさがそろう。
+ * gamma は 1 より大きいと中間の色を濃くする（薄い色の多いロゴが、白黒にしたときに飛ばないように）。
  */
-type Part = { name: string; source: string; crop?: { x: number; y: number; width: number; height: number }; width: number; mode: "threshold" | "dither"; group?: string };
+type Part = { name: string; source: string; crop?: { x: number; y: number; width: number; height: number }; width: number; mode: "threshold" | "dither"; group?: string; gamma?: number };
 type Output = { file: string; comment: string; parts: Part[]; exportName: string; single: boolean };
 
 const OUTPUTS: Output[] = [
   {
-    file: "src/lib/printer/logo.ts", exportName: "RECEIPT_LOGO", single: true,
-    comment: "レシートの先頭に印刷するロゴ。幅 320 ドット（約40mm。58mm 紙の印字幅 420 ドットにも収まる）。",
-    parts: [{ name: "logo", source: "assets/solalabs-logo.png", width: 320, mode: "threshold" }],
+    file: "src/lib/printer/logo.ts", exportName: "RECEIPT_LOGOS", single: false,
+    comment: "レシートのロゴ。shop は先頭に印刷する店舗のロゴ（幅 256 ドット・約32mm。番号札が長くならないよう控えめにする）、\n * poweredBy は末尾の「Powered by」に添える SoLaLabs のロゴ（幅 160 ドット）。",
+    parts: [
+      // カラーで薄い緑が多いので、誤差拡散で白黒にし、中間の色を濃くして文字が飛ばないようにする。
+      { name: "shop", source: "assets/shop-logo.png", width: 256, mode: "dither", gamma: 1.8 },
+      { name: "poweredBy", source: "assets/solalabs-logo.png", width: 160, mode: "threshold" },
+    ],
   },
   {
     file: "src/lib/printer/payments.ts", exportName: "PAYMENT_BRANDS", single: false,
@@ -90,8 +95,9 @@ function render(image: Gray, part: Part, box: ReturnType<typeof bounds>, scale: 
     const x0 = box.left + Math.floor(x * scale), x1 = Math.max(x0 + 1, box.left + Math.floor((x + 1) * scale)), y0 = box.top + Math.floor(y * scale), y1 = Math.max(y0 + 1, box.top + Math.floor((y + 1) * scale));
     let sum = 0, count = 0;
     for (let sy = y0; sy < Math.min(y1, image.height); sy++) for (let sx = x0; sx < Math.min(x1, image.width, box.right + 1); sx++) { sum += at(sx, sy); count++; }
-    const value = count ? sum / count : 255;
-    small[y * width + x + offset] = part.mode === "dither" && value >= TRIM ? 255 : value;
+    const average = count ? sum / count : 255;
+    const value = part.gamma ? 255 * Math.pow(average / 255, part.gamma) : average;
+    small[y * width + x + offset] = part.mode === "dither" && average >= TRIM ? 255 : value;
   }
   const bytesPerRow = width / 8, raster = Buffer.alloc(bytesPerRow * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
