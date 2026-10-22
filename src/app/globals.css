@@ -1189,3 +1189,21 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .kiosk-app .order-confirm { padding: 20px; }
   .kiosk-app .order-confirm h2 { font-size: 24px; }
 }
+/* スマホの決済待機画面。待機中は静かに、依頼が届いたら番号札と金額を大きく出し、ボタンを指の届く下に置く。 */
+.pay-terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: white; border: 1px solid var(--line); text-align: center; overflow: hidden auto; }
+.pay-waiting h2 { font-size: 24px; }
+.pay-waiting p { max-width: 28em; color: var(--muted); line-height: 1.7; }
+.pay-waiting-mark { display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); animation: pay-breathe 2.4s ease-in-out infinite; }
+@keyframes pay-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.06); opacity: .75; } }
+.pay-request { justify-content: flex-start; animation: done-rise .35s ease-out both; }
+.pay-request h2.fuda { font-size: 56px; line-height: 1.15; }
+.pay-amount { font-size: clamp(44px, 12vw, 72px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pay-items { width: min(100%, 420px); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.pay-items li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.pay-start { width: min(100%, 420px); min-height: 72px; margin-top: auto; font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .pay-waiting-mark, .pay-request { animation: none; } }
+/* PC の受付・会計：スマホへ送った決済の待ち */
+.relay-status { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 14px; border: 1px solid #b9cfe4; border-left: 4px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
+.relay-status > div { display: grid; gap: 2px; }
+.relay-status span { font-size: 13px; color: var(--muted); }
+.relay-status > button { min-height: 44px; padding: 6px 12px; }

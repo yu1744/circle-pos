@@ -14,6 +14,7 @@ import { PickupMonitor } from "../src/components/monitor";
 import { DeviceSettingsManager } from "../src/components/devices";
 import { WaitStatusView } from "../src/components/wait-status";
 import { CouponManager } from "../src/components/coupons";
+import { PaymentTerminal } from "../src/components/payment-terminal";
 import { CASHIER_SCREENS } from "../src/lib/screens";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
@@ -683,4 +684,37 @@ test("受付・会計（QR が読めないときはクーポンのコードを�
   await check(page, "cashier-coupon-entry");
   await dialog.getByRole("button", { name: "クーポンを使う" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+test("決済待機（スマホ）", async ({ mount, page }) => {
+  const now = Date.now();
+  await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [] } satisfies Fixtures });
+  await expect(page.getByRole("heading", { name: "決済待機中" })).toBeVisible();
+  await check(page, "pay-waiting", { noScroll: true });
+});
+test("決済待機（スマホに依頼が届く）", async ({ mount, page }) => {
+  const now = Date.now();
+  await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [
+    { id: "r1", orderId: "o2", callNumber: "A-02", amount: 1200, items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], status: "waiting", createdAt: now, staffName: "佐藤" },
+    { id: "r0", orderId: "o9", callNumber: "A-09", amount: 400, items: [{ name: "焼きそば", quantity: 1 }], status: "waiting", createdAt: now - 10 * 60_000, staffName: "佐藤" },
+  ] } satisfies Fixtures });
+  await expect(page.getByRole("heading", { name: "A-02" })).toBeVisible();
+  await expect(page.getByText("￥1,200")).toBeVisible();
+  await expect(page.getByText(/ほかに/), "5分を過ぎた依頼は出さない").toHaveCount(0);
+  await check(page, "pay-request");
+  // PC など Square POS アプリを開けない端末では始めない（テストのブラウザは PC 扱い）。
+  if (!phone()) {
+    await page.getByRole("button", { name: "Squareで決済" }).click();
+    await expect(page.getByText(/この端末では Square POS アプリを開けません/)).toBeVisible();
+  }
+});
+test("受付・会計（PCでSquareを選ぶとスマホへ送る）", async ({ mount, page }) => {
+  test.skip(phone(), "スマートフォン幅は Square POS アプリを直接開く端末として扱う");
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState,
+    relays: [{ id: "relay1", orderId: "o2", callNumber: "A-02", amount: 400, items: [], status: "waiting", createdAt: Date.now() }], responses: { "/api/payment-relays": { relayId: "relay1" } } } satisfies Fixtures });
+  await page.getByRole("button", { name: /A-02/ }).first().click();
+  await page.getByRole("button", { name: "Squareで決済（スマホへ送る）" }).click();
+  await expect(page.getByText("スマホの決済待機画面に送りました")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Squareで決済|現金でお会計/ }), "送っている間は会計のボタンの代わりに案内を出す").toHaveCount(0);
+  await check(page, "cashier-relay", { noScroll: true });
+  await page.getByRole("button", { name: "取り消す" }).click();
 });

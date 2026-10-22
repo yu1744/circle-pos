@@ -51,6 +51,11 @@ service cloud.firestore {
       allow read: if roleIn(['cashier']);
       allow write: if false;
     }
+    // PC の受付・会計からスマホの「決済待機」画面へ送る Square 決済の依頼（呼出番号・金額・品目・担当者）。書き込みはサーバー経由。
+    match /paymentRelays/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
