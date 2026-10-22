@@ -349,7 +349,7 @@ test("セルフ注文（操作がないと最初に戻る）", async ({ mount, p
   await expect(page.getByRole("dialog", { name: "ご注文を続けますか？" })).toBeVisible();
   await page.clock.fastForward(16_000);
   await expect(page.locator(".product-grid")).toBeVisible();
-  await expect(page.locator(".cart-empty")).toContainText("何にしましょうか？");
+  await expect(page.getByText("商品が選択されていません。")).toBeVisible();
   await expect(page.locator(".cart-line")).toHaveCount(0);
 });
 test("調理管理（品目の合計と遅れている伝票）", async ({ mount, page }) => {
