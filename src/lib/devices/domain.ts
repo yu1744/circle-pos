@@ -13,23 +13,31 @@ export const deviceSettingsOf = (data: Partial<DeviceSettings> | undefined): Dev
 export const deviceSettingsSchema = z.object({ printer: z.boolean(), qrReader: z.boolean(), staffToken: staffTokenSchema });
 
 /**
- * 番号札の QR の中身。お客様がスマートフォンで読むと待ち状況のページ（/wait/KRC<注文ID>）が開き、
- * レジの QR リーダーで読むとその注文が選ばれる。
+ * 番号札の QR の中身。お客様がスマートフォンで読むと待ち状況のページ（/wait/A-09-KRC<注文ID>）が開き、
+ * レジの QR リーダーで読むと、呼出番号（A-09）と注文IDを取り出してその注文を選ぶ。
  * リーダーはキーボードとして文字を送るので、配列の違い（JIS／US）で「:」などが変わっても読めるよう、
- * 末尾の「KRC＋英数字の注文ID」だけを使う。APP_ORIGIN がないときは URL にせず KRC＋注文ID だけにする。
+ * 末尾の「呼出番号-KRC＋英数字の注文ID」だけを使う（英数字と「-」は配列が違っても変わらない）。
+ * APP_ORIGIN がないときは URL にせず「A-09-KRC＋注文ID」だけにする。呼出番号を渡さないときは以前の形（KRC＋注文ID）。
  */
-export const ticketQr = (orderId: string, origin = "") => origin ? `${origin.replace(/\/$/, "")}/wait/KRC${orderId}` : `KRC${orderId}`;
+export const ticketQr = (orderId: string, origin = "", callNumber = "") => {
+  const ticket = `${callNumber ? `${callNumber}-` : ""}KRC${orderId}`;
+  return origin ? `${origin.replace(/\/$/, "")}/wait/${ticket}` : ticket;
+};
 export function orderIdFromQr(text: string) {
   const match = text.trim().match(/KRC([A-Za-z0-9]{1,128})$/i);
   return match ? match[1] : null;
 }
 
 /**
- * 呼出番号だけの QR（「A-01」「A01」「01」）。番号の数字を返す（A-01 なら 1）。番号札の QR・ほかの文字は null。
- * 番号札を印刷していないときに、呼出番号を QR にした札を使う場合のため。
+ * QR から呼出番号の数字を取り出す（A-09 なら 9）。番号札の QR（URL）と、呼出番号だけの QR（「A-01」「A01」「01」）を読む。
+ * 以前の番号札（KRC＋注文IDだけ）やほかの文字は null。
  */
 export function callNumberFromQr(text: string) {
-  const match = text.trim().match(/^(?:[A-Za-z]-?)?(\d{1,4})$/);
+  const value = text.trim();
+  // 番号札の QR（…/wait/A-09-KRC<注文ID>）からは、末尾の呼出番号を取り出す。
+  const ticket = value.match(/(?:^|[^A-Za-z0-9])[A-Za-z]-?(\d{1,4})-KRC[A-Za-z0-9]{1,128}$/);
+  if (ticket) return Number(ticket[1]);
+  const match = value.match(/^(?:[A-Za-z]-?)?(\d{1,4})$/);
   return match ? Number(match[1]) : null;
 }
 /**

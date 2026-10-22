@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, jobXml, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
+import { columns, jobXml, logoKeyOf, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
+import { RECEIPT_LOGO } from "../src/lib/printer/logo";
 
 const ticket = { callNumber: "A-25", createdAt: Date.parse("2026-10-19T12:00:00+09:00"), items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], waitMinutes: 12, storeName: "模擬店<A&B>" };
 test("番号札には呼出番号を大きく、品目・待ち時間・注意書きを入れて最後にカットする", () => {
@@ -103,4 +104,59 @@ test("QR リーダーのキーは、日本語入力がオン（key が Process�
   assert.equal(scannedChar({ key: "Process", code: "Minus", shiftKey: false }), "-");
   assert.equal(scannedChar({ key: "Shift", code: "ShiftLeft", shiftKey: true }), null, "Shift だけでは文字にしない");
   assert.equal(scannedChar({ key: "Enter", code: "Enter", shiftKey: false }), null);
+});
+test("番号札の QR は、待ち状況ページの URL に呼出番号と注文IDを入れ、レジでは両方を取り出せる", () => {
+  const id = "0123456789abcdef";
+  const qr = ticketQr(id, "https://pos.example.com/", "A-09");
+  assert.equal(qr, `https://pos.example.com/wait/A-09-KRC${id}`);
+  assert.equal(orderIdFromQr(qr), id);
+  assert.equal(callNumberFromQr(qr), 9);
+  assert.equal(callNumberFromQr(`https*//pos.example.com/wait/A-09-KRC${id}`), 9, "配列の違いで記号が変わっても番号を読める");
+  assert.equal(callNumberFromQr(ticketQr(id, "", "A-123")), 123, "APP_ORIGIN がないときも読める");
+  assert.equal(callNumberFromQr(ticketQr(id, "https://pos.example.com")), null, "以前の番号札（番号なし）は番号を持たない");
+  assert.equal(orderIdFromQr(ticketQr(id, "https://pos.example.com")), id, "以前の番号札も注文IDで読める");
+});
+test("番号札に品目ごとの金額と合計（お受け取り時に払う額）を入れる", () => {
+  const xml = ticketXml({ ...ticket, items: [{ name: "焼きそば", quantity: 2, price: 400 }, { name: "ラムネ", quantity: 1, price: 150 }], total: 950 });
+  assert.match(xml, new RegExp(`焼きそば ×2 +¥800`));
+  assert.match(xml, /ラムネ ×1 +¥150/);
+  assert.match(xml, /合計（税込） +¥950/);
+  assert.ok(!xml.includes("割引"), "割引がなければ出さない");
+  const discounted = ticketXml({ ...ticket, items: [{ name: "焼きそば", quantity: 2, price: 400 }], total: 700, discount: 100 });
+  assert.match(discounted, /小計 +¥800/);
+  assert.match(discounted, /割引 +−¥100/);
+  assert.match(discounted, /合計（税込） +¥700/);
+  for (const line of discounted.match(/>[^<]*&#10;</g) ?? []) assert.ok([...line].length < 60, "1行に収める");
+});
+test("レシートは、ロゴ（登録していれば）か店名、白黒反転の帯、本文、店名と日時の順にそろえる", () => {
+  const xml = reportXml({ storeName: "模擬店", title: "点検レポート", rows: [["過不足", "−¥100"], ["数えた金種", ""], ["¥1,000 × 3枚", "¥3,000"], ["【税率別】", ""]], printedAt: Date.parse("2026-10-19T21:00:00+09:00") });
+  assert.match(xml, /<text lang="ja" smooth="true" em="true" dw="true" dh="true">模擬店&#10;/, "ロゴがなければ店名を大きく");
+  assert.match(xml, /reverse="true"[^>]*> +点検レポート +&#10;/, "帯は反転して紙の幅いっぱい");
+  assert.match(xml, /■ 数えた金種/, "値が空の行は小見出し");
+  assert.match(xml, /■ 税率別&#10;/, "【】は外す");
+  assert.ok(!xml.includes("<logo"));
+  const withLogo = ticketXml({ ...ticket, total: 950 }, { logo: [48, 49] });
+  assert.match(withLogo, /^<epos-print[^>]*><text align="center"\/><logo key1="48" key2="49"\/>/, "ロゴを先頭に出す");
+  assert.match(withLogo, /合計（税込）/);
+  assert.match(withLogo, /reverse="true"[^>]*> +呼出番号 +&#10;/);
+});
+test("ロゴのキーは「48,48」の形で、32〜126 の数字2つだけを受け付ける", () => {
+  assert.deepEqual(logoKeyOf("48,48"), [48, 48]);
+  assert.deepEqual(logoKeyOf(" 32 , 126 "), [32, 126]);
+  for (const value of [undefined, "", "48", "31,48", "48,127", "a,b", "48,48,48"]) assert.equal(logoKeyOf(value), null, String(value));
+});
+test("レポートの全角の「￥」は半角にして、桁をそろえる", () => {
+  const xml = reportXml({ storeName: "", title: "点検レポート", rows: [["釣銭準備金", "￥30,000"]], printedAt: 0 });
+  assert.ok(xml.includes(columns("釣銭準備金", "¥30,000")));
+  assert.ok(!xml.includes("￥"));
+});
+test("ロゴ画像は白黒の点の画像として先頭に印刷し、プリンタに登録したロゴがあればそちらを優先する", () => {
+  assert.equal(RECEIPT_LOGO.width % 8, 0, "1行をバイト単位で送るため、幅は8の倍数");
+  assert.equal(Buffer.from(RECEIPT_LOGO.data, "base64").length, RECEIPT_LOGO.width / 8 * RECEIPT_LOGO.height, "データの量が幅×高さと合う");
+  const xml = reportXml({ storeName: "模擬店", title: "精算レポート", rows: [], printedAt: 0 }, { image: RECEIPT_LOGO });
+  assert.match(xml, new RegExp(`^<epos-print[^>]*><text align="center"/><image width="${RECEIPT_LOGO.width}" height="${RECEIPT_LOGO.height}" color="color_1" mode="mono">[A-Za-z0-9+/=]+</image>`));
+  assert.ok(!xml.includes('dw="true" dh="true">模擬店'), "ロゴがあれば先頭に店名を大きく出さない");
+  assert.match(xml, /模擬店&#10;<\/text><feed line="3"\/>/, "店名は下部に出す");
+  const nv = reportXml({ storeName: "", title: "精算レポート", rows: [], printedAt: 0 }, { logo: [48, 48], image: RECEIPT_LOGO });
+  assert.ok(nv.includes('<logo key1="48" key2="48"/>') && !nv.includes("<image"), "登録したロゴを優先");
 });

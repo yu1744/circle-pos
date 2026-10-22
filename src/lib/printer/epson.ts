@@ -3,7 +3,11 @@
  * プリンタは GetRequest で印刷するものを取りに来て、印刷後に SetResponse で結果を送ってくる。
  * ここはサーバー・テストの両方から使う純粋な関数だけを置く。
  */
-export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number }[]; waitMinutes: number | null; storeName: string; qr?: string };
+/**
+ * 番号札。price は単価（以前の印刷予約にはないので省略できる）。total を渡すと、品目の金額と合計（お受け取り時に払う額）を印字する。
+ * discount は割引額（再印刷で割引を設定していたとき）。
+ */
+export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName: string; qr?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
   storeName: string; registrationNumber: string; to: string; note: string; reissue: boolean;
@@ -21,32 +25,6 @@ const NEWLINE = "&#10;";
 const yen = (amount: number) => `${amount < 0 ? "−" : ""}¥${Math.abs(amount).toLocaleString("ja-JP")}`;
 const jst = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(at);
 
-/** 番号札の ePOS-Print XML。呼出番号を大きく、品目と注意書きを添えて、最後に用紙をカットする。 */
-export function ticketXml(ticket: TicketData) {
-  const lines: string[] = [];
-  const text = (value: string, attrs = "") => lines.push(`<text lang="ja" smooth="true"${attrs}>${escape(value)}${NEWLINE}</text>`);
-  lines.push('<text align="center"/>');
-  if (ticket.storeName) text(ticket.storeName, ' dw="false" dh="false"');
-  text("呼出番号", ' dw="true" dh="true"');
-  lines.push(`<text width="5" height="5" em="true">${escape(ticket.callNumber)}${NEWLINE}</text>`);
-  lines.push('<text width="1" height="1" em="false"/>');
-  text(jst(ticket.createdAt));
-  lines.push('<feed line="1"/>');
-  lines.push('<text align="left"/>');
-  for (const item of ticket.items) text(`${item.name}  ×${item.quantity}`);
-  lines.push('<feed line="1"/>');
-  lines.push('<text align="center"/>');
-  if (ticket.waitMinutes !== null) text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
-  text("番号が呼ばれたら受付へお越しください");
-  text("お会計は商品のお受け取り時です", ' em="true"');
-  lines.push('<text em="false"/>');
-  // 受付の QR リーダーで読むと、その注文が選ばれる。
-  if (ticket.qr) { lines.push('<feed line="1"/>'); lines.push(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
-  lines.push('<feed line="3"/>');
-  lines.push('<cut type="feed"/>');
-  return document(lines);
-}
-
 const document = (lines: string[]) => `<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">${lines.join("")}</epos-print>`;
 /** 80mm 紙・フォントAの1行の幅（半角48文字）。半角（ASCII・¥・半角カナ）以外は、×なども含めて全角の2文字分として数える。 */
 export const LINE_WIDTH = 48;
@@ -56,88 +34,161 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
   const gap = width - widthOf(label) - widthOf(value);
   return gap >= 1 ? label + " ".repeat(gap) + value : label + "\n" + " ".repeat(Math.max(0, width - widthOf(value))) + value;
 }
-function writer() {
+/**
+ * 印刷のオプション。logo はプリンタに登録した NV ロゴのキー（key1, key2）、image はアプリに入れたロゴ画像（src/lib/printer/logo.ts）。
+ * どのレシートも先頭にロゴを出す。優先はプリンタに登録したロゴ（送る量が少ない）→ ロゴ画像 → 店名。
+ */
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null };
+/** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
+export type RasterImage = { width: number; height: number; data: string };
+/** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
+export function logoKeyOf(value: string | undefined): [number, number] | null {
+  const match = value?.trim().match(/^(\d{2,3})\s*,\s*(\d{2,3})$/);
+  if (!match) return null;
+  const keys = [Number(match[1]), Number(match[2])] as [number, number];
+  return keys.every(k => k >= 32 && k <= 126) ? keys : null;
+}
+
+/**
+ * レシートの共通の型。上から「ロゴ（なければ店名）→ 白黒反転の帯に文書の名前 → 本文 → 店名と日時」の順にそろえる。
+ * 帯は画面上部の藍の帯（暖簾）と対になるもので、どの紙かを遠目にも分かるようにする。
+ * 区切りは「=」で文書の始まり・終わり、「-」で本文の中の区切りに使い分ける。
+ */
+function writer(options: PrintOptions = {}) {
   const lines: string[] = [];
+  const raw = (value: string) => lines.push(value);
   const text = (value: string, attrs = "") => { for (const line of value.split("\n")) lines.push(`<text lang="ja" smooth="true"${attrs}>${escape(line)}${NEWLINE}</text>`); };
-  const rule = () => text("-".repeat(LINE_WIDTH));
-  return { lines, text, rule, align: (value: "left" | "center" | "right") => lines.push(`<text align="${value}"/>`) };
+  const reset = () => raw('<text reverse="false" ul="false" em="false" dw="false" dh="false"/>');
+  const align = (value: "left" | "center" | "right") => raw(`<text align="${value}"/>`);
+  const rule = (char: "-" | "=" = "-") => text(char.repeat(LINE_WIDTH));
+  const feed = (count = 1) => raw(`<feed line="${count}"/>`);
+  return {
+    lines, raw, text, rule, align, feed, reset,
+    /** ロゴ（プリンタに登録したもの、なければロゴ画像）か店名。 */
+    header(storeName: string) {
+      align("center");
+      if (options.logo) { raw(`<logo key1="${options.logo[0]}" key2="${options.logo[1]}"/>`); feed(); }
+      else if (options.image) { raw(`<image width="${options.image.width}" height="${options.image.height}" color="color_1" mode="mono">${options.image.data}</image>`); feed(); }
+      else if (storeName) { text(storeName, ' em="true" dw="true" dh="true"'); reset(); feed(); }
+    },
+    /** 白黒反転の帯。横倍角なので、24桁に左右の空白で埋めて紙の幅いっぱいにする。 */
+    band(title: string) {
+      align("center");
+      const pad = Math.max(0, LINE_WIDTH / 2 - widthOf(title));
+      text(" ".repeat(Math.floor(pad / 2)) + title + " ".repeat(Math.ceil(pad / 2)), ' reverse="true" em="true" dw="true" dh="true"');
+      reset(); feed();
+    },
+    /** 本文の小見出し。前に1行あけ、太字で区切る。 */
+    section(title: string) { align("left"); feed(); text(`■ ${title}`, ' em="true"'); reset(); },
+    /** 合計など、いちばん大事な金額。縦倍角・太字で、項目と金額を左右に並べる。 */
+    total(label: string, value: string) { align("left"); text(columns(label, value), ' em="true" dh="true"'); reset(); },
+    /** 下部。店名と日時をそろえる（ロゴを出したときも、発行元が分かるよう店名を入れる）。 */
+    footer(storeName: string, label: string, at: number) {
+      align("left"); rule("=");
+      text(columns(label, jst(at)));
+      if (storeName) { align("center"); text(storeName); }
+    },
+    end() { feed(3); raw('<cut type="feed"/>'); return document(lines); },
+  };
+}
+
+/** 番号札。呼出番号を大きく、品目・金額・合計と待ち時間の目安を添え、最後に待ち状況ページの QR を印字してカットする。 */
+export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(ticket.storeName);
+  w.band("呼出番号");
+  w.raw(`<text width="5" height="5" em="true">${escape(ticket.callNumber)}${NEWLINE}</text>`);
+  w.raw('<text width="1" height="1" em="false"/>');
+  w.text(`ご注文 ${jst(ticket.createdAt)}`);
+  w.align("left"); w.rule("=");
+  if (ticket.total === undefined) for (const item of ticket.items) w.text(`${item.name}  ×${item.quantity}`);
+  else {
+    // 品目ごとに数量と金額、最後にお受け取り時に払う合計。
+    for (const item of ticket.items) w.text(columns(`${item.name} ×${item.quantity}`, item.price === undefined ? "" : yen(item.price * item.quantity)));
+    w.rule();
+    if (ticket.discount) { w.text(columns("小計", yen(ticket.total + ticket.discount))); w.text(columns("割引", yen(-ticket.discount))); }
+    w.total("合計（税込）", yen(ticket.total));
+  }
+  w.rule("=");
+  w.align("center");
+  if (ticket.waitMinutes !== null) w.text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
+  w.text("番号が呼ばれたら受付へお越しください");
+  w.text("お会計は商品のお受け取り時です", ' em="true"');
+  w.reset();
+  // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
+  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
+  return w.end();
 }
 
 /** 領収書（適格簡易請求書の記載事項：発行者名・登録番号・取引日・品目・税率ごとの対象額と税額）。 */
-export function receiptXml(r: ReceiptData) {
-  const { lines, text, rule, align } = writer();
-  align("center");
-  text(r.reissue ? "領収書（再発行）" : "領収書", ' dw="true" dh="true"');
-  lines.push('<text dw="false" dh="false"/>');
-  lines.push('<feed line="1"/>');
-  align("left");
-  text(`${r.to} 様`, ' dw="true" dh="false"');
-  lines.push('<text dw="false"/>');
-  align("center");
-  lines.push(`<text width="2" height="2" em="true">${escape(yen(r.total))}${NEWLINE}</text>`);
-  lines.push('<text width="1" height="1" em="false"/>');
-  text("（税込）");
-  align("left");
-  text(`但し ${r.note}`);
-  text("上記正に領収いたしました");
-  rule();
-  for (const item of r.items) text(columns(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
-  rule();
-  if (r.discount > 0) { text(columns("小計", yen(r.subtotal))); text(columns(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
-  text(columns("合計", yen(r.total)), ' em="true"');
-  lines.push('<text em="false"/>');
-  for (const t of r.taxes) text(columns(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
-  if (r.items.some(i => i.reduced)) text("※は軽減税率（8%）対象です。");
-  rule();
-  text(columns("日時", jst(r.paidAt)));
-  if (r.method) text(columns("お支払い", r.method));
-  text(columns("番号", r.reference));
-  if (r.staffName) text(columns("担当", r.staffName));
-  lines.push('<feed line="1"/>');
-  text(r.storeName || "（店舗名未設定）", ' em="true"');
-  lines.push('<text em="false"/>');
-  text(`登録番号 ${r.registrationNumber || "（未設定）"}`);
-  lines.push('<feed line="3"/>');
-  lines.push('<cut type="feed"/>');
-  return document(lines);
+export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(r.storeName);
+  w.band(r.reissue ? "領収書（再発行）" : "領収書");
+  w.align("left");
+  w.text(`${r.to} 様`, ' dw="true" dh="false"');
+  w.reset();
+  w.align("center");
+  w.raw(`<text width="2" height="2" em="true">${escape(yen(r.total))}${NEWLINE}</text>`);
+  w.raw('<text width="1" height="1" em="false"/>');
+  w.text("（税込）");
+  w.align("left");
+  w.text(`但し ${r.note}`);
+  w.text("上記正に領収いたしました");
+  w.rule("=");
+  for (const item of r.items) w.text(columns(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
+  w.rule();
+  if (r.discount > 0) { w.text(columns("小計", yen(r.subtotal))); w.text(columns(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
+  w.total("合計", yen(r.total));
+  for (const t of r.taxes) w.text(columns(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+  if (r.items.some(i => i.reduced)) w.text("※は軽減税率（8%）対象です。");
+  w.rule();
+  if (r.method) w.text(columns("お支払い", r.method));
+  w.text(columns("番号", r.reference));
+  if (r.staffName) w.text(columns("担当", r.staffName));
+  w.footer("", "日時", r.paidAt);
+  w.align("center");
+  w.text(r.storeName || "（店舗名未設定）", ' em="true"');
+  w.reset();
+  w.text(`登録番号 ${r.registrationNumber || "（未設定）"}`);
+  return w.end();
 }
 
-/** 精算レポート。項目と値を1行ずつ左右に並べる。 */
-export function reportXml(r: ReportData) {
-  const { lines, text, rule, align } = writer();
-  align("center");
-  if (r.storeName) text(r.storeName);
-  text(r.title, ' dw="true" dh="true"');
-  lines.push('<text dw="false" dh="false"/>');
-  align("left");
-  rule();
-  for (const [label, value] of r.rows) text(columns(label, value));
-  rule();
-  text(columns("印刷日時", jst(r.printedAt)));
-  lines.push('<feed line="3"/>');
-  lines.push('<cut type="feed"/>');
-  return document(lines);
+/**
+ * 点検・精算・売上のレポート。項目と値を1行ずつ左右に並べる。
+ * 値が空の行は小見出し（【税率別】・数えた金種など）として、前に1行あけて太字で出す。
+ */
+export function reportXml(r: ReportData, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(r.storeName);
+  w.band(r.title);
+  w.align("left"); w.rule("=");
+  // 画面用に作った値は全角の「￥」なので、桁をそろえるため半角の「¥」にする。
+  const half = (value: string) => value.replace(/￥/g, "¥");
+  for (const [label, value] of r.rows) {
+    if (value === "") w.section(half(label).replace(/^【(.*)】$/, "$1"));
+    else w.text(columns(half(label), half(value)));
+  }
+  w.footer(r.storeName, "印刷日時", r.printedAt);
+  return w.end();
 }
 
-/** テスト印刷。機器設定の画面から、つながっているかを確かめるのに使う。 */
-export function testXml({ storeName, requestedAt }: { storeName: string; requestedAt: number }) {
-  const { lines, text, align } = writer();
-  align("center");
-  text("テスト印刷", ' dw="true" dh="true"');
-  lines.push('<text dw="false" dh="false"/>');
-  if (storeName) text(storeName);
-  text(jst(requestedAt));
-  text("この紙が出ていれば、プリンタはつながっています。");
-  lines.push('<feed line="3"/>');
-  lines.push('<cut type="feed"/>');
-  return document(lines);
+/** テスト印刷。機器設定の画面から、つながっているか・ロゴや帯の見た目を確かめるのに使う。 */
+export function testXml({ storeName, requestedAt }: { storeName: string; requestedAt: number }, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(storeName);
+  w.band("テスト印刷");
+  w.align("center");
+  w.text("この紙が出ていれば、プリンタはつながっています。");
+  w.footer(storeName, "印刷日時", requestedAt);
+  return w.end();
 }
 
-export function jobXml(job: PrintJob) {
-  if (job.kind === "receipt") return receiptXml(job.data);
-  if (job.kind === "report") return reportXml(job.data);
-  if (job.kind === "test") return testXml(job.data);
-  return ticketXml(job.data);
+export function jobXml(job: PrintJob, options: PrintOptions = {}) {
+  if (job.kind === "receipt") return receiptXml(job.data, options);
+  if (job.kind === "report") return reportXml(job.data, options);
+  if (job.kind === "test") return testXml(job.data, options);
+  return ticketXml(job.data, options);
 }
 
 /** GetRequest への応答。印刷ジョブの ID を printjobid に入れ、結果の照合に使う。 */
