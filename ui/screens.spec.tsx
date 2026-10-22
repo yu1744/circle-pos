@@ -60,6 +60,15 @@ async function readyToScan(page: Page) {
   await expect(page.locator(".order-row, .scan-test").first()).toBeVisible();
   await page.waitForTimeout(100);
 }
+/**
+ * QR リーダーと同じ速さで文字を送る（キーのイベントを間を空けずに出して、最後に Enter）。
+ * テストを並べて動かすとキーボード入力の間隔が空き、人の入力と判定されることがあるため、読み取りそのものを確かめたいテストで使う。
+ */
+async function scan(page: Page, text: string) {
+  await page.evaluate(value => {
+    for (const key of [...value, "Enter"]) window.dispatchEvent(new KeyboardEvent("keydown", { key, code: key === "Enter" ? "Enter" : "", bubbles: true, cancelable: true }));
+  }, text);
+}
 const phone = () => test.info().project.name === "phone";
 
 test("端末メニュー", async ({ mount, page }) => {
@@ -155,15 +164,16 @@ test("割引と領収書", async ({ mount, page }) => {
   const paid = orders.find(o => o.paymentStatus === "paid")!;
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: orders.map(o => o.id === "o1" ? { ...o, subtotal: 800, discountAmount: 100, discountReason: "クーポン", totalAmount: 700 } : o), staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   const search = page.getByRole("textbox", { name: "呼出番号で検索" });
+  // 番号を入れると、その注文が開く（「01」は A-10〜A-19 もあるので、入力が止まってから開く）。
   await search.fill("01");
-  await page.getByRole("button", { name: /A-01/ }).first().click();
+  await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible({ timeout: 3_000 });
   await page.getByRole("button", { name: "割引を変更" }).click();
   await check(page, "cashier-discount-modal");
   await page.getByRole("dialog").getByRole("button", { name: "戻る" }).click();
   // スマートフォン幅では注文を選ぶと一覧が隠れるので、一覧に戻ってから探す。
   if (phone()) await page.getByRole("button", { name: "一覧に戻る" }).click();
   await search.fill(paid.callNumber.replace(/\D/g, ""));
-  await page.getByRole("button", { name: new RegExp(paid.callNumber) }).first().click();
+  await expect(page.getByRole("heading", { name: paid.callNumber })).toBeVisible({ timeout: 3_000 });
   await page.getByRole("button", { name: /領収書/ }).click();
   await check(page, "cashier-receipt");
 });
@@ -338,7 +348,8 @@ test("セルフ注文（操作がないと最初に戻る）", async ({ mount, p
   await expect(page.getByRole("dialog", { name: "ご注文を続けますか？" })).toBeVisible();
   await page.clock.fastForward(16_000);
   await expect(page.locator(".product-grid")).toBeVisible();
-  await expect(page.getByText("商品が選択されていません。")).toBeVisible();
+  await expect(page.locator(".cart-empty")).toContainText("何にしましょうか？");
+  await expect(page.locator(".cart-line")).toHaveCount(0);
 });
 test("調理管理（品目の合計と遅れている伝票）", async ({ mount, page }) => {
   // 注文の時刻（12:00 から2分おきにさかのぼる）に合わせて、時計を止めて撮る。
@@ -521,14 +532,22 @@ test("受付・会計（呼出番号の QR を、カーソルの位置に関係�
   await page.keyboard.type("99"); await page.keyboard.press("Enter");
   await expect(page.getByText("読み取った呼出番号（A-99）の注文が見つかりません。受け渡し済みか、前の営業の番号です。")).toBeVisible();
 });
-test("受付・会計（人が打った番号は読み取りとして扱わない）", async ({ mount, page }) => {
+test("受付・会計（検索欄の番号が1つの注文に決まったら開く）", async ({ mount, page }) => {
   test.skip(phone(), "スマートフォン幅では注文を選ぶと検索欄が隠れる");
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   const search = page.getByRole("textbox", { name: "呼出番号で検索" });
+  // 「5」は続きの番号（A-50〜）がないので、すぐ開く。人が打っても読み取りとしては扱わない（文字は検索欄に入る）。
+  await search.pressSequentially("5", { delay: 150 });
+  await expect(page.getByRole("heading", { name: "A-05" })).toBeVisible();
+  await expect(search).toHaveValue("");
+  // 「1」は A-10〜A-19 もあるので、すぐには開かず、入力が止まってから A-01 を開く。
+  await search.pressSequentially("1", { delay: 150 });
+  await expect(search).toHaveValue("1");
+  await expect(page.getByRole("heading", { name: "A-05" }), "まだ前の注文のまま").toBeVisible();
+  await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible({ timeout: 3_000 });
+  // 「1」→「2」と続けて打てば A-12 を開く。
   await search.pressSequentially("12", { delay: 150 });
-  await search.press("Enter");
-  await expect(search).toHaveValue("12");
-  await expect(page.locator(".order-row")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "A-12" })).toBeVisible();
 });
 test("受付・会計（日本語入力がオンの Windows でも呼出番号の QR を読む）", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
@@ -630,11 +649,11 @@ test("受付・会計（番号札 → クーポンの順に読むと割引が付
   // 画面が出そろって読み取りを受け付けるようになってから読む。
   await expect(page.locator(".order-row").first()).toBeVisible();
   await page.waitForTimeout(100);
-  await page.keyboard.type("CPN-ABCD-EFGH-JKMN"); await page.keyboard.press("Enter");
+  await scan(page, "CPN-ABCD-EFGH-JKMN");
   await expect(page.getByText("先に受付番号（番号札の QR）を読み込んでください。")).toBeVisible();
-  await page.keyboard.type("https://pos.example.com/wait/A-01-KRCorder1abcdef"); await page.keyboard.press("Enter");
+  await scan(page, "https://pos.example.com/wait/A-01-KRCorder1abcdef");
   await expect(page.getByRole("heading", { name: "A-01" })).toBeVisible();
-  await page.keyboard.type("CPN-ABCD-EFGH-JKMN"); await page.keyboard.press("Enter");
+  await scan(page, "CPN-ABCD-EFGH-JKMN");
   await expect(page.getByText("A-01 にクーポン（¥100引き）を使いました。お会計は ￥700 です。")).toBeVisible();
 });
 test("受付・会計（前の営業の注文を探して領収書を出す）", async ({ mount, page }) => {
