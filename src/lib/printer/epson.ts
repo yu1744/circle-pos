@@ -244,6 +244,22 @@ export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
   return w.end();
 }
 
+/**
+ * 印刷予約を Firestore に保存する形と、印刷するときの形の変換。Firestore は配列の中に配列を入れられないので、
+ * レポートの行（[項目, 値]）は { label, value } にして保存し、印刷するときに戻す（以前はそのまま保存しようとして、
+ * 点検・精算・売上の印刷で「処理できませんでした」になっていた）。
+ */
+export function storedJobData(job: PrintJob) {
+  return job.kind === "report" ? { ...job.data, rows: job.data.rows.map(([label, value]) => ({ label, value })) } : job.data;
+}
+export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unknown>): PrintJob {
+  if (kind === "report" && Array.isArray(data.rows)) {
+    const rows = (data.rows as unknown[]).map(row => Array.isArray(row) ? row as [string, string] : [String((row as { label?: unknown }).label ?? ""), String((row as { value?: unknown }).value ?? "")] as [string, string]);
+    return { kind, data: { ...(data as ReportData), rows } };
+  }
+  return { kind, data } as PrintJob;
+}
+
 export function jobXml(job: PrintJob, options: PrintOptions = {}) {
   if (job.kind === "coupons") return couponsXml(job.data, options);
   if (job.kind === "receipt") return receiptXml(job.data, options);

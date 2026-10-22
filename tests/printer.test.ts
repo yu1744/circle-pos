@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, createThrottle, jobXml, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
+import { columns, createThrottle, jobFromStored, jobXml, storedJobData, type PrintJob, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGO } from "../src/lib/printer/logo";
+import { checkRows, closeReceiptRows } from "../src/lib/register/domain";
+import { salesRows, summarizeSales } from "../src/lib/sales/domain";
 import { PAYMENT_BRANDS } from "../src/lib/printer/payments";
 
 const ticket = { callNumber: "A-25", createdAt: Date.parse("2026-10-19T12:00:00+09:00"), items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], waitMinutes: 12, storeName: "模擬店<A&B>" };
@@ -198,4 +200,30 @@ test("プリンタの問い合わせは、プリンタごとに間隔をあけ�
   assert.equal(allow("b", 1_000), true, "別のプリンタは別に数える");
   assert.equal(allow("a", 2_999), false);
   assert.equal(allow("a", 3_000), true, "3秒たてば通す");
+});
+test("印刷予約は Firestore に保存できる形にする（配列の中に配列・undefined を入れない）。取り出して印刷すると元と同じ", () => {
+  /** Firestore が受け付けない値を探す。 */
+  const problems = (value: unknown, path = "data", inArray = false): string[] => {
+    if (value === undefined) return [`${path} が undefined`];
+    if (Array.isArray(value)) return inArray ? [`${path} は配列の中の配列`] : value.flatMap((v, i) => problems(v, `${path}[${i}]`, true));
+    if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => problems(v, `${path}.${k}`, false));
+    return [];
+  };
+  const session = { id: "r1", status: "closed" as const, openedAt: 0, openedBy: "u", openingFloat: 30000, cashSales: 1000, cashRefunds: 0, payIn: 0, payOut: 0, squareSales: 500, salesCount: 2, refundCount: 0, closedAt: 1, counted: 31000, expected: 31000, difference: 0, carryOver: 30000, deposit: 1000, denominations: { "10000": 3, "1000": 1 } };
+  const report = { ...summarizeSales([], 0, 1), cancellations: [], from: "2026-10-22", to: "2026-10-22", generatedAt: 0 };
+  const jobs: PrintJob[] = [
+    { kind: "report", data: { storeName: "模擬店", title: "点検レポート", rows: checkRows(session, { createdAt: 0, amount: 31000, expected: 31000, difference: 0, staffName: "相澤", denominations: session.denominations }), printedAt: 0 } },
+    { kind: "report", data: { storeName: "模擬店", title: "精算レポート", rows: closeReceiptRows(session), printedAt: 0 } },
+    { kind: "report", data: { storeName: "模擬店", title: "売上レポート", rows: salesRows(report), printedAt: 0 } },
+    { kind: "ticket", data: { ...ticket, items: [{ name: "焼きそば", quantity: 2, price: 400 }], total: 800, qr: "https://x/wait/A-25-KRCabc" } },
+    { kind: "coupons", data: { storeName: "模擬店", label: "¥100引き", note: "", validUntil: "2026-10-25", condition: "", codes: ["CPN-AAAA-BBBB-CCCC"] } },
+    { kind: "test", data: { storeName: "模擬店", requestedAt: 0 } },
+  ];
+  for (const job of jobs) {
+    const stored = JSON.parse(JSON.stringify(storedJobData(job)));
+    assert.deepEqual(problems(storedJobData(job)), [], `${job.kind}（${"title" in job.data ? job.data.title : ""}）を保存できる`);
+    assert.equal(jobXml(jobFromStored(job.kind, stored)), jobXml(job), `${job.kind} は取り出して印刷しても同じ`);
+  }
+  // 以前の形（行が配列のまま）で残っている予約も印刷できる。
+  assert.equal(jobXml(jobFromStored("report", { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 })), jobXml({ kind: "report", data: { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 } }));
 });
