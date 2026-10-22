@@ -141,20 +141,17 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   w.rule("=");
   w.align("center");
   if (ticket.waitMinutes !== null) w.text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
-  w.text("番号が呼ばれたら\n受付へお越しください");
+  w.text("番号が呼ばれたら受付へお越しください");
   w.text("お会計は商品のお受け取り時です", ' em="true"');
   w.reset();
   // 待っている間にお支払い方法を確かめられるよう、使えるカード・電子マネーを出す。
   if (options.payments?.length && (options.columns ?? LINE_WIDTH) >= LINE_WIDTH) {
-    w.feed(); w.align("left"); w.rule();
-    w.align("center");
-    w.text("お支払い方法：現金・カード・電子マネー", ' em="true"'); w.reset();
-    for (const image of options.payments) { w.feed(); w.image(image); }
+    w.feed();
+    for (const image of options.payments) w.image(image);
     w.text("※「PiTaPa」はご利用いただけません。");
-    w.align("left"); w.rule(); w.align("center");
   }
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
-  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると\n待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
+  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
   return w.end();
 }
 

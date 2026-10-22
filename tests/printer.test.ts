@@ -186,11 +186,10 @@ test("番号札に、Square で使えるお支払い方法のロゴを入れる�
   }
   const xml = ticketXml({ ...ticket, total: 950 }, { columns: 48, payments });
   assert.equal(xml.match(/<image /g)?.length, payments.length);
-  assert.match(xml, /お支払い方法：現金・カード・電子マネー/);
   assert.match(xml, /※「PiTaPa」はご利用いただけません。/);
   assert.ok(xml.indexOf("お会計は商品のお受け取り時です") < xml.indexOf("<image "), "お会計の案内のあとに出す");
   assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 35, payments }).includes("<image "), "58mm の設定では出さない");
-  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 48 }).includes("お支払い方法"), "渡さなければ出さない");
+  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 48 }).includes("PiTaPa"), "渡さなければ出さない");
 });
 test("プリンタの問い合わせは、プリンタごとに間隔をあけて通す（データベースの読み書きを間引く）", () => {
   const allow = createThrottle(3_000);

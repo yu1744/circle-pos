@@ -23,14 +23,10 @@ const OUTPUTS: Output[] = [
   },
   {
     file: "src/lib/printer/payments.ts", exportName: "PAYMENT_BRANDS", single: false,
-    comment: "番号札に印刷する、Square で使えるお支払い方法のロゴ（Square のロゴ・カード2段・交通系 IC 2段）。80mm 紙の幅（576 ドット）いっぱいに使う。\n * 元の画像は横に長く、1枚のまま縮めると各ロゴが小さくなりすぎるため、段ごとに切り出して縦に並べる。右下の注意書きは文字で印字する。",
+    comment: "番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは文字で印字する。",
     parts: [
-      { name: "square", source: "assets/square-payments.png", crop: { x: 0, y: 0, width: 2100, height: 1844 }, width: 224, mode: "threshold" },
-      // カード（10種類）と交通系 IC（9種類）は、1段のままだと高さ4mmほどになるので、それぞれ左右に分けて2段ずつにする。
-      { name: "cards1", source: "assets/square-payments.png", crop: { x: 2150, y: 0, width: 4650, height: 760 }, width: 576, mode: "dither", group: "brands" },
-      { name: "cards2", source: "assets/square-payments.png", crop: { x: 6850, y: 0, width: 5310, height: 760 }, width: 576, mode: "dither", group: "brands" },
-      { name: "ic1", source: "assets/square-payments.png", crop: { x: 2150, y: 860, width: 5390, height: 740 }, width: 576, mode: "dither", group: "brands" },
-      { name: "ic2", source: "assets/square-payments.png", crop: { x: 7540, y: 860, width: 4620, height: 740 }, width: 576, mode: "dither", group: "brands" },
+      // 横1列のまま紙の幅に縮める（段に分けると番号札が長くなるため）。右下の注意書きは縮めると読めないので外し、文字で印字する。
+      { name: "banner", source: "assets/square-payments.png", crop: { x: 0, y: 0, width: 12160, height: 1610 }, width: 576, mode: "dither" },
     ],
   },
 ];
