@@ -160,7 +160,7 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
  * 領収書の発行を記録する。print のときは同じトランザクションでレシートプリンタに印刷予約を作る
  * （印刷しないときは、端末の印刷で画面の領収書を出す）。
  */
-export async function issueReceipt(id: string, uid: string, input: { staffToken: string; print?: boolean; to?: string; note?: string }) {
+export async function issueReceipt(id: string, uid: string, input: { staffToken: string; print?: boolean; to?: string; note?: string; layout?: "roll" | "landscape" }) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
@@ -175,6 +175,7 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
     if (input.print) {
       const discount = order.discountAmount ?? 0;
       enqueue(tx, { kind: "receipt", data: {
+        ...(input.layout === "landscape" ? { layout: "landscape" as const } : {}),
         storeName: storeName(), registrationNumber: process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "",
         to: input.to?.trim() ?? "", note: input.note?.trim() || "お品代として", reissue: count > 1,
         items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),

@@ -82,8 +82,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const [issued, setIssued] = useState<{ reference: string; at: number } | null>(null);
   const [format, setFormat] = useState<ReceiptFormat>("roll");
-  // 横型は普通紙に出すので、レシートプリンタではなく端末の印刷を使う。
-  const toPrinter = printer && format === "roll";
+  const toPrinter = printer;
   const ref = useRef<HTMLDivElement>(null);
   const amount10 = Number(form.amount10 || 0), amount8 = Number(form.amount8 || 0), total = amount10 + amount8;
   const taxes = manualTaxes(amount10, amount8);
@@ -92,7 +91,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
     if (!staffToken || total <= 0) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const result = await post<{ reference: string; issuedAt: number }>("/api/receipts", { staffToken, to: form.to, note: form.note, amount10, amount8, method: form.method, print: toPrinter });
+      const result = await post<{ reference: string; issuedAt: number }>("/api/receipts", { staffToken, to: form.to, note: form.note, amount10, amount8, method: form.method, print: toPrinter, layout: format });
       setIssued({ reference: result.reference, at: result.issuedAt });
       if (toPrinter) { setMessage(`領収書（番号 ${result.reference}）をレシートプリンタに送りました。`); setForm(EMPTY_FORM); return; }
       setMessage(`領収書（番号 ${result.reference}）を発行しました。`);

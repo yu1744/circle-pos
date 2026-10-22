@@ -16,6 +16,8 @@ export const manualReceiptSchema = z.object({
   amount10: yenAmount, amount8: yenAmount,
   method: z.enum(["cash", "card", "other", ""]).default(""),
   print: z.boolean().default(false),
+  /** landscape は横向きの領収書（レシート紙に90度回して印字）。 */
+  layout: z.enum(["roll", "landscape"]).default("roll"),
 }).strict().refine(v => v.amount10 + v.amount8 > 0, { message: "金額を入力してください。" });
 export type ManualReceiptInput = z.input<typeof manualReceiptSchema>;
 

@@ -29,7 +29,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
     }
     if (action === "coupon") return applyCoupon(orderId, user.uid, z.object({ code: z.string().regex(/^CPN-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/), staffToken: staffTokenSchema }).parse(await body(request)));
     if (action === "reprint") return reprintTicket(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
-    if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema, print: z.boolean().optional(), to: z.string().max(40).optional(), note: z.string().max(40).optional() }).parse(await body(request)));
+    if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema, print: z.boolean().optional(), to: z.string().max(40).optional(), note: z.string().max(40).optional(), layout: z.enum(["roll", "landscape"]).optional() }).parse(await body(request)));
     if (action === "square-start") {
       const data = z.object({ platform: z.enum(["ios", "android"]), staffToken: staffTokenSchema }).parse(await body(request));
       return startSquare(orderId, data.platform, user.uid, data.staffToken);

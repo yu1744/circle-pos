@@ -735,8 +735,8 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .receipt-heading-note { margin-left: 10px; color: var(--muted); font-size: 13px; font-weight: 400; }
 .receipts-layout .past-order-row:disabled { opacity: .55; }
 .receipts-layout .past-order-row.selected { border-color: var(--accent); background: var(--accent-soft); }
-/* 横型（A5 横）の領収書。画面では見本として同じ比率で出す。 */
-.receipt-landscape { aspect-ratio: 210 / 148; grid-template-rows: auto auto auto 1fr auto; gap: 8px; padding: 22px 28px; border: 2px solid var(--ink); }
+/* 横型の領収書。画面の見本は、レシート紙に横向きに印字したもの（約150×72mm）と同じ比率で出す。 */
+.receipt-landscape { aspect-ratio: 1200 / 576; grid-template-rows: auto auto auto 1fr auto; gap: 8px; padding: 22px 28px; border: 2px solid var(--ink); }
 .receipt-landscape header { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
 .receipt-landscape header h3 { margin: 0; font-size: 26px; letter-spacing: .5em; }
 .receipt-landscape header dl { display: grid; gap: 2px; margin: 0; font-size: 12px; }

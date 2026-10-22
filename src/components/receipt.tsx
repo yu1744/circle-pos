@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { rateOf, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
 import { printElement } from "@/lib/print";
+import { STAMP_THRESHOLD } from "@/lib/printer/epson";
 import { post } from "./session";
 import { yen } from "./ui";
 import type { Order } from "@/types/order";
@@ -21,17 +22,16 @@ export const RECEIPT_TO_PLACEHOLDER = "空欄なら宛名を空けて印刷（�
 const BLANK_TO = "\u3000".repeat(12);
 
 /**
- * 用紙。roll はレシート（80mm 紙。レシートプリンタか端末の印刷）、landscape は一般的な横型の領収書（A5 横。端末の印刷で普通紙に出す）。
+ * 形。roll はふつうのレシート、landscape は一般的な横型の領収書。どちらもレシートプリンタで出す（横型はレシート紙に90度回して印字し、紙を横にして読む）。
+ * プリンタが使えないときは端末の印刷で出す（横型は A5 横の普通紙）。
  */
 export type ReceiptFormat = "roll" | "landscape";
-export const RECEIPT_FORMATS: [ReceiptFormat, string][] = [["roll", "レシート（80mm）"], ["landscape", "横型（A5 横）"]];
-/** 収入印紙が要る目安（受取書は、記載した税抜の金額が5万円以上のとき）。印紙を貼る枠を出す。 */
-export const STAMP_THRESHOLD = 50_000;
+export const RECEIPT_FORMATS: [ReceiptFormat, string][] = [["roll", "レシート（縦）"], ["landscape", "横型"]];
 const day = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric" }).format(at);
 
 /** 用紙の選び方（レシート／横型）。 */
 export function ReceiptFormatPicker({ value, onChange }: { value: ReceiptFormat; onChange: (value: ReceiptFormat) => void }) {
-  return <div className="list-filter receipt-format" role="radiogroup" aria-label="用紙">{RECEIPT_FORMATS.map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={value === key} className={value === key ? "" : "secondary"} onClick={() => onChange(key)}>{label}</button>)}</div>;
+  return <div className="list-filter receipt-format" role="radiogroup" aria-label="領収書の形">{RECEIPT_FORMATS.map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={value === key} className={value === key ? "" : "secondary"} onClick={() => onChange(key)}>{label}</button>)}</div>;
 }
 
 /** 画面に出す領収書（端末の印刷でもこのまま出す）。lines は品目などの行（レシートの形のときだけ出す）。 */
@@ -84,8 +84,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
   const [name, setName] = useState("");
   const [note, setNote] = useState("お品代として");
   const [format, setFormat] = useState<ReceiptFormat>("roll");
-  // 横型は普通紙に出すので、レシートプリンタではなく端末の印刷を使う。
-  const toPrinter = printer && format === "roll";
+  const toPrinter = printer;
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [issued, setIssued] = useState<number | null>(null); const [sent, setSent] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -98,7 +97,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
     if (!staffToken) { setError("担当者を設定してください。"); return; }
     setBusy(true); setError(""); setSent(false);
     try {
-      const result = await post<{ count: number }>(`/api/orders/${order.id}/receipt`, toPrinter ? { staffToken, print: true, to: name, note } : { staffToken });
+      const result = await post<{ count: number }>(`/api/orders/${order.id}/receipt`, toPrinter ? { staffToken, print: true, to: name, note, layout: format } : { staffToken });
       setIssued(result.count);
       if (toPrinter) { setSent(true); return; }
       // 回数を反映してから印刷する。
