@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Banknote, Check, CreditCard, PackageCheck, Printer, ReceiptText, Search, Tag } from "lucide-react";
-import { useLive, useOnline } from "@/hooks/use-live";
+import { useCashierOrders, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { useDeviceSettings, usePrinterStatus, type PrinterStatus } from "@/hooks/use-printer";
@@ -28,8 +28,8 @@ const LIST_FILTERS = [
   { key: "unpaid", label: "未会計", test: (o: Order) => o.paymentStatus === "unpaid" && o.fulfillmentStatus === "pending" },
 ] as const;
 export function Cashier() {
-  const live = useLive("orders", true); const online = useOnline();
   const register = useRegisterState(); const registerOpen = !!register.data?.sessionId;
+  const live = useCashierOrders(register.data?.sessionId ?? null); const online = useOnline();
   const { staff, isManager } = useCurrentStaff();
   // 機器設定でプリンタをオフにしているときは、プリンタがないものとして扱う（警告も出さない）。
   const devices = useDeviceSettings();
