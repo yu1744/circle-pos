@@ -710,9 +710,12 @@ test("決済待機（スマホに依頼が届く）", async ({ mount, page }) =>
 test("受付・会計（PCでSquareを選ぶとスマホへ送る）", async ({ mount, page }) => {
   test.skip(phone(), "スマートフォン幅は Square POS アプリを直接開く端末として扱う");
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState,
-    relays: [{ id: "relay1", orderId: "o2", callNumber: "A-02", amount: 400, items: [], status: "waiting", createdAt: Date.now() }], responses: { "/api/payment-relays": { relayId: "relay1" } } } satisfies Fixtures });
-  await page.getByRole("button", { name: /A-02/ }).first().click();
+    relays: [{ id: "relay1", orderId: "o2", callNumber: "A-02", amount: 400, items: [], status: "waiting", createdAt: Date.now() }], responses: { "/api/payment-relays": { relayId: "relay9" } } } satisfies Fixtures });
+  // 送っていない注文は、PC ではスマホへ送るボタンになる。
+  await page.getByRole("button", { name: /A-01/ }).first().click();
   await page.getByRole("button", { name: "Squareで決済（スマホへ送る）" }).click();
+  // 送った注文は、開くと待ちの状態と「取り消す」を出す（会計のボタンの代わり）。
+  await page.getByRole("button", { name: /A-02/ }).first().click();
   await expect(page.getByText("スマホの決済待機画面に送りました")).toBeVisible();
   await expect(page.getByRole("button", { name: /Squareで決済|現金でお会計/ }), "送っている間は会計のボタンの代わりに案内を出す").toHaveCount(0);
   await check(page, "cashier-relay", { noScroll: true });

@@ -1213,6 +1213,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .pay-items { width: min(100%, 420px); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .pay-items li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 .pay-start { width: min(100%, 420px); min-height: 72px; margin-top: auto; font-size: 20px; }
+.pay-cancel { width: min(100%, 420px); min-height: 52px; }
 @media (prefers-reduced-motion: reduce) { .pay-waiting-mark, .pay-request { animation: none; } }
 /* PC の受付・会計：スマホへ送った決済の待ち */
 .relay-status { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 14px; border: 1px solid #b9cfe4; border-left: 4px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
