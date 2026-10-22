@@ -510,7 +510,7 @@ test("受付・会計（呼出番号の QR を、カーソルの位置に関係�
   await page.keyboard.type("A07"); await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "A-07" })).toBeVisible();
   await page.keyboard.type("99"); await page.keyboard.press("Enter");
-  await expect(page.getByText("読み取った呼出番号（99）の注文が見つかりません。受け渡し済みか、前の営業の番号です。")).toBeVisible();
+  await expect(page.getByText("読み取った呼出番号（A-99）の注文が見つかりません。受け渡し済みか、前の営業の番号です。")).toBeVisible();
 });
 test("受付・会計（人が打った番号は読み取りとして扱わない）", async ({ mount, page }) => {
   test.skip(phone(), "スマートフォン幅では注文を選ぶと検索欄が隠れる");
@@ -529,4 +529,54 @@ test("受付・会計（日本語入力がオンの Windows でも呼出番号�
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
   });
   await expect(page.getByRole("heading", { name: "A-05" })).toBeVisible();
+});
+test("受付・会計（番号札の URL の QR から呼出番号を取り出して選ぶ）", async ({ mount, page }) => {
+  const scanned = orders.map(o => o.id === "o9" ? { ...o, id: "order9abcdef" } : o);
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: scanned, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  // お客様のスマートフォンでも開ける URL。リーダーの配列違いで「:」が「*」になっても読める。
+  await page.keyboard.type("https*//pos.example.com/wait/A-09-KRCorder9abcdef"); await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "A-09" })).toBeVisible();
+  // 前の営業の番号札（注文IDが今の注文にない）は、同じ番号の別の注文を選ばない。
+  await page.keyboard.type("https://pos.example.com/wait/A-03-KRColdorder123"); await page.keyboard.press("Enter");
+  await expect(page.getByText("読み取った番号札（A-03）の注文が見つかりません。受け渡し済みか、前の営業の番号札です。")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A-09" }), "選んでいる注文はそのまま").toBeVisible();
+});
+test("点検（過不足があると確認してから記録し、点検レポートを出す）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders, responses: { "/api/register/check": { id: "e9", type: "check", amount: 81500, expected: 81600, difference: -100, createdAt: Date.now(), createdBy: "u", staffName: "相澤", denominations: {}, printed: true } } } satisfies Fixtures });
+  await page.getByRole("tab", { name: "点検", exact: true }).click();
+  await page.getByRole("textbox", { name: /10,000/ }).first().fill("8");
+  await page.getByRole("button", { name: "点検を記録" }).click();
+  const dialog = page.getByRole("dialog", { name: "過不足があります。このまま記録しますか？" });
+  await expect(dialog).toBeVisible();
+  await check(page, "register-check-mismatch");
+  // 「数え直す」で戻れる。
+  await dialog.getByRole("button", { name: "数え直す" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "点検を記録" }).click();
+  await page.getByRole("button", { name: "このまま記録する" }).click();
+  const report = page.getByRole("dialog", { name: "点検レポート" });
+  await expect(report.getByText("レシートプリンタで印刷しました。")).toBeVisible();
+  await expect(report.locator("th", { hasText: "過不足" })).toBeVisible();
+  await check(page, "register-check-report");
+});
+test("精算（過不足があると確認画面で数え直しを促す）", async ({ mount, page }) => {
+  const done = orders.map(o => ({ ...o, fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const }));
+  await mount(<Shell tabbed fill title="レジ点検・精算" subtitle="レジ開け・入出金・点検・精算" manual="register"><RegisterManager/></Shell>, { hooksConfig: { path: "/register", staff, currentStaff: manager, registerState: openState, session, events, orders: done } satisfies Fixtures });
+  await page.getByRole("tab", { name: "精算", exact: true }).click();
+  await page.getByRole("textbox", { name: "Squareアプリの売上" }).fill("22600");
+  await page.getByRole("textbox", { name: /10,000/ }).first().fill("8");
+  await page.getByRole("button", { name: "精算する" }).click();
+  const dialog = page.getByRole("dialog", { name: "過不足があります。このまま精算しますか？" });
+  await expect(dialog.getByText("Square差額")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "数え直す" })).toBeVisible();
+  await check(page, "register-close-mismatch");
+});
+test("売上管理（印刷）", async ({ mount, page }) => {
+  const today = businessDate(new Date());
+  const day = Date.parse(`${today}T00:00:00+09:00`);
+  const report = { ...summarizeSales([], day, day + 86_400_000), cancellations: [], from: today, to: today, generatedAt: day };
+  await mount(<Shell tabbed title="売上管理" subtitle="日別・商品別の売上" manual="sales"><SalesManager/></Shell>, { hooksConfig: { path: "/sales", staff, currentStaff: manager, printers: [{ id: "default", lastSeenAt: Date.now(), waiting: 0 }], responses: { "/api/sales": report } } satisfies Fixtures });
+  await page.getByRole("button", { name: "売上を集計・更新" }).click();
+  await page.getByRole("button", { name: "レシートプリンタで印刷" }).click();
+  await expect(page.getByText("売上レポートをレシートプリンタに送りました。")).toBeVisible();
 });

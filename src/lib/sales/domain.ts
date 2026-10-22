@@ -77,3 +77,20 @@ export function salesCsv(report: SalesReport) {
   ];
   return toCsv(rows);
 }
+/**
+ * 売上のレシート（売上報告）の項目と値。合計・支払方法・税率別・日別・商品別・担当者別・キャンセルを、80mm 紙に収まる行で出す。
+ * 金額は画面・CSVと同じ集計結果をそのまま使う。
+ */
+export function salesRows(report: SalesReport): [string, string][] {
+  const yen = (amount: number) => `${amount < 0 ? "−" : ""}¥${Math.abs(amount).toLocaleString("ja-JP")}`;
+  const section = (title: string): [string, string] => [`【${title}】`, ""];
+  return [
+    ["集計期間", report.from === report.to ? report.from : `${report.from} 〜 ${report.to}`],
+    ["売上（税込）", yen(report.amount)], ["会計件数", `${report.count}件`], ["現金", yen(report.cash)], ["Square", yen(report.square)], ["割引", yen(report.discount)],
+    section("税率別"), ...report.taxes.map(t => [`${t.rate}%対象 ${yen(t.amount)}`, `税 ${yen(t.tax)}`] as [string, string]),
+    ...(report.daily.length > 1 ? [section("日別"), ...report.daily.map(d => [`${d.date}（${d.count}件）`, yen(d.amount)] as [string, string])] : []),
+    section("商品別"), ...report.products.map(p => [`${p.name} ×${p.quantity}`, yen(p.amount)] as [string, string]),
+    section("担当者別"), ...report.staff.map(s => [`${s.name}（${s.count}件）`, yen(s.amount)] as [string, string]),
+    ["キャンセル・会計取消", `${report.cancellations.length}件 ${yen(report.cancellations.reduce((sum, c) => sum + c.amount, 0))}`],
+  ];
+}

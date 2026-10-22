@@ -79,6 +79,24 @@ export function reportRows(session: RegisterSession): [string, string][] {
     ["未会計の注文取消", `${session.voidCount ?? 0}件 ${yen(session.voidAmount ?? 0)}`],
   ];
 }
+/** 金種ごとの枚数の行（0枚の金種は出さない）。点検・精算のレシートで、数えた中身を残すために使う。 */
+export function denominationRows(denominations: Record<string, number> | undefined): [string, string][] {
+  return DENOMINATIONS.filter(d => (denominations?.[String(d)] ?? 0) > 0).map(d => [`${yen(d)} × ${denominations![String(d)]}枚`, yen(d * denominations![String(d)])]);
+}
+/** 点検のレシートの項目と値。数えた時点の理論在高・実現金残高・過不足と、売上の内訳。 */
+export function checkRows(session: Pick<RegisterSession, "openedAt" | "openingFloat" | "cashSales" | "cashRefunds" | "payIn" | "payOut" | "squareSales">, check: { createdAt: number; amount: number; expected?: number; difference?: number; staffName?: string; denominations?: Record<string, number> }): [string, string][] {
+  return [
+    ["点検日時", time(check.createdAt)], ["担当者", check.staffName ?? "—"], ["営業の開始", time(session.openedAt)],
+    ["釣銭準備金", yen(session.openingFloat)], ["現金売上", yen(session.cashSales)], ["入金", yen(session.payIn)], ["出金", `−${yen(session.payOut)}`], ["現金返金", `−${yen(session.cashRefunds)}`],
+    ["理論在高", yen(check.expected ?? expectedCash(session))], ["実現金残高", yen(check.amount)], ["過不足", signed(check.difference ?? 0)],
+    ["Square売上", yen(session.squareSales)],
+    ...(check.denominations ? [["数えた金種", ""] as [string, string], ...denominationRows(check.denominations)] : []),
+  ];
+}
+/** 精算のレシート。精算レポートの項目に、精算のときに数えた金種を添える。 */
+export function closeReceiptRows(session: RegisterSession): [string, string][] {
+  return [...reportRows(session), ...(session.denominations ? [["数えた金種", ""] as [string, string], ...denominationRows(session.denominations)] : [])];
+}
 export const emptySession = { cashSales: 0, cashRefunds: 0, payIn: 0, payOut: 0, squareSales: 0, salesCount: 0, refundCount: 0, voidCount: 0, voidAmount: 0 };
 
 const EVENT_NAMES: Record<RegisterEvent["type"], string> = { open: "レジ開け", "pay-in": "入金", "pay-out": "出金", check: "点検", close: "精算", refund: "会計取消（返金）" };

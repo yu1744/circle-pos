@@ -4,7 +4,8 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
-import { checkSchema, closeBlockMessage, closeBlockers, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
+import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
+import { checkRows, checkSchema, closeBlockMessage, closeBlockers, closeReceiptRows, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
 import type { Order, RegisterSession, RegisterState } from "@/types/order";
 
 const refs = () => {
@@ -76,11 +77,14 @@ export async function checkRegister(uid: string, input: unknown) {
     const eventRef = sessionRef.collection("events").doc(requestId);
     if (replay) return (await tx.get(eventRef)).data();
     const staff = await requireStaff(tx, staffToken);
+    const print = await printerAvailable(tx);
     const counted = countCash(denominations), expected = expectedCash(session);
     const event = { type: "check", amount: counted, denominations, expected, difference: counted - expected, createdAt: Date.now(), createdBy: uid, ...staff };
     tx.create(eventRef, event);
+    // 点検のレシート。プリンタが使えないときは画面から端末の印刷で出す。
+    if (print) enqueue(tx, { kind: "report", data: { storeName: storeName(), title: "点検レポート", rows: checkRows(session, event), printedAt: event.createdAt } });
     audit(tx, "register.check", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted, expected, difference: counted - expected } });
-    return event;
+    return { ...event, printed: print };
   });
 }
 
@@ -97,6 +101,7 @@ export async function closeRegister(uid: string, input: unknown) {
     const blockers = closeBlockers(pending.docs.map(doc => doc.data() as Order));
     if (blockers.total) throw new HttpError(409, closeBlockMessage(blockers));
     const staff = await requireStaff(tx, staffToken, { manager: true });
+    const print = await printerAvailable(tx);
     let result;
     let square;
     try { result = settle(session, denominations, carryOver); square = squareCheck(session, squareReported); } catch (e) { throw new HttpError(400, (e as Error).message); }
@@ -105,6 +110,9 @@ export async function closeRegister(uid: string, input: unknown) {
     tx.create(sessionRef.collection("events").doc(requestId), { type: "close", amount: result.counted, denominations, expected: result.expected, difference: result.difference, ...square, createdAt: now, createdBy: uid, ...staff });
     audit(tx, "register.close", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { counted: result.counted, expected: result.expected, difference: result.difference, carryOver: result.carryOver, deposit: result.deposit, squareSales: session.squareSales, ...square } });
     tx.set(state, { ...data, sessionId: null, openedAt: null, lastCarryOver: carryOver, lastSessionId: sessionRef.id, lastCloseRequestId: requestId, updatedAt: now });
-    return { id: sessionRef.id, ...session, status: "closed", closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square };
+    const closed = { id: sessionRef.id, ...session, status: "closed" as const, closedAt: now, closedBy: uid, closedStaffName: staff.staffName, denominations, ...result, ...square };
+    // 精算のレシート。プリンタが使えないときは、精算後に開くレポートから端末の印刷で出す。
+    if (print) enqueue(tx, { kind: "report", data: { storeName: storeName(), title: "精算レポート", rows: closeReceiptRows(closed), printedAt: now } });
+    return { ...closed, printed: print };
   });
 }
