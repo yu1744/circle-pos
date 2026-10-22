@@ -8,7 +8,7 @@ import { ticketQr } from "@/lib/devices/domain";
 import { HttpError } from "@/lib/http";
 import { RECEIPT_LOGO } from "./logo";
 import { PAYMENT_BRANDS } from "./payments";
-import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, jobXml, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type TicketData } from "./epson";
+import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobXml, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type TicketData } from "./epson";
 
 /**
  * レシートプリンタへの印刷（Epson Server Direct Print）。番号札・領収書・精算レポート・テスト印刷を同じ予約の列で出す。
@@ -98,9 +98,18 @@ export async function printNow(job: PrintJob) {
 }
 
 /** GetRequest：古い予約から1件送る。結果が返らないまま時間がたった送信済みのものは送り直す。 */
+/** 同じプリンタの問い合わせは、この間隔に1回だけデータベースを見る（それより短い間隔の問い合わせには「印刷なし」を返す）。番号札が出るまでの遅れは最大この時間。 */
+const POLL_INTERVAL_MS = 3_000;
+/** 最終問い合わせ時刻の書き込みは、印刷待ちの枚数が変わらない限りこの間隔に1回（未接続の判定は1分なので足りる）。 */
+const STATUS_WRITE_MS = 15_000;
+const pollThrottle = createThrottle(POLL_INTERVAL_MS);
+const statusThrottle = createThrottle(STATUS_WRITE_MS);
+const lastWaiting = new Map<string, number>();
 export async function nextPrint(printerId: string) {
   const { db } = firebaseAdmin();
   const jobs = db.collection("printJobs");
+  const key = printerId || "default";
+  if (!pollThrottle(key, Date.now())) return "";
   return db.runTransaction(async tx => {
     // 複合インデックスを増やさないよう、状態ごとに取り出して並べ替える。
     const [queued, sent] = await Promise.all([tx.get(jobs.where("status", "==", "queued").limit(50)), tx.get(jobs.where("status", "==", "sent").limit(50))]);
@@ -113,7 +122,11 @@ export async function nextPrint(printerId: string) {
       picked = doc; break;
     }
     if (picked) tx.update(picked.ref, { status: "sent", sentAt: now, attempts: (picked.get("attempts") ?? 0) + 1, printerId });
-    tx.set(db.collection("printerStatus").doc(printerId || "default"), { lastSeenAt: now, waiting: queued.size + stale.length, updatedAt: now }, { merge: true });
+    const waiting = queued.size + stale.length;
+    if (picked || waiting !== lastWaiting.get(key) || statusThrottle(key, now)) {
+      tx.set(db.collection("printerStatus").doc(key), { lastSeenAt: now, waiting, updatedAt: now }, { merge: true });
+      lastWaiting.set(key, waiting);
+    }
     // 以前の番号札の予約は、内容を ticket に入れていた。
     return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob, { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO, columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });

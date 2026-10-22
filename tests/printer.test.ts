@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columns, jobXml, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
+import { columns, createThrottle, jobXml, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGO } from "../src/lib/printer/logo";
 import { PAYMENT_BRANDS } from "../src/lib/printer/payments";
@@ -191,4 +191,12 @@ test("番号札に、Square で使えるお支払い方法のロゴを入れる�
   assert.ok(xml.indexOf("お会計は商品のお受け取り時です") < xml.indexOf("<image "), "お会計の案内のあとに出す");
   assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 35, payments }).includes("<image "), "58mm の設定では出さない");
   assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 48 }).includes("お支払い方法"), "渡さなければ出さない");
+});
+test("プリンタの問い合わせは、プリンタごとに間隔をあけて通す（データベースの読み書きを間引く）", () => {
+  const allow = createThrottle(3_000);
+  assert.equal(allow("a", 0), true);
+  assert.equal(allow("a", 1_000), false, "1秒後は通さない");
+  assert.equal(allow("b", 1_000), true, "別のプリンタは別に数える");
+  assert.equal(allow("a", 2_999), false);
+  assert.equal(allow("a", 3_000), true, "3秒たてば通す");
 });
