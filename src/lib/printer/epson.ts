@@ -19,7 +19,7 @@ export type ReceiptData = {
 /** 精算レポート。画面のレポートと同じ「項目・値」の並びを印字する。 */
 export type ReportData = { storeName: string; title: string; rows: [string, string][]; printedAt: number };
 /** クーポン券。発行した枚数を1回の印刷で出し、1枚ごとに切る。 */
-export type CouponPrintData = { storeName: string; label: string; note: string; validUntil: string; codes: string[] };
+export type CouponPrintData = { storeName: string; label: string; note: string; validUntil: string; condition?: string; codes: string[] };
 export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName: string; requestedAt: number } };
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -231,6 +231,7 @@ export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
     w.raw(`<text width="3" height="3" em="true">${escape(c.label)}${NEWLINE}</text>`);
     w.raw('<text width="1" height="1" em="false"/>');
     if (c.note) w.text(c.note);
+    if (c.condition) w.text(c.condition, ' em="true"');
     w.text(`有効期限 ${c.validUntil.replace(/-/g, "/")} まで`, ' em="true"');
     w.reset();
     w.align("left"); w.rule("=");

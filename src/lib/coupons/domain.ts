@@ -8,6 +8,8 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  */
 export type Coupon = {
   id: string; type: "amount" | "percent"; value: number; note: string;
+  /** 最低購入金額（割引前の小計がこの額以上のときだけ使える）。0 またはなしは条件なし。 */
+  minSubtotal?: number;
   /** 有効期限（日本時間の日付。その日の終わりまで使える）。 */
   validUntil: string;
   status: "active" | "used";
@@ -26,6 +28,7 @@ export const couponIssueSchema = z.object({
   count: z.number().int().min(1).max(COUPON_MAX_COUNT),
   validUntil: z.iso.date(),
   note: z.string().trim().max(40),
+  minSubtotal: z.number().int().min(0).max(1_000_000).default(0),
 }).refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" });
 
 /** ランダムなバイト列からコードを作る（CPN-XXXX-XXXX-XXXX）。 */
@@ -38,6 +41,8 @@ export function couponCodeFromQr(text: string) {
   const match = text.trim().toUpperCase().match(/CPN-?([A-Z0-9]{4})-?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
   return match ? `CPN-${match[1]}-${match[2]}-${match[3]}` : null;
 }
+/** 最低購入金額の条件の文。条件がなければ空。 */
+export const couponCondition = (coupon: Pick<Coupon, "minSubtotal">) => coupon.minSubtotal ? `¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます` : "";
 export const couponLabel = (coupon: Pick<Coupon, "type" | "value">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き` : `${coupon.value}%引き`;
 /** 有効期限の日の終わり（日本時間）。 */
 export const couponDeadline = (validUntil: string) => Date.parse(`${validUntil}T00:00:00+09:00`) + 86_400_000;

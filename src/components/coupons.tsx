@@ -5,7 +5,7 @@ import { useOnline } from "@/hooks/use-live";
 import { useCurrentStaff } from "@/hooks/use-staff";
 import { usePaging } from "@/hooks/use-paging";
 import { businessDate } from "@/lib/orders/domain";
-import { COUPON_MAX_COUNT, COUPON_RETENTION_DAYS, couponLabel, couponState, type Coupon } from "@/lib/coupons/domain";
+import { COUPON_MAX_COUNT, COUPON_RETENTION_DAYS, couponCondition, couponLabel, couponState, type Coupon } from "@/lib/coupons/domain";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { Pager } from "./pager";
@@ -63,7 +63,7 @@ export function CouponManager() {
           <div className="section-title"><h2>発行したクーポン</h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
           <div className="list-filter coupon-filter" role="radiogroup" aria-label="クーポンの絞り込み">{FILTERS.map(f => <button type="button" key={f.key} role="radio" aria-checked={filter === f.key} className={filter === f.key ? "" : "secondary"} onClick={() => setFilter(f.key)}>{f.label}<b>{counts[f.key]}</b></button>)}</div>
           <div className="coupon-list paged" ref={paging.ref}>{paging.visible.map(c => { const state = couponState(c, now); return <div className={`coupon-row ${state}`} key={c.id}>
-            <div><strong>{couponLabel(c)}</strong><small>{c.id}{c.note && ` ／ ${c.note}`}</small></div>
+            <div><strong>{couponLabel(c)}</strong><small>{c.id}{c.minSubtotal ? ` ／ ¥${c.minSubtotal.toLocaleString("ja-JP")}以上` : ""}{c.note && ` ／ ${c.note}`}</small></div>
             <div><span className={`status ${state === "active" ? "paid" : state === "used" ? "processing" : "unpaid"}`}>{state === "active" ? "未使用" : state === "used" ? "使用済み" : "期限切れ"}</span><small>{state === "used" ? `${c.callNumber ?? ""} ${c.usedAt ? time(c.usedAt) : ""}` : `${c.validUntil.replace(/-/g, "/")} まで`}</small></div>
             {state === "active" && <button type="button" className="secondary coupon-reprint" disabled={!online || !staff || !printer || reprinting === c.id} onClick={() => void reprint(c.id)}>{reprinting === c.id ? "送信中…" : "再印刷"}</button>}
           </div>; })}</div>
@@ -82,6 +82,7 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
   const [count, setCount] = useState("10");
   const [validUntil, setValidUntil] = useState("");
   const [note, setNote] = useState("");
+  const [minimum, setMinimum] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +94,7 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
   async function issue() {
     setConfirming(false); setBusy(true); setError(""); setResult(null);
     try {
-      const r = await post<{ codes: string[]; printed: boolean }>("/api/coupons", { action: "issue", type, value: amount, count: sheets, validUntil, note: note.trim(), staffToken });
+      const r = await post<{ codes: string[]; printed: boolean }>("/api/coupons", { action: "issue", type, value: amount, count: sheets, validUntil, note: note.trim(), minSubtotal: Number(minimum || 0), staffToken });
       setResult(r.codes.length); setValue(""); onIssued();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -104,6 +105,7 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
       <div className="segmented" role="radiogroup" aria-label="割引の種類">{(["amount", "percent"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => { setType(t); setValue(""); }}>{t === "amount" ? "金額（円）" : "率（%）"}</button>)}</div>
       <label>{type === "amount" ? "割引額（円）" : "割引率（%）"}<NumericInput label={type === "amount" ? "割引額（円）" : "割引率（%）"} value={value} onChange={setValue} maxLength={type === "amount" ? 6 : 3} autoFocus/></label>
       <label>枚数（{COUPON_MAX_COUNT}枚まで）<NumericInput label="枚数" value={count} onChange={setCount} maxLength={3}/></label>
+      <label>最低購入金額（円・任意）<NumericInput label="最低購入金額（円）" value={minimum} onChange={setMinimum} maxLength={7} placeholder="条件なし"/></label>
       <label>有効期限（この日まで使える）<input type="date" value={validUntil} min={businessDate(new Date())} onChange={e => setValidUntil(e.target.value)} required/></label>
       <label>メモ（任意）<input value={note} maxLength={40} placeholder="例：2日目来場特典" onChange={e => setNote(e.target.value)}/></label>
     </fieldset>
@@ -116,6 +118,7 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
     <button type="submit" disabled={!online || busy || !valid || !ready || !isManager || !printer}>{busy ? "発行しています…" : label ? `${label}を${sheets || 0}枚発行して印刷` : "クーポンを発行して印刷"}</button>
     <ConfirmDialog open={confirming} title={`${label} × ${sheets}枚を発行しますか？`} confirmLabel="発行する" busy={busy} compact onCancel={() => setConfirming(false)} onConfirm={() => void issue()}>
       <p>有効期限 {validUntil.replace(/-/g, "/")} まで{note && `（${note}）`}。1枚ごとに1回だけ使えます。</p>
+      {Number(minimum) > 0 && <p>{couponCondition({ minSubtotal: Number(minimum) })}（割引前の合計で判定）。</p>}
       <p>発行は操作ログに残ります。</p>
     </ConfirmDialog>
   </form>;
