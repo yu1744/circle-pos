@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Banknote, Check, CreditCard, History, PackageCheck, Printer, ReceiptText, Search, Tag } from "lucide-react";
+import { ArrowLeft, Banknote, Check, CreditCard, History, PackageCheck, Printer, ReceiptText, Search, Tag, Ticket } from "lucide-react";
 import { useCashierOrders, useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useCurrentStaff } from "@/hooks/use-staff";
@@ -87,6 +87,9 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, can
   const [cancelReason, setCancelReason] = useState("");
   const [refundConfirm, setRefundConfirm] = useState(false); const [refundReason, setRefundReason] = useState("");
   const [reprinted, setReprinted] = useState(false);
+  // QR が読めないときに、券に印字されたコードを入力してクーポンを使う。
+  const [couponOpen, setCouponOpen] = useState(false); const [couponText, setCouponText] = useState("");
+  const couponInput = couponCodeFromQr(couponText);
   const [discountOpen, setDiscountOpen] = useState(false); const [receiptOpen, setReceiptOpen] = useState(false);
   const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
   const [discountValue, setDiscountValue] = useState(""); const [discountReason, setDiscountReason] = useState("");
@@ -176,13 +179,21 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, can
       <Keypad quick={discountType === "amount" ? [50, 100, 200, 500].map(v => ({ label: yen(v), value: String(v) })) : [5, 10, 20, 50].map(v => ({ label: `${v}%`, value: String(v) }))}/>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
+    <ConfirmDialog open={couponOpen && active && order.paymentStatus === "unpaid"} title="クーポンのコードを入力" confirmLabel="クーポンを使う" cancelLabel="戻る" busy={busy} compact confirmDisabled={!couponInput || !enabled || !staffToken}
+      onCancel={() => setCouponOpen(false)}
+      onConfirm={async () => { if (couponInput && await action("coupon", withStaff({ code: couponInput }))) setCouponOpen(false); }}>
+      <p>QR が読めないときは、券に印字されたコード（CPN-XXXX-XXXX-XXXX）を入力します。番号札の QR のあとにクーポンの QR を読めば、入力はいりません。</p>
+      <label className="modal-field">コード<input value={couponText} maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="CPN-XXXX-XXXX-XXXX" onChange={event => setCouponText(event.target.value)} autoFocus/></label>
+      {couponText && !couponInput && <p className="button-reason">コードは CPN- と英数字12文字です。</p>}
+      {error && <p className="alert" role="alert">{error}</p>}
+    </ConfirmDialog>
     <Dialog open={receiptOpen && order.paymentStatus === "paid"} title="領収書" wide onClose={() => setReceiptOpen(false)}>
       <ReceiptPanel order={order} staffToken={staffToken} printer={canReprint} onClose={() => setReceiptOpen(false)}/>
     </Dialog>
     {!active && <p className="paid-banner">{order.fulfillmentStatus === "cancelled" ? `キャンセル済み：${order.cancelReason || ""}` : "受け渡し済み・注文完了"}</p>}
     {/* 受け渡しのあとでも、会計済みの注文は領収書を発行・再発行できる。 */}
     {!active && order.paymentStatus === "paid" && <button type="button" className="secondary receipt-button" onClick={() => setReceiptOpen(true)}><ReceiptText size={18}/>領収書{(order.receiptCount ?? 0) > 0 && `（発行済み ${order.receiptCount}回）`}</button>}
-    {active && order.paymentStatus === "unpaid" && <div className="cancel-order"><button className="secondary" disabled={!enabled || !staffToken || busy} onClick={() => { setDiscountType("amount"); setDiscountValue(order.discountAmount ? String(order.discountAmount) : ""); setDiscountReason(order.discountReason ?? ""); setDiscountOpen(true); }}><Tag size={18}/>{(order.discountAmount ?? 0) > 0 ? "割引を変更" : "割引"}</button><button className="secondary" disabled={!enabled || !staffToken || busy} onClick={() => { setCancelReason(""); setCancelConfirm(true); }}>注文をキャンセル</button></div>}
+    {active && order.paymentStatus === "unpaid" && <div className="cancel-order"><button className="secondary" disabled={!enabled || !staffToken || busy} onClick={() => { setDiscountType("amount"); setDiscountValue(order.discountAmount ? String(order.discountAmount) : ""); setDiscountReason(order.discountReason ?? ""); setDiscountOpen(true); }}><Tag size={18}/>{(order.discountAmount ?? 0) > 0 ? "割引を変更" : "割引"}</button>{!(order.discountAmount ?? 0) && <button className="secondary" disabled={!enabled || !staffToken || busy} onClick={() => { setCouponText(""); setCouponOpen(true); }}><Ticket size={18}/>クーポン</button>}<button className="secondary" disabled={!enabled || !staffToken || busy} onClick={() => { setCancelReason(""); setCancelConfirm(true); }}>注文をキャンセル</button></div>}
     {active && order.paymentStatus === "processing" && <p className="fine-print">決済確認待ちはキャンセルできません。上の手順で支払結果を確認してください。</p>}
     {order.paymentStatus === "paid" && order.paymentMethod === "cash" && <div className="cancel-order"><button className="secondary" disabled={!canPay || !isManager || busy} onClick={() => { setRefundReason(""); setRefundConfirm(true); }}>会計を取り消す（現金返金）</button>{!registerOpen ? <p className="fine-print">レジ開け後に取り消せます。</p> : !isManager && <p className="fine-print">会計の取消は責任者だけができます。責任者に切り替えてください。</p>}</div>}
     {order.paymentStatus === "paid" && order.paymentMethod === "square" && <p className="fine-print">Square決済の取消・返金はSquare側で行ってください。この画面の売上には反映されません。</p>}

@@ -604,9 +604,11 @@ test("クーポン（発行と一覧）", async ({ mount, page }) => {
   await expect(page.locator(".coupon-row")).toHaveCount(1);
   await page.getByRole("textbox", { name: "割引額（円）" }).fill("100");
   await page.getByRole("textbox", { name: "枚数" }).fill("20");
+  await page.getByRole("textbox", { name: "最低購入金額（円）" }).fill("1000");
   await check(page, "coupons", { noScroll: !phone() });
   await page.getByRole("button", { name: "¥100引きを20枚発行して印刷" }).click();
   await expect(page.getByRole("dialog", { name: "¥100引き × 20枚を発行しますか？" })).toBeVisible();
+  await expect(page.getByText("¥1,000以上のお買い上げで使えます（割引前の合計で判定）。")).toBeVisible();
   await page.getByRole("button", { name: "発行する" }).click();
   await expect(page.getByText(/1枚を発行しました。レシートプリンタで印刷しています。/)).toBeVisible();
   // 未使用のクーポンは1枚ずつ印刷し直せる。
@@ -649,4 +651,17 @@ test("受付・会計（前の営業の注文を探して領収書を出す）",
   await expect(dialog.getByRole("heading", { name: /A-02/ })).toBeVisible();
   await dialog.getByRole("button", { name: /領収書/ }).click();
   await expect(page.getByRole("dialog", { name: "領収書" })).toBeVisible();
+});
+test("受付・会計（QR が読めないときはクーポンのコードを入力して使う）", async ({ mount, page }) => {
+  await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState, responses: { "/api/orders/o1/coupon": { ok: true, label: "¥100引き", discount: 100, totalAmount: 700 } } } satisfies Fixtures });
+  await page.getByRole("button", { name: /A-01/ }).first().click();
+  await page.getByRole("button", { name: "クーポン" }).click();
+  const dialog = page.getByRole("dialog", { name: "クーポンのコードを入力" });
+  await dialog.getByRole("textbox", { name: "コード" }).fill("cpn-abcd-efgh");
+  await expect(dialog.getByRole("button", { name: "クーポンを使う" })).toBeDisabled();
+  await expect(dialog.getByText("コードは CPN- と英数字12文字です。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "コード" }).fill("cpn-abcd-efgh-jkmn");
+  await check(page, "cashier-coupon-entry");
+  await dialog.getByRole("button", { name: "クーポンを使う" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

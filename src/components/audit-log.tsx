@@ -16,13 +16,13 @@ const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/
 const DETAIL_LABELS: Record<string, string> = {
   amount: "金額", reason: "理由", subtotal: "小計", discount: "割引", total: "合計", count: "回数", reissue: "再発行", openingFloat: "釣銭準備金",
   counted: "実現金残高", expected: "理論在高", difference: "過不足", carryOver: "繰越準備金", deposit: "銀行預入金", transactionId: "Square取引ID",
-  coupon: "クーポン", sheets: "枚数", validUntil: "有効期限", note: "メモ",
+  coupon: "クーポン", sheets: "枚数", minSubtotal: "最低購入金額", validUntil: "有効期限", note: "メモ",
   squareSales: "Square売上", squareReported: "Square売上（アプリ）", squareDifference: "Square差額",
   code: "ID", manager: "責任者", name: "名前", active: "有効", failures: "失敗回数", pinChanged: "初回のパス変更", created: "新規登録",
   price: "価格", stock: "残数", isAvailable: "販売中", isHidden: "販売停止", taxRate: "税率", category: "カテゴリ", sortOrder: "表示順", imageUrl: "画像URL",
 };
 /** 金額の項目は円で、過不足は符号付きで見せる。 */
-const MONEY = new Set(["amount", "subtotal", "discount", "total", "openingFloat", "counted", "expected", "carryOver", "deposit", "squareSales", "squareReported"]);
+const MONEY = new Set(["amount", "subtotal", "discount", "total", "openingFloat", "counted", "expected", "carryOver", "deposit", "squareSales", "squareReported", "minSubtotal"]);
 const yen = (n: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(n);
 function format(key: string, value: string | number | boolean | null) {
   if (value === true) return "はい";

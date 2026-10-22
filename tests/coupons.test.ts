@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COUPON_ALPHABET, couponCode, couponCodeFromQr, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
+import { COUPON_ALPHABET, couponCode, couponCodeFromQr, couponCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
 import { couponsXml } from "../src/lib/printer/epson";
 
 test("クーポンのコードは CPN-XXXX-XXXX-XXXX で、読み間違えやすい文字を使わない", () => {
@@ -38,4 +38,15 @@ test("クーポン券は1枚ごとに割引・有効期限・QR・コードを�
   assert.match(xml, /有効期限 2026\/10\/25 まで/);
   assert.match(xml, /<symbol type="qrcode_model_2" level="level_m" width="6">CPN-AAAA-BBBB-CCCC<\/symbol>/);
   assert.match(xml, /2 \/ 2/);
+});
+test("最低購入金額は、指定しなければ条件なし（0）で、券と一覧に条件の文を出す", () => {
+  const base = { staffToken: "a".repeat(64), type: "amount", value: 100, count: 1, validUntil: "2026-10-25", note: "" };
+  assert.equal((couponIssueSchema.parse(base) as { minSubtotal: number }).minSubtotal, 0);
+  assert.equal((couponIssueSchema.parse({ ...base, minSubtotal: 1000 }) as { minSubtotal: number }).minSubtotal, 1000);
+  assert.equal(couponIssueSchema.safeParse({ ...base, minSubtotal: -1 }).success, false);
+  assert.equal(couponCondition({ minSubtotal: 1000 }), "¥1,000以上のお買い上げで使えます");
+  assert.equal(couponCondition({ minSubtotal: 0 }), "");
+  assert.equal(couponCondition({}), "", "条件を入れる前に発行したクーポン");
+  const xml = couponsXml({ storeName: "", label: "¥100引き", note: "", validUntil: "2026-10-25", condition: couponCondition({ minSubtotal: 1000 }), codes: ["CPN-AAAA-BBBB-CCCC"] }, { columns: 48 });
+  assert.match(xml, /¥1,000以上のお買い上げで使えます/);
 });

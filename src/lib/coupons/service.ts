@@ -7,14 +7,14 @@ import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
 import { discountAmount, subtotalOf } from "@/lib/orders/tax";
-import { couponCode, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
+import { couponCode, couponCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
 import type { Order } from "@/types/order";
 
 const coupons = () => firebaseAdmin().db.collection("coupons");
 
 /** クーポンを発行する（責任者のみ）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
 export async function issueCoupons(uid: string, input: unknown) {
-  const { staffToken, type, value, count, validUntil, note } = couponIssueSchema.parse(input);
+  const { staffToken, type, value, count, validUntil, note, minSubtotal } = couponIssueSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
     const staff = await requireStaff(tx, staffToken, { manager: true });
@@ -23,10 +23,10 @@ export async function issueCoupons(uid: string, input: unknown) {
     const now = Date.now();
     // 12文字・31種類（約 5×10^17 通り）なので重なることはまずないが、重なったら create が失敗して発行全体をやり直せる。
     const codes = Array.from({ length: count }, () => couponCode(randomBytes(12)));
-    for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
+    for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, minSubtotal, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
     const label = couponLabel({ type, value });
-    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, codes } });
-    audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note } });
+    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, condition: couponCondition({ minSubtotal }), codes } });
+    audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note, minSubtotal } });
     return { codes, printed: true };
   });
 }
@@ -42,7 +42,7 @@ export async function reprintCoupon(uid: string, input: { code: string; staffTok
     const staff = await requireStaff(tx, input.staffToken);
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、印刷できません。");
     const label = couponLabel(coupon);
-    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note: coupon.note, validUntil: coupon.validUntil, codes: [coupon.id] } });
+    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note: coupon.note, validUntil: coupon.validUntil, condition: couponCondition(coupon), codes: [coupon.id] } });
     audit(tx, "coupon.reprint", { uid, ...staff, target: { type: "coupon", id: coupon.id, label }, details: { coupon: coupon.id } });
     return { ok: true };
   });
@@ -73,6 +73,7 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     if ((order.discountAmount ?? 0) > 0) throw new HttpError(409, "この注文にはすでに割引があります。クーポンはほかの割引と重ねて使えません。");
     const staff = await requireStaff(tx, input.staffToken);
     const subtotal = order.subtotal ?? subtotalOf(order.items);
+    if (coupon.minSubtotal && subtotal < coupon.minSubtotal) throw new HttpError(409, `このクーポンは ¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます（この注文は ¥${subtotal.toLocaleString("ja-JP")}）。`);
     const amount = discountAmount(subtotal, coupon);
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になるため、このクーポンは使えません。");
     const now = Date.now(), label = couponLabel(coupon);
