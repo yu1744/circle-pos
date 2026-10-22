@@ -5,7 +5,7 @@ import { ReceiptIssuer } from "../src/components/receipts";
 import type { Fixtures } from "./mocks/fixtures";
 import { clerk, orders, staff } from "./data";
 
-/** 領収書の画面：注文から／金額を入力して発行。宛名は空けて手書きにでき、レシートと横型（A5 横）を選べる。 */
+/** 領収書の画面：注文から／金額を入力して発行。宛名は空けて手書きにでき、縦と横型を選べる。 */
 const posts = (page: Page) => page.evaluate(() => (window as unknown as { __posts?: { path: string; body: Record<string, unknown> }[] }).__posts ?? []);
 const paid = orders.filter(o => o.paymentStatus === "paid");
 const history = { orders, truncated: false };
@@ -24,7 +24,7 @@ test("注文から：今日の注文を出し、呼出番号が1件に決まる�
   await expect(page.locator(".receipt-paper")).not.toContainText("上様");
   await expect(page.getByLabel("宛名")).toHaveAttribute("placeholder", /空欄なら宛名を空けて印刷/);
   await page.screenshot({ path: "test-results/receipts-order.png" });
-  await page.getByRole("radio", { name: "横型（A5 横）" }).click();
+  await page.getByRole("radio", { name: "横型" }).click();
   await expect(page.locator(".receipt-landscape")).toBeVisible();
   await page.screenshot({ path: "test-results/receipts-order-landscape.png" });
 });
@@ -48,14 +48,15 @@ test("金額を入力：税率ごとの金額から内消費税を出し、レ�
   expect((await posts(page)).find(p => p.path === "/api/receipts")?.body).toMatchObject({ to: "", note: "イベント参加費として", amount10: 1100, amount8: 1080, method: "cash", print: true });
 });
 
-test("横型：税抜5万円以上なら収入印紙の枠を出し、レシートプリンタではなく端末の印刷を使う", async ({ mount, page }) => {
+test("横型：税抜5万円以上なら収入印紙の枠を出し、レシートプリンタに横型で送る", async ({ mount, page }) => {
   await mountIssuer(mount, printerOk);
   await page.getByRole("radio", { name: "金額を入力" }).click();
-  await page.getByRole("radio", { name: "横型（A5 横）" }).click();
+  await page.getByRole("radio", { name: "横型" }).click();
   await page.getByLabel("10%対象の金額").fill("54000");
   await expect(page.getByLabel("収入印紙を貼る枠")).toHaveCount(0);
   await page.getByLabel("10%対象の金額").fill("55000");
   await expect(page.getByLabel("収入印紙を貼る枠")).toBeVisible();
-  await expect(page.getByRole("button", { name: "￥55,000の領収書を印刷" })).toBeVisible();
   await page.screenshot({ path: "test-results/receipts-landscape.png" });
+  await page.getByRole("button", { name: "￥55,000の領収書をレシートプリンタで印刷" }).click();
+  expect((await posts(page)).find(p => p.path === "/api/receipts")?.body).toMatchObject({ amount10: 55000, print: true, layout: "landscape" });
 });

@@ -12,6 +12,8 @@ export type TicketData = { callNumber: string; createdAt: number; items: { name:
 export type StoreInfo = { name: string; address: string[]; url: string; tel?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
+  /** landscape は横向きの領収書（レシート紙に90度回して印字する）。なしはふつうのレシートの形。 */
+  layout?: "landscape";
   storeName: string; registrationNumber: string; to: string; note: string; reissue: boolean;
   items: { name: string; quantity: number; amount: number; reduced: boolean }[];
   subtotal: number; discount: number; discountReason: string; total: number;
@@ -221,6 +223,60 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   return w.end();
 }
 
+/** 収入印紙が要る目安（受取書は、記載した税抜の金額が5万円以上のとき）。横向きの領収書に印紙を貼る枠を出す。 */
+export const STAMP_THRESHOLD = 50_000;
+/** 横向きの領収書の長さ（ドット。約150mm）。紙の幅（576ドット）が領収書の高さになる。 */
+const LANDSCAPE_LENGTH = 1200;
+const LANDSCAPE_HEIGHT = 576;
+/**
+ * 横向きの領収書（一般的な横長の領収書の形）。ページモードで印字の向きを90度回し、レシート紙を横にして読む形に組む。
+ * 座標は回したあとの向き（x：紙の長さの方向 0〜1199、y：紙の幅の方向 0〜575。文字の y は文字の下端）。80mm 紙だけで使う。
+ */
+export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) {
+  const W = LANDSCAPE_LENGTH, H = LANDSCAPE_HEIGHT, M = 40;
+  const out: string[] = [];
+  const dots = (value: string, scale = 1) => widthOf(value) * 12 * scale;
+  const put = (x: number, y: number, value: string, attrs = "") => {
+    out.push(`<position x="${Math.max(0, Math.round(x))}" y="${Math.round(y)}"/><text lang="ja" smooth="true"${attrs}>${escape(value)}</text>`);
+    if (attrs) out.push('<text width="1" height="1" em="false" ul="false"/>');
+  };
+  const right = (y: number, value: string, attrs = "", scale = 1) => put(W - M - dots(value, scale), y, value, attrs);
+  const box = (x1: number, y1: number, x2: number, y2: number, style = "thin") => out.push(`<rectangle x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="${style}"/>`);
+  out.push(`<page><area x="0" y="0" width="${H}" height="${W}"/><direction dir="bottom_to_top"/>`);
+  box(8, 8, W - 9, H - 9, "medium");
+  // 上：表題と、番号・日付。
+  put(M, 84, "領 収 書", ' width="2" height="2" em="true"');
+  if (r.reissue) put(M + dots("領 収 書", 2) + 16, 84, "（再発行）");
+  right(56, `No. ${r.reference}`);
+  right(86, `日付 ${jst(r.paidAt)}`);
+  // 宛名。空けたときは、お客様が手で書けるよう下線だけを引く（「上様」にはしない）。
+  const to = r.to.trim(), big = dots(to, 2) <= 700;
+  if (to) put(M, 168, to, big ? ' width="2" height="2"' : "");
+  put(800, 168, "様", ' width="2" height="2"');
+  out.push(`<line x1="${M}" y1="178" x2="860" y2="178" style="thin"/>`);
+  // 金額は大きく、枠で囲む。
+  const amount = `${yen(r.total)}-`;
+  box(260, 200, 940, 300);
+  put(284, 266, "金額");
+  put(600 - dots(amount, 3) / 2, 280, amount, ' width="3" height="3" em="true"');
+  put(940 - dots("（税込）") - 12, 290, "（税込）");
+  put(M, 344, `但し ${r.note || "お品代として"}`);
+  put(M, 374, "上記正に領収いたしました");
+  // 下：収入印紙の枠（税抜5万円以上）・税率ごとの内訳・発行者。
+  const taxSum = r.taxes.reduce((sum, t) => sum + t.tax, 0);
+  let left = M;
+  if (r.total - taxSum >= STAMP_THRESHOLD) { box(M, 406, M + 100, 546, "thin"); put(M + 26, 466, "収入"); put(M + 26, 496, "印紙"); left = M + 130; }
+  let y = 430;
+  put(left, y, "内訳");
+  for (const t of r.taxes) if (t.amount) { y += 28; put(left, y, `${t.rate}%対象 ${yen(t.amount)}  消費税 ${yen(t.tax)}`); }
+  if (r.method) { y += 28; put(left, y, `お支払い ${r.method}`); }
+  const store = options.store;
+  const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), `登録番号 ${r.registrationNumber || "（未設定）"}`, ...(r.staffName ? [`担当 ${r.staffName}`] : [])];
+  issuer.forEach((line, index) => right(H - 24 - (issuer.length - 1 - index) * 28, line, index === 0 ? ' em="true"' : ""));
+  out.push("</page>", '<feed line="2"/>', '<cut type="feed"/>');
+  return document(out);
+}
+
 /**
  * 点検・精算・売上のレポート。項目と値を1行ずつ左右に並べる。
  * 値が空の行は小見出し（【税率別】・数えた金種など）として、前に1行あけて太字で出す。
@@ -321,7 +377,8 @@ export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unkno
 
 export function jobXml(job: PrintJob, options: PrintOptions = {}) {
   if (job.kind === "coupons") return couponsXml(job.data, options);
-  if (job.kind === "receipt") return receiptXml(job.data, options);
+  // 横向きは 80mm 紙のときだけ（58mm 紙は幅が足りないので、ふつうのレシートの形で出す）。
+  if (job.kind === "receipt") return job.data.layout === "landscape" && (options.columns ?? LINE_WIDTH) >= LINE_WIDTH ? receiptLandscapeXml(job.data, options) : receiptXml(job.data, options);
   if (job.kind === "report") return reportXml(job.data, options);
   if (job.kind === "test") return testXml(job.data, options);
   if (job.kind === "staffBadge") return staffBadgeXml(job.data, options);
