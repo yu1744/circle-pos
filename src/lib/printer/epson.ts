@@ -148,7 +148,6 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   if (options.payments?.length && (options.columns ?? LINE_WIDTH) >= LINE_WIDTH) {
     w.feed();
     for (const image of options.payments) w.image(image);
-    w.text("※「PiTaPa」はご利用いただけません。");
   }
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
   if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }

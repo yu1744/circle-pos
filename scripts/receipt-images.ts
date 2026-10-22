@@ -23,9 +23,9 @@ const OUTPUTS: Output[] = [
   },
   {
     file: "src/lib/printer/payments.ts", exportName: "PAYMENT_BRANDS", single: false,
-    comment: "番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは文字で印字する。",
+    comment: "番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは外す。",
     parts: [
-      // 横1列のまま紙の幅に縮める（段に分けると番号札が長くなるため）。右下の注意書きは縮めると読めないので外し、文字で印字する。
+      // 横1列のまま紙の幅に縮める（段に分けると番号札が長くなるため）。右下の注意書きは縮めると読めないので外す。
       { name: "banner", source: "assets/square-payments.png", crop: { x: 0, y: 0, width: 12160, height: 1610 }, width: 576, mode: "dither" },
     ],
   },

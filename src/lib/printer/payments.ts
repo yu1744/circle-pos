@@ -1,5 +1,5 @@
 /**
- * 番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは文字で印字する。
+ * 番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは外す。
  * assets/square-payments.png から scripts/receipt-images.ts で作成（手で編集しない）。1ドット1ビット・左から右・1が黒。
  */
 export const PAYMENT_BRANDS = {
