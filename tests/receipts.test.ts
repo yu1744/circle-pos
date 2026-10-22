@@ -51,3 +51,10 @@ test("横型の領収書は印刷予約から横型で出し、58mm 紙ではふ
   assert.ok(!jobXml(stored, { columns: 35 }).includes("<page>"));
   assert.ok(!jobXml({ kind: "receipt", data: { ...base, to: "" } }, { columns: 48 }).includes("<page>"), "指定がなければ縦");
 });
+
+test("登録番号は設定しているときだけ印字する（適格請求書発行事業者でなければ番号を書けないため）", () => {
+  const none = { ...base, registrationNumber: "" };
+  assert.ok(!receiptXml({ ...none, to: "" }, { columns: 48 }).includes("登録番号"));
+  assert.ok(!receiptLandscapeXml({ ...none, to: "", layout: "landscape" }, { columns: 48 }).includes("登録番号"));
+  assert.ok(receiptXml({ ...base, to: "" }, { columns: 48 }).includes("登録番号 T1234567890123"));
+});
