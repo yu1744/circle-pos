@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { columns, jobXml, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGO } from "../src/lib/printer/logo";
+import { PAYMENT_BRANDS } from "../src/lib/printer/payments";
 
 const ticket = { callNumber: "A-25", createdAt: Date.parse("2026-10-19T12:00:00+09:00"), items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], waitMinutes: 12, storeName: "模擬店<A&B>" };
 test("番号札には呼出番号を大きく、品目・待ち時間・注意書きを入れて最後にカットする", () => {
@@ -176,4 +177,18 @@ test("58mm の設定（35文字）では、区切り線・左右の行・帯を�
   assert.equal(wrapped.join(""), "番号が呼ばれたら受付へお越しください");
   assert.ok(wrapped.length === 2 && wrapped.every(line => [...line].length >= 8), `1文字だけ次の行に残さず、行の長さをそろえる（${wrapped.join("／")}）`);
   assert.deepEqual(wrapText("お会計のときに、番号札と一緒にスタッフへお渡しください。", 35).every(line => !/^[、。]/.test(line)), true, "句読点を行の先頭にしない");
+});
+test("番号札に、Square で使えるお支払い方法のロゴを入れる（80mm 紙だけ）", () => {
+  const payments = Object.values(PAYMENT_BRANDS);
+  for (const image of payments) {
+    assert.ok(image.width <= 576 && image.width % 8 === 0, "80mm 紙の幅（576ドット）に収まり、8の倍数");
+    assert.equal(Buffer.from(image.data, "base64").length, image.width / 8 * image.height);
+  }
+  const xml = ticketXml({ ...ticket, total: 950 }, { columns: 48, payments });
+  assert.equal(xml.match(/<image /g)?.length, payments.length);
+  assert.match(xml, /お支払い方法：現金・カード・電子マネー/);
+  assert.match(xml, /※「PiTaPa」はご利用いただけません。/);
+  assert.ok(xml.indexOf("お会計は商品のお受け取り時です") < xml.indexOf("<image "), "お会計の案内のあとに出す");
+  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 35, payments }).includes("<image "), "58mm の設定では出さない");
+  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 48 }).includes("お支払い方法"), "渡さなければ出さない");
 });
