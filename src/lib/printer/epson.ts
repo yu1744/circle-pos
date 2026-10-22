@@ -61,8 +61,9 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
 /**
  * 印刷のオプション。columns は1行の文字数（紙の幅。paperColumns）。logo はプリンタに登録した NV ロゴのキー（key1, key2）、image はアプリに入れたロゴ画像（src/lib/printer/logo.ts）。
  * どのレシートも先頭にロゴを出す。優先はプリンタに登録したロゴ（送る量が少ない）→ ロゴ画像 → 店名。
+ * payments は番号札に出すお支払い方法のロゴ（Square で使えるカード・電子マネー）。80mm 紙の幅いっぱいの画像なので、58mm の設定では出さない。
  */
-export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number };
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
 export type RasterImage = { width: number; height: number; data: string };
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
@@ -89,13 +90,14 @@ function writer(options: PrintOptions = {}) {
   const align = (value: "left" | "center" | "right") => raw(`<text align="${value}"/>`);
   const rule = (char: "-" | "=" = "-") => text(char.repeat(width));
   const feed = (count = 1) => raw(`<feed line="${count}"/>`);
+  const image = (value: RasterImage) => raw(`<image width="${value.width}" height="${value.height}" color="color_1" mode="mono">${value.data}</image>`);
   return {
-    lines, raw, text, cols, rule, align, feed, reset,
+    lines, raw, text, cols, rule, align, feed, reset, image,
     /** ロゴ（プリンタに登録したもの、なければロゴ画像）か店名。 */
     header(storeName: string) {
       align("center");
       if (options.logo) { raw(`<logo key1="${options.logo[0]}" key2="${options.logo[1]}"/>`); feed(); }
-      else if (options.image) { raw(`<image width="${options.image.width}" height="${options.image.height}" color="color_1" mode="mono">${options.image.data}</image>`); feed(); }
+      else if (options.image) { image(options.image); feed(); }
       else if (storeName) { text(storeName, ' em="true" dw="true" dh="true"'); reset(); feed(); }
     },
     /** 白黒反転の帯。横倍角なので、1行の文字数の半分まで左右を空白で埋めて紙の幅いっぱいにする。 */
@@ -142,6 +144,15 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   w.text("番号が呼ばれたら\n受付へお越しください");
   w.text("お会計は商品のお受け取り時です", ' em="true"');
   w.reset();
+  // 待っている間にお支払い方法を確かめられるよう、使えるカード・電子マネーを出す。
+  if (options.payments?.length && (options.columns ?? LINE_WIDTH) >= LINE_WIDTH) {
+    w.feed(); w.align("left"); w.rule();
+    w.align("center");
+    w.text("お支払い方法：現金・カード・電子マネー", ' em="true"'); w.reset();
+    for (const image of options.payments) { w.feed(); w.image(image); }
+    w.text("※「PiTaPa」はご利用いただけません。");
+    w.align("left"); w.rule(); w.align("center");
+  }
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
   if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると\n待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
   return w.end();

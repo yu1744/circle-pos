@@ -7,6 +7,7 @@ import { readDeviceSettings } from "@/lib/devices/service";
 import { ticketQr } from "@/lib/devices/domain";
 import { HttpError } from "@/lib/http";
 import { RECEIPT_LOGO } from "./logo";
+import { PAYMENT_BRANDS } from "./payments";
 import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, jobXml, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type TicketData } from "./epson";
 
 /**
@@ -114,7 +115,7 @@ export async function nextPrint(printerId: string) {
     if (picked) tx.update(picked.ref, { status: "sent", sentAt: now, attempts: (picked.get("attempts") ?? 0) + 1, printerId });
     tx.set(db.collection("printerStatus").doc(printerId || "default"), { lastSeenAt: now, waiting: queued.size + stale.length, updatedAt: now }, { merge: true });
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob, { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO, columns: paperColumns(process.env.EPSON_PAPER_MM) })) : "";
+    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob, { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO, columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });
 }
 

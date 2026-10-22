@@ -13,7 +13,7 @@
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts",
     "manual:images": "MANUAL_IMAGES=1 PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts ui/manual.spec.tsx --project=ipad",
     "create-staff": "node --env-file=.env.local --import tsx scripts/create-staff.ts",
-    "receipt-logo": "tsx scripts/receipt-logo.ts"
+    "receipt-images": "tsx scripts/receipt-images.ts"
   },
   "dependencies": {
     "firebase": "^12.0.0",
