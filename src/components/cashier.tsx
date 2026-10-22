@@ -39,16 +39,18 @@ export function Cashier() {
   // 受け渡し前の注文は精算できないので通常は残らないが、この決まりより前の注文が残っていれば片付けられるよう出す。
   const sessionId = register.data?.sessionId ?? null;
   const current = live.data.filter(o => o.fulfillmentStatus === "pending" || (!!sessionId && o.sessionId === sessionId));
-  // 番号札の QR（KRC＋注文ID）か呼出番号だけの QR（A-01・01）を読み取ったら、その注文を選ぶ。カーソルの位置は関係ない。
-  // 検索欄は空に戻す（読み取るたびに番号が足されないように）。呼出番号は受け渡し前の注文を優先する。
+  // 番号札の QR（…/wait/A-09-KRC<注文ID>）か呼出番号だけの QR（A-01・01）を読み取ったら、その注文を選ぶ。カーソルの位置は関係ない。
+  // 番号札の QR は呼出番号と注文IDの両方を持つので、注文IDで選ぶ（前の営業・別の環境の番号札で、同じ番号の別の注文を選ばないため）。
+  // 呼出番号だけの QR は番号で選ぶ（営業ごとに振り直すので重ならない。受け渡し前の注文を優先）。検索欄は空に戻す。
   useQrScanner(text => {
-    const id = orderIdFromQr(text), number = id ? null : callNumberFromQr(text);
+    const id = orderIdFromQr(text), number = callNumberFromQr(text);
+    const label = number === null ? "" : `A-${String(number).padStart(2, "0")}`;
     const found = id ? current.find(o => o.id === id)
       : number !== null ? [...current].sort((a, b) => Number(b.fulfillmentStatus === "pending") - Number(a.fulfillmentStatus === "pending")).find(o => Number(o.callNumber.replace(/\D/g, "")) === number) : undefined;
     setSearch(""); setMessage("");
     if (found) { setSelected(found.id); setScanError(""); }
-    else setScanError(id ? "読み取った番号札の注文が見つかりません。受け渡し済みか、前の営業の番号札です。"
-      : number !== null ? `読み取った呼出番号（${text.trim()}）の注文が見つかりません。受け渡し済みか、前の営業の番号です。`
+    else setScanError(id ? `読み取った番号札${label ? `（${label}）` : ""}の注文が見つかりません。受け渡し済みか、前の営業の番号札です。`
+      : number !== null ? `読み取った呼出番号（${label}）の注文が見つかりません。受け渡し済みか、前の営業の番号です。`
       : `番号札・呼出番号の QR ではありません（${text.trim().slice(0, 30)}）。`);
   }, devices.qrReader);
   useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("order")); }, []);

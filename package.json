@@ -12,7 +12,8 @@
     "set-role": "tsx --env-file=.env.local scripts/set-role.ts",
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts",
     "manual:images": "MANUAL_IMAGES=1 PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts ui/manual.spec.tsx --project=ipad",
-    "create-staff": "node --env-file=.env.local --import tsx scripts/create-staff.ts"
+    "create-staff": "node --env-file=.env.local --import tsx scripts/create-staff.ts",
+    "receipt-logo": "tsx scripts/receipt-logo.ts"
   },
   "dependencies": {
     "firebase": "^12.0.0",

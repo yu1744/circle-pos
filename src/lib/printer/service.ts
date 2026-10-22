@@ -6,7 +6,8 @@ import { estimateWaitMinutes, type WaitSample } from "@/lib/wait/domain";
 import { readDeviceSettings } from "@/lib/devices/service";
 import { ticketQr } from "@/lib/devices/domain";
 import { HttpError } from "@/lib/http";
-import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, jobXml, printRequestXml, type PrintJob, type TicketData } from "./epson";
+import { RECEIPT_LOGO } from "./logo";
+import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, jobXml, logoKeyOf, printRequestXml, type PrintJob, type TicketData } from "./epson";
 
 /**
  * レシートプリンタへの印刷（Epson Server Direct Print）。番号札・領収書・精算レポート・テスト印刷を同じ予約の列で出す。
@@ -48,10 +49,23 @@ export async function prepareTicket(tx: Transaction) {
   return {
     problem: null,
     print: (ticket: Omit<TicketData, "waitMinutes" | "storeName" | "qr">, orderId: string) =>
-      enqueue(tx, { kind: "ticket", data: { ...ticket, waitMinutes, storeName: storeName(), qr: ticketQr(orderId, process.env.APP_ORIGIN) } }, orderId),
+      enqueue(tx, { kind: "ticket", data: { ...ticket, waitMinutes, storeName: storeName(), qr: ticketQr(orderId, process.env.APP_ORIGIN, ticket.callNumber) } }, orderId),
   };
 }
 export const storeName = () => process.env.NEXT_PUBLIC_STORE_NAME ?? "";
+/**
+ * いまレシートプリンタで印刷できるか（設定がある・機器設定でオン・プリンタが問い合わせてきている）。
+ * 点検・精算のレシートは、印刷できるときだけ同じトランザクションで予約する（できないときは画面から端末の印刷で出す）。
+ * トランザクションの読み取りなので、書き込みより前に呼ぶ。
+ */
+export async function printerAvailable(tx: Transaction) {
+  if (!printingEnabled()) return false;
+  const settings = await readDeviceSettings(tx);
+  if (!settings.printer) return false;
+  const printers = await tx.get(firebaseAdmin().db.collection("printerStatus"));
+  const now = Date.now();
+  return printers.docs.some(p => now - (p.get("lastSeenAt") ?? 0) <= PRINTER_STALE_MS);
+}
 /**
  * 番号札以外（再印刷・領収書・精算レポート・テスト印刷）の前に呼ぶ。印刷できない設定なら、理由を返して止める。
  * トランザクション内では書き込みより前に呼ぶ。
@@ -100,7 +114,7 @@ export async function nextPrint(printerId: string) {
     if (picked) tx.update(picked.ref, { status: "sent", sentAt: now, attempts: (picked.get("attempts") ?? 0) + 1, printerId });
     tx.set(db.collection("printerStatus").doc(printerId || "default"), { lastSeenAt: now, waiting: queued.size + stale.length, updatedAt: now }, { merge: true });
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob)) : "";
+    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob, { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO })) : "";
   });
 }
 
