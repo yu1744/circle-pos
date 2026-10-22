@@ -35,7 +35,7 @@ export function SalesManager() {
   const presets = [{ label: "今日", from: daysAgo(0), to: daysAgo(0) }, { label: "昨日", from: daysAgo(1), to: daysAgo(1) }, { label: "直近7日", from: daysAgo(6), to: daysAgo(0) }];
   return <>
     <CashierNav/>
-    <p className="notice">会計完了日で集計（税込）。Square側で行った返金は反映されません。</p>
+    <p className="notice">会計した日で集計（税込）。会計取消（現金返金）は取り消した日に差し引きます。Square側で行った返金は反映されません。</p>
     <form className="management-panel sales-filter" onSubmit={e => { e.preventDefault(); void run(from, to); }}>
       <label>開始日<input type="date" required value={from} disabled={busy} onChange={e => setFrom(e.target.value)}/></label>
       <label>終了日<input type="date" required value={to} min={from} disabled={busy} onChange={e => setTo(e.target.value)}/></label>
@@ -45,7 +45,7 @@ export function SalesManager() {
     {error && <p className="alert" role="alert">{error}</p>}
     {current ? <div className="sales-report">
       <div className="section-title"><p>{current.from} 〜 {current.to} ／ 更新 {new Date(current.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</p><div className="report-actions"><SalesPrint report={current}/><button className="secondary" onClick={() => downloadCsv(salesCsv(current), `sales-${current.from}-${current.to}.csv`)}>CSV出力</button></div></div>
-      <div className="sales-stats">{[["売上（税込）", yen(current.amount)], ["会計件数", `${current.count}件`], ["現金", yen(current.cash)], ["Square", yen(current.square)], ["割引", yen(current.discount)]].map(([label, value]) => <div className="management-panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      <div className="sales-stats">{[["売上（税込）", yen(current.amount)], ["会計件数", `${current.count}件`], ["現金", yen(current.cash)], ["Square", yen(current.square)], ["割引", yen(current.discount)], ...(current.refundCount ? [["会計取消（返金）", `${current.refundCount}件 ${yen(-current.refunds)}`]] : [])].map(([label, value]) => <div className="management-panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {!current.count && <p className="empty">この期間に会計完了した注文はありません。</p>}
       <HourlySales key={`${current.from}-${current.to}-${current.generatedAt}`} report={current}/>
       <section className="management-panel"><h2>日別売上</h2><div className="table-scroll"><table className="management-table"><thead><tr><th>会計日</th><th>件数</th><th>売上</th><th>現金</th><th>Square</th></tr></thead><tbody>{current.daily.map(d => <tr key={d.date}><th>{d.date}</th><td>{d.count}</td><td>{yen(d.amount)}</td><td>{yen(d.cash)}</td><td>{yen(d.square)}</td></tr>)}</tbody></table></div></section>

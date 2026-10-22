@@ -83,3 +83,17 @@ test("キャンセル・取消は期間内の日時で抽出し、種類・理�
   ], bounds.start, bounds.end);
   assert.deepEqual(list.map(c => [c.id, c.kind, c.reason, c.staffName]), [["refund", "refund", "返品", "佐藤"], ["cancel", "cancel", "注文間違い", "山田"]]);
 });
+test("会計取消（現金返金）は取り消した日に差し引き、日をまたいでも各日の売上が精算と一致する", () => {
+  const day1 = salesBounds({ from: "2026-10-19", to: "2026-10-19" }), day2 = salesBounds({ from: "2026-10-20", to: "2026-10-20" }), both = salesBounds({ from: "2026-10-19", to: "2026-10-20" });
+  const refunded = order({ id: "r", paymentStatus: "refunded", fulfillmentStatus: "cancelled", paidAt: day1.start + 3_600_000, refundedAt: day2.start + 3_600_000 });
+  const kept = order({ id: "k", paidAt: day2.start + 7_200_000 });
+  const first = summarizeSales([refunded, kept], day1.start, day1.end);
+  assert.deepEqual([first.amount, first.count, first.cash, first.refunds], [800, 1, 800, 0], "会計した日には売上に入る");
+  const second = summarizeSales([refunded, kept], day2.start, day2.end);
+  assert.deepEqual([second.amount, second.count, second.cash, second.refunds, second.refundCount], [0, 0, 0, 800, 1], "取り消した日に差し引く（800 − 800）");
+  assert.equal(second.products.find(p => p.id === "food")?.quantity, 0, "商品別も差し引く");
+  assert.equal(second.taxes.reduce((sum, t) => sum + t.amount, 0), second.amount, "税率別も差し引く");
+  const total = summarizeSales([refunded, kept], both.start, both.end);
+  assert.deepEqual([total.amount, total.count, total.refunds], [800, 1, 800], "期間全体では取り消した分が消える");
+  assert.deepEqual(total.daily.map(d => [d.date, d.amount]), [["2026-10-19", 800], ["2026-10-20", 0]]);
+});
