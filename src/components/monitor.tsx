@@ -2,8 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
-import { useSpeech } from "@/hooks/use-speech";
-import { callAnnouncement } from "@/lib/calls/speech";
+import { playSound, unlockSound } from "@/lib/sound";
 import { LiveStatus } from "./ui";
 import type { Call } from "@/types/order";
 
@@ -19,7 +18,14 @@ const SECTION = {
 
 export function PickupMonitor() {
   const live = useLive("calls");
-  const speech = useSpeech();
+  // 読み上げは周りの騒がしさで聞き取れないので、チャイムで注意を引くだけにする。
+  // ブラウザは操作なしで音を出させないので、開店前にスタッフが「お知らせ音」を1回押す（押した瞬間に鳴らして確かめられる）。
+  const [sound, setSound] = useState(false);
+  const toggleSound = () => {
+    if (sound) { setSound(false); return; }
+    unlockSound(); setSound(true);
+    window.setTimeout(() => playSound("chime"), 80);
+  };
   const known = useRef<Set<string> | null>(null);
   const timers = useRef<number[]>([]);
   const [announced, setAnnounced] = useState("");
@@ -27,16 +33,17 @@ export function PickupMonitor() {
   useEffect(() => () => timers.current.forEach(window.clearTimeout), []);
   const waiting = useMemo(() => live.data.filter(call => call.status !== "ready"), [live.data]);
   const ready = useMemo(() => live.data.filter(call => call.status === "ready").sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0)), [live.data]);
-  // 読み上げと点滅は「調理中からお呼び出しへ移った番号」だけ。新規注文では鳴らさない。
+  // チャイムと点滅は「調理中からお呼び出しへ移った番号」だけ。新規注文では鳴らさない。
   useEffect(() => {
     if (live.loading || live.error) return;
     const previous = known.current;
     known.current = new Set(ready.map(call => call.id));
-    if (!previous) return; // 起動時に並んでいる番号は読み上げない。
+    if (!previous) return; // 起動時に並んでいる番号では鳴らさない。
     const added = ready.filter(call => !previous.has(call.id));
     if (!added.length) return;
     setAnnounced(added.map(call => call.callNumber).join("、"));
-    for (const call of added) speech.speak(callAnnouncement(call.callNumber));
+    // 何件出ても、チャイムは1回だけ鳴らす。
+    if (sound) playSound("chime");
     const ids = added.map(call => call.id);
     setHighlighted(current => [...current, ...ids]);
     const timer = window.setTimeout(() => {
@@ -44,12 +51,12 @@ export function PickupMonitor() {
       timers.current = timers.current.filter(pending => pending !== timer);
     }, HIGHLIGHT_INTERVAL);
     timers.current.push(timer);
-  }, [ready, live.loading, live.error, speech]);
+  }, [ready, live.loading, live.error, sound]);
   return <>
     <div className="monitor-toolbar">
       <p className="monitor-description">番号をお確かめのうえ、<strong>受付でお会計・お受け取り</strong>をお願いします。</p>
       <div className="monitor-controls">
-        {speech.supported && <button type="button" className="speech-toggle" aria-pressed={speech.enabled} onClick={speech.toggle}>{speech.enabled ? <Volume2 size={18}/> : <VolumeX size={18}/>}<span>音声案内 {speech.enabled ? "オン" : "オフ"}</span></button>}
+        <button type="button" className="speech-toggle" aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}<span>お知らせ音 {sound ? "オン" : "オフ"}</span></button>
       </div>
     </div>
     <LiveStatus {...live}/>
