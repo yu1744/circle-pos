@@ -238,9 +238,29 @@ test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロ
   ];
   for (const xml of xmls) {
     assert.match(xml, new RegExp(`^<epos-print[^>]*><text align="center"/><image width="${RECEIPT_LOGOS.shop.width}" height="${RECEIPT_LOGOS.shop.height}"`), "先頭は店舗のロゴ");
-    assert.match(xml, /<text font="font_b"\/><text [^>]*>Powered by&#10;<\/text><image width="160"[^>]*>[^<]*<\/image><text [^>]*>solalabs\.jp&#10;<\/text><text font="font_a"\/>/);
+    assert.match(xml, new RegExp(`<text font="font_b"/><text [^>]*>Powered by&#10;</text><image width="${RECEIPT_LOGOS.poweredBy.width}"[^>]*>[^<]*</image><text [^>]*>solalabs\\.jp&#10;</text><text font="font_a"/>`));
     assert.ok(xml.lastIndexOf("Powered by") > xml.lastIndexOf("<symbol") , "QR より後（いちばん下）");
   }
   assert.equal(xmls[3].match(/Powered by/g)?.length, 2, "クーポン券は1枚ごとに入れる");
   assert.ok(!ticketXml(ticket).includes("Powered by"), "渡さなければ出さない");
+});
+test("お客様に渡す紙には、店舗の名前・住所・URL を入れ、番号札には注文番号と税率ごとの内消費税を入れる", () => {
+  const store = { name: "想空Labs", address: ["〒150-0043 東京都渋谷区道玄坂1丁目10番8号", "渋谷道玄坂東急ビル2F−C"], url: "https://solalabs.jp" };
+  const xml = ticketXml({ ...ticket, items: [{ name: "焼きそば", quantity: 2, price: 400 }], total: 800, reference: "abcdef0123", taxes: [{ rate: 8, amount: 800, tax: 59 }, { rate: 10, amount: 0, tax: 0 }] }, { columns: 48, store });
+  assert.match(xml, /注文番号 abcdef0123/);
+  assert.match(xml, /8%対象 +¥800（内消費税 ¥59）/);
+  assert.ok(!xml.includes("10%対象"), "対象額のない税率は出さない");
+  for (const text of ["想空Labs", "〒150-0043 東京都渋谷区道玄坂1丁目10番8号", "渋谷道玄坂東急ビル2F−C", "https://solalabs.jp"]) assert.ok(xml.includes(`${text}&#10;`), text);
+  assert.ok(!xml.includes("TEL"), "電話は指定したときだけ");
+  assert.match(ticketXml({ ...ticket, total: 800 }, { store: { ...store, tel: "03-0000-0000" } }), /TEL 03-0000-0000/);
+  const receipt = receiptXml({ storeName: "想空Labs", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: false, items: [], subtotal: 0, discount: 0, discountReason: "", total: 0, taxes: [], paidAt: 0, method: "現金", reference: "A-25", staffName: "" }, { store });
+  assert.ok(receipt.indexOf("渋谷道玄坂東急ビル2F−C") < receipt.indexOf("登録番号"), "領収書は発行元の住所のあとに登録番号");
+  assert.ok(!reportXml({ storeName: "", title: "点検レポート", rows: [], printedAt: 0 }, { store }).includes("道玄坂"), "店内用のレポートには住所を入れない");
+});
+test("Powered by の URL は、店舗の URL と同じなら重ねて出さない", () => {
+  const poweredBy = { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" };
+  const same = ticketXml({ ...ticket, total: 800 }, { poweredBy, store: { name: "想空Labs", address: [], url: "https://solalabs.jp" } });
+  assert.equal(same.match(/solalabs\.jp/g)?.length, 1);
+  const other = ticketXml({ ...ticket, total: 800 }, { poweredBy, store: { name: "模擬店", address: [], url: "https://example.com" } });
+  assert.match(other, />solalabs\.jp&#10;/);
 });
