@@ -6,8 +6,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 
-/** 80mm 紙の印字幅は 576 ドット。ロゴはその3分の2ほど（48mm）にする。8の倍数にする（1行をバイト単位で送るため）。 */
-const WIDTH = 384;
+/** 58mm 紙の印字幅（420 ドット）に左右の余白を残して収まる幅（約40mm）。80mm 紙でも中央に出る。8の倍数にする（1行をバイト単位で送るため）。 */
+const WIDTH = 320;
 /** この明るさより暗い点を黒にする（0〜255）。 */
 const THRESHOLD = 160;
 
@@ -62,7 +62,7 @@ for (let y = 0; y < outHeight; y++) for (let x = 0; x < WIDTH; x++) {
 const output = "src/lib/printer/logo.ts";
 writeFileSync(output, `/**
  * レシートの先頭に印刷するロゴ（${source} から scripts/receipt-logo.ts で作成。手で編集しない）。
- * 1ドット1ビット・左から右・1が黒。幅 ${WIDTH} ドット（80mm 紙で約48mm）。
+ * 1ドット1ビット・左から右・1が黒。幅 ${WIDTH} ドット（約40mm）。
  */
 export const RECEIPT_LOGO = { width: ${WIDTH}, height: ${outHeight}, data: "${raster.toString("base64")}" };
 `);
