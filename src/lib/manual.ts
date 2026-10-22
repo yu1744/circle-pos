@@ -2,7 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
-export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons";
+export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 /**
  * 節に添える画面の画像（public/manual/<名前>.jpg）。`npm run manual:images` で、テスト用のデータを入れた画面を撮って作り直す。
@@ -240,6 +240,25 @@ export const MANUALS: Record<ManualKey, Manual> = {
       ] },
     ],
   },
+  receipts: {
+    title: "領収書", account: "受付・会計アカウント",
+    sections: [
+      { heading: "注文から発行", steps: [
+        "「領収書」タブを開くと、今日の注文が新しい順に出る。前の日の注文は「受付日」を変えて「探す」。",
+        "呼出番号を入れると絞り込める。会計済みの注文が1件に決まると、そのまま右に領収書が出る。会計済みでない注文は選べない。",
+        "宛名・但し書きを入れ、用紙を選んで印刷する。2回目からは「再発行」と印字する。受付・会計の明細の「領収書」からも同じように出せる。",
+      ] },
+      { heading: "金額を入力して発行", steps: [
+        "「金額を入力」に切り替え、10%対象・8%対象の金額（税込）、宛名、但し書き、お支払い方法を入れる。右の見本で確かめてから印刷する。",
+        "前払い・まとめ払いなど、注文に結び付かない支払いの領収書に使う。発行したこと（番号 M-…・金額・担当者）を記録し、操作ログに残す。売上には入らない。",
+      ] },
+      { heading: "宛名と用紙", steps: [
+        "宛名を空けると「上様」にはせず、お客様が手で書けるよう空けて印刷する。",
+        "「レシート（80mm）」はレシートプリンタ（使えないときは端末の印刷）で出す。「横型（A5 横）」は一般的な横長の領収書で、端末の印刷で普通紙に出す（印刷の設定で用紙を A5 横、または A4 にする）。",
+        "横型で税抜の金額が5万円以上のときは、収入印紙を貼る枠が出る。印紙を貼って消印する。",
+      ] },
+    ],
+  },
   coupons: {
     title: "クーポン", account: "受付・会計アカウント（発行は責任者）",
     sections: [
@@ -294,4 +313,4 @@ export const MANUALS: Record<ManualKey, Manual> = {
   },
 };
 /** 端末メニュー・タブと同じ順番（受付・会計の画面 → ほかの端末）。 */
-export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "register", "menu", "sales", "staff", "coupons", "audit", "devices", "kiosk", "kitchen", "monitor"];
+export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "devices", "kiosk", "kitchen", "monitor"];
