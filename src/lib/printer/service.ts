@@ -8,7 +8,7 @@ import { ticketQr } from "@/lib/devices/domain";
 import { HttpError } from "@/lib/http";
 import { RECEIPT_LOGO } from "./logo";
 import { PAYMENT_BRANDS } from "./payments";
-import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobXml, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type TicketData } from "./epson";
+import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobFromStored, jobXml, storedJobData, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type TicketData } from "./epson";
 
 /**
  * レシートプリンタへの印刷（Epson Server Direct Print）。番号札・領収書・精算レポート・テスト印刷を同じ予約の列で出す。
@@ -81,7 +81,7 @@ export async function requirePrinter(tx?: Transaction) {
 export function enqueue(tx: Transaction, job: PrintJob, orderId: string | null = null, reprint = false) {
   const { db } = firebaseAdmin();
   const ref = db.collection("printJobs").doc();
-  tx.create(ref, { status: "queued", kind: job.kind, orderId, data: job.data, reprint, attempts: 0, createdAt: Date.now(), sentAt: null, finishedAt: null, code: "" });
+  tx.create(ref, { status: "queued", kind: job.kind, orderId, data: storedJobData(job), reprint, attempts: 0, createdAt: Date.now(), sentAt: null, finishedAt: null, code: "" });
   return ref.id;
 }
 /** 印刷予約の結果。中身は返さない。 */
@@ -128,7 +128,7 @@ export async function nextPrint(printerId: string) {
       lastWaiting.set(key, waiting);
     }
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml({ kind: picked.get("kind") ?? "ticket", data: picked.get("data") ?? picked.get("ticket") } as PrintJob, { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO, columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
+    return picked ? printRequestXml(picked.id, jobXml(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGO, columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });
 }
 
