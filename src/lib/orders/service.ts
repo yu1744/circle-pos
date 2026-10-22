@@ -6,6 +6,7 @@ import { HttpError } from "@/lib/http";
 import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
+import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
 import { enqueue, prepareTicket, requirePrinter, storeName } from "@/lib/printer/service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
@@ -88,6 +89,8 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     // 未会計のキャンセルは商品を作らずに終わるので、残数を戻す。
     const productDocs = action === "cancel" ? await tx.getAll(...order.items.map(i => db.collection("products").doc(i.productId))) : [];
     // 未会計の取消（void）は、いまの営業の精算レポートに件数・金額を残す。
+    // クーポンを使った未会計の注文をキャンセルしたら、券を未使用に戻す。
+    const coupon = action === "cancel" ? await readCoupon(tx, order.couponCode) : null;
     const voidSession = action === "cancel" ? (await tx.get(db.collection("registerState").doc("current"))).get("sessionId") as string | null | undefined : null;
     const waitRef = db.collection("waitStats").doc("current");
     const samples = action === "ready" || action === "undo-ready" ? ((await tx.get(waitRef)).get("samples") ?? []) as WaitSample[] : [];
@@ -98,6 +101,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       audit(tx, "order.cancel", { uid, ...staff!, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount, reason: details.reason!.trim() } });
       productDocs.forEach((doc, index) => { if (typeof doc.get("stock") === "number") tx.update(doc.ref, { stock: FieldValue.increment(order.items[index].quantity) }); });
       if (voidSession) tx.update(db.collection("registerSessions").doc(voidSession), { voidCount: FieldValue.increment(1), voidAmount: FieldValue.increment(order.totalAmount) });
+      releaseCoupon(tx, coupon, id);
       tx.delete(db.collection("calls").doc(id));
     } else if (action === "undo-ready") {
       if (order.kitchenStatus === "queued") return { ok: true };
@@ -136,13 +140,16 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
     const order = doc.data() as Order;
     if (order.fulfillmentStatus !== "pending" || order.paymentStatus !== "unpaid") throw new HttpError(409, "割引は未会計の注文だけに設定できます。");
     const staff = await requireStaff(tx, input.staffToken);
+    // クーポンの割引を変えた・外したときは、券を未使用に戻す。
+    const coupon = await readCoupon(tx, order.couponCode);
     const subtotal = order.subtotal ?? subtotalOf(order.items);
     const amount = discountAmount(subtotal, input);
     if (amount > 0 && !input.reason.trim()) throw new HttpError(400, "割引の理由を入力してください。");
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になる割引はできません。");
     tx.update(ref, amount > 0
-      ? { subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount }
-      : { subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal });
+      ? { subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount, couponCode: null }
+      : { subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal, couponCode: null });
+    releaseCoupon(tx, coupon, id);
     audit(tx, "order.discount", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { subtotal, discount: amount, total: subtotal - amount, reason: input.reason.trim() } });
     return { ok: true, totalAmount: subtotal - amount };
   });

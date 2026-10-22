@@ -4,6 +4,7 @@ import { idSchema } from "@/lib/orders/domain";
 import { staffTokenSchema } from "@/lib/staff/domain";
 import { applyDiscount, issueReceipt, reprintTicket, transition } from "@/lib/orders/service";
 import { reconcileSquare, startSquare } from "@/lib/square/service";
+import { applyCoupon } from "@/lib/coupons/service";
 export const runtime = "nodejs";
 export async function POST(request: Request, context: { params: Promise<{ orderId: string; action: string }> }) {
   return api(async () => {
@@ -26,6 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
         .refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" }).parse(await body(request));
       return applyDiscount(orderId, user.uid, data);
     }
+    if (action === "coupon") return applyCoupon(orderId, user.uid, z.object({ code: z.string().regex(/^CPN-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/), staffToken: staffTokenSchema }).parse(await body(request)));
     if (action === "reprint") return reprintTicket(orderId, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)).staffToken);
     if (action === "receipt") return issueReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema, print: z.boolean().optional(), to: z.string().max(40).optional(), note: z.string().max(40).optional() }).parse(await body(request)));
     if (action === "square-start") {

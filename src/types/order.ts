@@ -29,6 +29,8 @@ export type Order = {
   paidSessionId?: string; paidStaffId?: string; paidStaffName?: string;
   /** 割引前の合計。割引がない注文・この機能より前の注文にはない（明細の合計と同じ）。totalAmount は割引後。 */
   subtotal?: number; discountAmount?: number; discountReason?: string; discountStaffName?: string;
+  /** 使ったクーポンのコード（割引をクーポンで付けたとき）。キャンセル・割引の変更で券を未使用に戻すのに使う。 */
+  couponCode?: string | null;
   /** 領収書を発行した回数。2回目以降は再発行として印字する。 */
   receiptCount?: number;
   refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;

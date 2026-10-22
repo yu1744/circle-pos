@@ -8,6 +8,7 @@ import { useCurrentStaff } from "@/hooks/use-staff";
 import { useDeviceSettings, usePrinterStatus, type PrinterStatus } from "@/hooks/use-printer";
 import { useQrScanner } from "@/hooks/use-qr";
 import { callNumberFromQr, orderIdFromQr } from "@/lib/devices/domain";
+import { couponCodeFromQr } from "@/lib/coupons/domain";
 import { PRINTER_STALE_MS } from "@/lib/printer/epson";
 import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
@@ -43,6 +44,18 @@ export function Cashier() {
   // 番号札の QR は呼出番号と注文IDの両方を持つので、注文IDで選ぶ（前の営業・別の環境の番号札で、同じ番号の別の注文を選ばないため）。
   // 呼出番号だけの QR は番号で選ぶ（営業ごとに振り直すので重ならない。受け渡し前の注文を優先）。検索欄は空に戻す。
   useQrScanner(text => {
+    // クーポンは「番号札の QR → クーポンの QR」の順に読む。選んでいる注文に使う（サーバーで使い捨てを確かめる）。
+    const coupon = couponCodeFromQr(text);
+    if (coupon) {
+      const target = current.find(o => o.id === selected);
+      setMessage("");
+      if (!target) { setScanError("先に受付番号（番号札の QR）を読み込んでください。"); return; }
+      if (!staff) { setScanError("担当者を設定してから、クーポンを読み込んでください。"); return; }
+      void post<{ label: string; totalAmount: number }>(`/api/orders/${target.id}/coupon`, { code: coupon, staffToken: staff.token })
+        .then(result => { setScanError(""); setMessage(`${target.callNumber} にクーポン（${result.label}）を使いました。お会計は ${yen(result.totalAmount)} です。`); })
+        .catch(e => setScanError((e as Error).message));
+      return;
+    }
     const id = orderIdFromQr(text), number = callNumberFromQr(text);
     const label = number === null ? "" : `A-${String(number).padStart(2, "0")}`;
     const found = id ? current.find(o => o.id === id)

@@ -30,12 +30,14 @@ export const AUDIT_ACTIONS = {
   "staff.locked": "切り替えのロック",
   "product.save": "商品の登録・変更",
   "settings.devices": "機器設定の変更",
+  "coupon.issue": "クーポンの発行",
+  "coupon.apply": "クーポンの使用",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const AUDIT_GROUPS: { label: string; prefix: string }[] = [
   { label: "会計", prefix: "payment." }, { label: "注文", prefix: "order." }, { label: "レジ", prefix: "register." },
   { label: "担当者", prefix: "staff." }, { label: "商品", prefix: "product." },
-  { label: "設定", prefix: "settings." },
+  { label: "クーポン", prefix: "coupon." }, { label: "設定", prefix: "settings." },
 ];
 export type AuditEntry = {
   id: string; at: number; action: AuditAction; uid: string;
