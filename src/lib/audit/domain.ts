@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = {
   "settings.devices": "機器設定の変更",
   "coupon.issue": "クーポンの発行",
   "coupon.apply": "クーポンの使用",
+  "coupon.reprint": "クーポンの再印刷",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const AUDIT_GROUPS: { label: string; prefix: string }[] = [

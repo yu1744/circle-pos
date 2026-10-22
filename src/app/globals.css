@@ -1098,3 +1098,4 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 /* ホーム画面から全画面で開いたとき（PWA）、画面上部・左右の切り欠きに中身が隠れないようにする（切り欠きのない端末では0）。 */
 .topbar { padding-top: env(safe-area-inset-top); }
 .app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.coupon-row > .coupon-reprint { flex-shrink: 0; min-height: 44px; padding: 6px 12px; font-size: 13px; }
