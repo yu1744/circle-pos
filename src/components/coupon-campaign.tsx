@@ -7,6 +7,7 @@ import { campaignConditionText, campaignRemaining, campaignSettingsSchema, type 
 import { couponLabel } from "@/lib/coupons/domain";
 import { NumericInput } from "./keypad";
 import { post } from "./session";
+import { InfoButton } from "./manual-dialog";
 
 type Draft = { enabled: boolean; minTotal: string; productIds: string[]; minQuantity: string; type: "amount" | "percent"; value: string; maxDiscount: string; minSubtotal: string; validDays: string; note: string; limit: string };
 const toDraft = (c: CouponCampaign): Draft => ({
@@ -48,7 +49,7 @@ export function CampaignPanel({ staffToken, allowed, online }: { staffToken: str
   }
   const toggleProduct = (id: string) => set({ productIds: draft.productIds.includes(id) ? draft.productIds.filter(p => p !== id) : [...draft.productIds, id] });
   return <form className="management-panel management-form campaign-panel" onSubmit={e => { e.preventDefault(); void save(); }}>
-    <h2><Gift size={20}/>購入時のクーポン発券</h2>
+    <h2><Gift size={20}/>購入時のクーポン発券<InfoButton manual="coupons" section="購入時の発券"/></h2>
     <p className="device-note">条件を満たした注文に、番号札に続けてクーポンを1枚印刷します（セルフ注文の完了画面でもお知らせします）。番号札を印刷できないときは発券しません。</p>
     <div className="campaign-status" role="status">
       <b>{campaign.enabled ? (remaining === 0 ? "上限に達したため発券していません" : "発券しています") : "発券していません"}</b>

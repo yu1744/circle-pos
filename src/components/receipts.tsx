@@ -14,6 +14,7 @@ import { RECEIPT_TO_PLACEHOLDER, ReceiptFormatPicker, ReceiptPanel, ReceiptPaper
 import { post } from "./session";
 import { Empty, clockTime, yen } from "./ui";
 import type { Order } from "@/types/order";
+import { InfoButton } from "./manual-dialog";
 
 /**
  * 領収書の発行・再発行。注文から出す（受付日と呼出番号で探す）か、金額を入力して出す（前払い・まとめ払いなど注文に結び付かないもの）。
@@ -55,7 +56,7 @@ function FromOrder({ staffToken, printer }: { staffToken: string | null; printer
   useEffect(() => { if (number && shown.length === 1 && shown[0].paymentStatus === "paid") setSelected(shown[0]); }, [number, result]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="management-layout receipts-layout">
     <section className="management-panel">
-      <h2>注文を探す</h2>
+      <h2>注文を探す<InfoButton manual="receipts" section="注文から発行"/></h2>
       <form className="receipt-search" onSubmit={e => { e.preventDefault(); void search(); }}>
         <label>受付日<input type="date" value={date} max={businessDate(new Date())} onChange={e => setDate(e.target.value)} required/></label>
         <label>呼出番号（任意）<NumericInput label="呼出番号" kind="code" maxLength={4} value={number} onChange={setNumber} placeholder="例：12"/></label>
@@ -102,7 +103,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
   }
   return <div className="management-layout receipts-layout">
     <form className="management-panel management-form" onSubmit={e => { e.preventDefault(); void issue(); }}>
-      <h2>金額を入力して発行</h2>
+      <h2>金額を入力して発行<InfoButton manual="receipts" section="金額を入力して発行"/></h2>
       <p className="register-note-line">注文に結び付かない支払い（前払い・まとめ払いなど）の領収書です。発行したことだけを記録し、売上には入りません。</p>
       <ReceiptFormatPicker value={format} onChange={value => { setFormat(value); setMessage(""); }}/>
       <div className="receipt-form">

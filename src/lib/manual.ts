@@ -11,11 +11,16 @@ export type Manual = { title: string; account: string; sections: { heading: stri
  */
 export const MANUAL_IMAGES: Partial<Record<ManualKey, Record<string, string>>> = {
   overview: { "開店前": "overview-home" },
+  receipts: { "注文から発行": "receipts-order" },
+  coupons: { "発行": "coupons-issue", "購入時の発券": "coupons-campaign" },
+  permissions: { "切り替え": "permissions-edit" },
+  store: { "店舗の情報": "store-info" },
+  customerDisplay: { "表示": "customer-display" },
   cashier: { "会計": "cashier-pay", "割引・領収書": "cashier-receipt" },
   register: { "レジ開け": "register-open", "点検（中間点検）": "register-check", "精算（レジ締め）": "register-close" },
   menu: { "商品の登録・編集": "menu-edit" },
   sales: { "集計": "sales-report" },
-  staff: { "登録": "staff-list" },
+  staff: { "登録": "staff-list", "担当者カード（QR）": "staff-badge" },
   audit: { "見る": "audit-list" },
   devices: { "接続の確認": "devices-status" },
   kiosk: { "お客様の操作": "kiosk-order" },

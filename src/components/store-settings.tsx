@@ -4,6 +4,7 @@ import { Store } from "lucide-react";
 import { useStoreSettings } from "@/hooks/use-store";
 import { STORE_ADDRESS_LINES, storeFieldsSchema } from "@/lib/store/domain";
 import { post } from "./session";
+import { InfoButton } from "./manual-dialog";
 
 type Form = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean; poweredByMessage: string };
 const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LINES }, (_, i) => lines[i] ?? "");
@@ -36,7 +37,7 @@ export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { 
     finally { guard.current = false; setBusy(false); }
   }
   return <form className="management-panel device-panel store-panel" onSubmit={e => { e.preventDefault(); void save(); }}>
-    <h2><Store size={20}/>店舗の情報</h2>
+    <h2><Store size={20}/>店舗の情報<InfoButton manual="store" section="店舗の情報"/></h2>
     <p className="device-note">レシート・領収書の発行者として、末尾に印字します（画面から印刷する領収書にも使います）。登録番号は適格請求書発行事業者として登録しているときだけ入れてください。右の見本に、入力中の内容が映ります。</p>
     <fieldset disabled={!canEdit || busy} className="store-fields">
       {/* 3列：店名・電話・ホームページ／住所の3行／メール・担当・登録番号。 */}

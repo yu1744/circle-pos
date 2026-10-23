@@ -18,6 +18,7 @@ import type { Staff } from "@/types/order";
 import { Toast } from "./toast";
 import { StaffBadgePreview } from "./staff-badge-preview";
 import { useStoreSettings } from "@/hooks/use-store";
+import { InfoButton } from "./manual-dialog";
 
 type Input = { name: string; code: string; pin: string; active: boolean; manager: boolean; sortOrder: number };
 const WEAK = "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。";
@@ -84,7 +85,7 @@ export function StaffManager() {
         setForm({ name: "", code: "", pin: "", manager: false, badge: form.badge });
         // 登録に続けて担当者カードを印刷する。失敗しても登録はできているので、一覧から発行し直せることを伝える。
         if (form.badge && !badgeReason) { const badgeFailed = await issueBadge({ id, name, badgeIssuedAt: null }); if (badgeFailed) setError(`「${name}」を登録しましたが、担当者カードを発行できませんでした（${badgeFailed}）。一覧の「カード発行」で発行し直してください。`); } }}>
-        <h2>担当者を登録</h2>
+        <h2>担当者を登録<InfoButton manual="staff" section="登録"/></h2>
         <label>名前<input value={form.name} maxLength={40} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="例：山田"/></label>
         <label>ID（数字1〜8桁）<NumericInput label="新しい担当者のID" kind="code" value={form.code} onChange={code => setForm({ ...form, code })} placeholder="例：0001"/></label>
         <label>パス（数字4〜8桁）<NumericInput label="新しい担当者のパス" kind="code" password value={form.pin} onChange={pin => setForm({ ...form, pin })}/></label>

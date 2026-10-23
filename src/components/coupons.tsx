@@ -15,6 +15,7 @@ import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { printerState } from "@/lib/printer/epson";
 import { CampaignPanel } from "./coupon-campaign";
 import { Toast } from "./toast";
+import { InfoButton } from "./manual-dialog";
 
 const ROW_HEIGHT = 72;
 const FILTERS = [
@@ -65,7 +66,7 @@ export function CouponManager() {
       <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
       {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} allowed={can("couponCampaign")} online={online}/> : <div className="management-layout">
         <section className="management-panel">
-          <div className="section-title"><h2>発行したクーポン</h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
+          <div className="section-title"><h2>発行したクーポン<InfoButton manual="coupons" section="一覧と保管"/></h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
           <div className="list-filter coupon-filter" role="radiogroup" aria-label="クーポンの絞り込み">{FILTERS.map(f => <button type="button" key={f.key} role="radio" aria-checked={filter === f.key} className={filter === f.key ? "" : "secondary"} onClick={() => setFilter(f.key)}>{f.label}<b>{counts[f.key]}</b></button>)}</div>
           <div className="coupon-list paged" ref={paging.ref}>{paging.visible.map(c => { const state = couponState(c, now); return <div className={`coupon-row ${state}`} key={c.id}>
             <div><strong>{couponLabel(c)}</strong><small>{c.id}{c.minSubtotal ? ` ／ ¥${c.minSubtotal.toLocaleString("ja-JP")}以上` : ""}{c.note && ` ／ ${c.note}`}</small></div>
@@ -108,7 +109,7 @@ function IssueForm({ online, ready, allowed, printer, staffToken, onIssued }: { 
     finally { setBusy(false); }
   }
   return <form className="management-panel management-form coupon-form" onSubmit={e => { e.preventDefault(); if (valid) setConfirming(true); }}>
-    <h2><Ticket size={20}/> クーポンを発行</h2>
+    <h2><Ticket size={20}/> クーポンを発行<InfoButton manual="coupons" section="発行"/></h2>
     <fieldset disabled={busy}>
       <div className="segmented" role="radiogroup" aria-label="割引の種類">{(["amount", "percent"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => { setType(t); setValue(""); }}>{t === "amount" ? "金額（円）" : "率（%）"}</button>)}</div>
       <label>{type === "amount" ? "割引額（円）" : "割引率（%）"}<NumericInput label={type === "amount" ? "割引額（円）" : "割引率（%）"} value={value} onChange={setValue} maxLength={type === "amount" ? 6 : 3} autoFocus/></label>

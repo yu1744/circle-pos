@@ -12,6 +12,11 @@ import { AuditLog } from "../src/components/audit-log";
 import { PickupMonitor } from "../src/components/monitor";
 import { DeviceSettingsManager } from "../src/components/devices";
 import Home from "../src/app/page";
+import { ReceiptIssuer } from "../src/components/receipts";
+import { CouponManager } from "../src/components/coupons";
+import { PermissionsManager } from "../src/components/permissions";
+import { StoreManager } from "../src/components/store-manager";
+import { CustomerDisplay } from "../src/components/customer-display";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { businessDate } from "../src/lib/orders/domain";
@@ -35,8 +40,45 @@ async function shoot(page: Page, name: string, highlight: Locator[] = []) {
 }
 
 test("overview-home", async ({ mount, page }) => {
-  await mount(<Home/>, { hooksConfig: { role: "cashier", printers } satisfies Fixtures });
-  await shoot(page, "overview-home");
+  await mount(<Home/>, { hooksConfig: { role: "cashier", printers, store: { name: "そらカフェ" } } satisfies Fixtures });
+  await shoot(page, "overview-home", [page.locator(".terminal-card").first()]);
+});
+const printerOk = { printers: [{ id: "default", lastSeenAt: Date.now() + 3_600_000, waiting: 0 }], devices: { printer: true } };
+test("receipts-order", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="領収書" subtitle="領収書の発行・再発行" manual="receipts"><ReceiptIssuer/></Shell>, { hooksConfig: { path: "/receipts", staff, currentStaff: clerk, ...printerOk, responses: { "/api/orders/history": { orders, truncated: false } } } satisfies Fixtures });
+  const paid = orders.find(o => o.paymentStatus === "paid")!;
+  await page.getByRole("button", { name: new RegExp(paid.callNumber) }).first().click();
+  await shoot(page, "receipts-order");
+});
+test("coupons-issue", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", staff, currentStaff: manager, ...printerOk, responses: { "/api/coupons": { coupons: [] } } } satisfies Fixtures });
+  await page.getByLabel("割引額（円）").fill("100");
+  await shoot(page, "coupons-issue", [page.getByRole("button", { name: /発行して印刷/ })]);
+});
+test("coupons-campaign", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="クーポン" subtitle="クーポンの発行・使用状況" manual="coupons"><CouponManager/></Shell>, { hooksConfig: { path: "/coupons", products, staff, currentStaff: manager, ...printerOk, responses: { "/api/coupons": { coupons: [] } } } satisfies Fixtures });
+  await page.getByRole("radio", { name: "購入時の発券" }).click();
+  await shoot(page, "coupons-campaign");
+});
+test("permissions-edit", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="権限" subtitle="責任者だけの操作の切り替え" manual="permissions"><PermissionsManager/></Shell>, { hooksConfig: { path: "/permissions", staff, currentStaff: manager } satisfies Fixtures });
+  await shoot(page, "permissions-edit", [page.getByRole("radiogroup").first()]);
+});
+test("store-info", async ({ mount, page }) => {
+  const store = { name: "そらカフェ", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3"], url: "", tel: "03-0000-0000", registrationNumber: "" };
+  await mount(<Shell tabbed fill title="店舗情報" subtitle="レシートに印字する店舗の情報とロゴ" manual="store"><StoreManager/></Shell>, { hooksConfig: { path: "/store", staff, currentStaff: manager, store, ...printerOk } satisfies Fixtures });
+  await shoot(page, "store-info", [page.locator(".receipt-preview")]);
+});
+test("staff-badge", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager, store: { name: "そらカフェ" }, ...printerOk } satisfies Fixtures });
+  await page.locator(".management-form").getByLabel("名前").fill("山田 花子");
+  await page.getByRole("figure", { name: "担当者カードの見本" }).scrollIntoViewIfNeeded();
+  await shoot(page, "staff-badge", [page.getByRole("figure", { name: "担当者カードの見本" })]);
+});
+test("customer-display", async ({ mount, page }) => {
+  const items = [{ name: "焼きそば", quantity: 2, amount: 800 }, { name: "ラムネ", quantity: 1, amount: 150 }];
+  await mount(<Shell manual="customerDisplay" title="お会計" subtitle="お客様表示" monitor fill><CustomerDisplay/></Shell>, { hooksConfig: { role: "cashier", customerDisplay: { phase: "order", callNumber: "A-12", items, subtotal: 950, discount: 0, total: 950, received: 1000, change: 50, updatedAt: Date.now() } } satisfies Fixtures });
+  await shoot(page, "customer-display");
 });
 test("cashier-pay", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", printers, orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });

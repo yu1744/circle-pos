@@ -6,6 +6,7 @@ import { LOGO_MAX_HEIGHT, LOGO_WIDTH, contentBounds, toRaster, type RasterImage 
 import { RasterCanvas } from "./raster-canvas";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
+import { InfoButton } from "./manual-dialog";
 
 /**
  * 選んだ画像を、印刷用の白黒の点にする（端末の中だけで変換する）。大きな写真でも、送るのは幅 256 ドットまでの白黒の点だけなので小さい。
@@ -66,7 +67,7 @@ export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staff
   }
   const current = logo.value;
   return <section className="management-panel device-panel logo-panel">
-    <h2><ImagePlus size={20}/>店舗ロゴ</h2>
+    <h2><ImagePlus size={20}/>店舗ロゴ<InfoButton manual="store" section="店舗ロゴ"/></h2>
     <p className="device-note">レシートの先頭に印刷します。画像を選ぶと、白黒の点（レシートに印字される見た目）に変えてプレビューします。余白は自動で切り詰め、幅 {LOGO_WIDTH} ドット（約32mm）までに縮めます。</p>
     <div className="logo-images">
       <figure><figcaption>{draft ? "保存前のロゴ" : "いまのロゴ"}</figcaption>
