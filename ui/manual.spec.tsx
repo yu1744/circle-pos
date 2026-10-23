@@ -151,5 +151,5 @@ test("kitchen-tickets", async ({ mount, page }) => {
 });
 test("monitor-calls", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
-  await shoot(page, "monitor-calls", [page.getByRole("button", { name: /お知らせ音/ })]);
+  await shoot(page, "monitor-calls", [page.getByRole("status", { name: /通知音：/ })]);
 });

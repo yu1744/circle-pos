@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Volume2, VolumeX } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
-import { playSound, unlockSound } from "@/lib/sound";
+import { playSound, useSoundUnlock } from "@/lib/sound";
 import { LiveStatus } from "./ui";
+import { SoundStatus } from "./sound-status";
 import { StaffExit } from "./staff-exit";
 import { EnvironmentBadge } from "./environment-badge";
 import { useReportCustomerAlert } from "@/hooks/use-customer-alert";
@@ -26,14 +26,8 @@ export function PickupMonitor() {
   const live = useLive("calls");
   const online = useOnline();
   useReportCustomerAlert("monitor", !online ? "ネットワーク接続が切れています。" : live.error);
-  // 読み上げは周りの騒がしさで聞き取れないので、チャイムで注意を引くだけにする。
-  // ブラウザは操作なしで音を出させないので、開店前にスタッフが「お知らせ音」を1回押す（押した瞬間に鳴らして確かめられる）。
-  const [sound, setSound] = useState(false);
-  const toggleSound = () => {
-    if (sound) { setSound(false); return; }
-    unlockSound(); setSound(true);
-    window.setTimeout(() => playSound("chime"), 80);
-  };
+  // 通常のタップ・キー入力で音を有効にし、状態を共通表示する。
+  const sound = useSoundUnlock();
   const known = useRef<Set<string> | null>(null);
   const timers = useRef<number[]>([]);
   const [announced, setAnnounced] = useState("");
@@ -74,7 +68,7 @@ export function PickupMonitor() {
     <div className="monitor-toolbar">
       <EnvironmentBadge/>
       <div className="monitor-controls">
-        <button type="button" className="speech-toggle" aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}<span>お知らせ音 {sound ? "オン" : "オフ"}</span></button>
+        <SoundStatus/>
         <StaffExit/>
       </div>
     </div>
