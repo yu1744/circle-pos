@@ -27,7 +27,8 @@ import { calls, clerk, closedState, events, manager, openState, orders, products
  * - 運用画面は本文をスクロールさせない（ページ送りで見せる）
  * - テンキーは画面内に収まり、本文と重ならない
  */
-async function check(page: Page, name: string, options: { noScroll?: boolean } = {}) {
+/** scrollable は、中だけで縦にスクロールしてよい要素のクラス（入力欄の多いフォームなど）。 */
+async function check(page: Page, name: string, options: { noScroll?: boolean; scrollable?: string[] } = {}) {
   await page.waitForTimeout(150);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `test-results/screens/${test.info().project.name}/${name}.png` });
@@ -49,7 +50,7 @@ async function check(page: Page, name: string, options: { noScroll?: boolean } =
     };
   });
   expect(layout.horizontal, "横にはみ出していない").toBeLessThanOrEqual(0);
-  if (options.noScroll) expect(layout.overflowing, "スクロールしている要素がない").toEqual([]);
+  if (options.noScroll) expect(layout.overflowing.filter(name => !options.scrollable?.includes(name)), "スクロールしている要素がない").toEqual([]);
   if (layout.keypad) {
     expect(layout.keypad.top, "テンキーが画面内").toBeGreaterThanOrEqual(0);
     expect(layout.keypad.bottom).toBeLessThanOrEqual(layout.viewport.height);
@@ -124,7 +125,7 @@ test("担当者管理", async ({ mount, page }) => {
 test("メニュー管理", async ({ mount, page }) => {
   await mount(<Shell tabbed fill title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
   await page.getByRole("button", { name: /焼きそば/ }).first().click();
-  await check(page, "menu", { noScroll: !phone() });
+  await check(page, "menu", { noScroll: !phone(), scrollable: ["management-form"] });
 });
 test("売上管理", async ({ mount, page }) => {
   // 画面は今日の日付で開くので、集計結果も今日の日付で作る（日付を固定すると、日が変わったときに一致しない）。
@@ -398,7 +399,7 @@ test("メニュー管理（売り切れをすぐ切り替える）", async ({ mo
   await search.fill("チョコ");
   await page.getByRole("button", { name: /チョコバナナ/ }).first().click();
   await expect(page.getByRole("button", { name: "販売を再開する" })).toBeVisible();
-  await check(page, "menu-resume", { noScroll: !phone() });
+  await check(page, "menu-resume", { noScroll: !phone(), scrollable: ["management-form"] });
   await search.fill("フランク");
   await page.getByRole("button", { name: /フランクフルト/ }).first().click();
   await expect(page.getByRole("button", { name: /売り切れにする|販売を再開する/ })).toHaveCount(0);

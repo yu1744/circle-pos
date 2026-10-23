@@ -977,6 +977,12 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .page-body.fill .management-products.paged { flex: 1; height: auto; min-height: 0; }
 .page-body.fill .management-layout > .management-panel > .staff-list { flex: 1; min-height: 0; overflow: hidden; }
 .page-body.fill .management-layout > form.management-panel { overflow: hidden; }
+/*
+ * 枠の中の編集フォーム（メニュー管理）：入力欄が増えて画面の高さに収まらないときは、フォームの中だけを縦にスクロールし、
+ * 保存のボタンは下端に留めて常に見せる（以前は収まらない分が切れて、「商品を保存」が見えなくなっていた）。
+ */
+.page-body.fill .management-layout > .management-panel > form.management-form { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-right: 4px; }
+.page-body.fill .management-layout > .management-panel > form.management-form > button[type="submit"]:last-child { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -16px 12px -4px white, 0 12px 0 white; }
 .page-body.fill .keypad-dock { position: static; height: auto; min-height: 0; }
 /* 明細の下のボタン（割引・キャンセル）は高さと位置をそろえる */
 .cancel-order { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
