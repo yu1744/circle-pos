@@ -16,6 +16,8 @@ test-results/
 playwright/.cache/
 # プロジェクト固有の Firebase 設定（見本は apphosting.example.yaml・.firebaserc.example・firebase.example.json）
 apphosting.yaml
+apphosting.*.yaml
+!apphosting.example.yaml
 .firebaserc
 firebase.json
 # Next.js がビルドのたびに作るファイル

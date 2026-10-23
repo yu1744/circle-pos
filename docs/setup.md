@@ -130,7 +130,7 @@ Next.jsの画面とAPIをApp Hostingで実行します。Cloud Functionsへの�
 1. BlazeプランでApp Hostingバックエンドを用意します。`firebase.example.json` を `firebase.json` にコピーし、`apphosting.backendId` を実際のバックエンド ID に書き換えます（`firebase.json` は `.gitignore` の対象）。`firebase init apphosting` で作る場合は、既存ファイルを上書きしないでください。
 `firebase.json` の `apphosting` エントリの `ignore` には `node_modules`、`.git`、`.next`、`.env*`、`service-account*.json`、`.test-tmp`、`.npm-cache`、`.cache`、`*.log` を含めてください。既存の `.gitignore` でも秘密鍵・環境ファイル・キャッシュを除外しています。バックエンドIDは実際のIDを使い、仮のIDのままデプロイしないでください。
 
-2. 環境変数は `apphosting.yaml`（`apphosting.example.yaml` をコピーして作る）を使用します。Consoleに同名変数がある場合はConsoleの値が優先されるため、対象プロジェクトとADC設定が一致していることを確認します。`.env.local` や秘密鍵JSONをアップロードしないでください。
+2. 環境変数は `apphosting.yaml`（`apphosting.example.yaml` をコピーして作る）を使用します。dev と本番を別の Firebase プロジェクトにするときは、共通の設定だけを `apphosting.yaml` に置き、プロジェクトごとの接続先（`NEXT_PUBLIC_FIREBASE_*`・`FIREBASE_PROJECT_ID`）を `apphosting.dev.yaml`・`apphosting.prod.yaml` に分けて書き、各バックエンドの設定で「環境名」を `dev`・`prod` にします（App Hosting は環境名と同じ名前のファイルを `apphosting.yaml` に重ねて使う）。`firebase use prod` で変わるのはデプロイ先だけで、つながる先はこれらのファイルの値で決まります。`NEXT_PUBLIC_` の値はビルドのときに画面に埋め込まれるので、変えたら再デプロイしてください。Consoleに同名変数がある場合はConsoleの値が優先されるため、対象プロジェクトとADC設定が一致していることを確認します。`.env.local` や秘密鍵JSONをアップロードしないでください。
 3. Firebase Authenticationの承認済みドメインに公開ホスト名を追加します。
 4. Squareを使う場合はバックエンドに `APP_ORIGIN`（公開HTTPSオリジン）、`SQUARE_APPLICATION_ID`、`SQUARE_LOCATION_ID`、`SQUARE_API_VERSION=2026-01-22` を設定します。`SQUARE_ACCESS_TOKEN` はSecret Managerへ登録し、`apphosting.yaml` のenvに以下を追加して、実行サービスアカウントへそのシークレットへのアクセスを許可します。秘密値をYAMLへ直接書かないでください。
 
