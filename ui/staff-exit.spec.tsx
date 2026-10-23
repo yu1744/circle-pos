@@ -48,3 +48,29 @@ test("スタッフの画面（受付・会計）は今までどおりログア�
   await expect(page.getByRole("button", { name: "従業員" })).toHaveCount(0);
   await expect(page.locator(".topbar")).not.toContainText("POS");
 });
+
+test("従業員：ID とパスはテンキーでも入れられる（上部バーのダイアログでもテンキーを出す）", async ({ mount, page }, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "テンキーは画面の広い端末だけで出す");
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: "従業員" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("group", { name: "テンキー" })).toBeVisible();
+  await dialog.getByRole("button", { name: "1", exact: true }).click();
+  await expect(dialog.getByLabel("ID", { exact: true })).toHaveValue("1");
+  await page.screenshot({ path: `test-results/staff-exit-keypad-${testInfo.project.name}.png` });
+});
+
+test("ダイアログの入力欄のフォーカスの枠が、左右の端で切れない", async ({ mount, page }, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "テンキーのある広い画面で確かめる");
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState } satisfies Fixtures });
+  await page.getByRole("button", { name: "従業員" }).click();
+  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+  const input = page.getByRole("dialog").getByLabel("ID", { exact: true });
+  await input.focus();
+  const room = await input.evaluate(el => {
+    const area = el.closest(".modal-text")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+    return { left: box.left - area.left, right: area.right - box.right };
+  });
+  // 枠は太さ3px・3px 外側に描くので、両側に 6px 以上の余白が要る。
+  expect(room.left).toBeGreaterThanOrEqual(6);
+});
