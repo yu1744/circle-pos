@@ -1,13 +1,15 @@
 "use client";
+import { Toast } from "./toast";
 import { useEffect, useRef, useState } from "react";
 import { Store } from "lucide-react";
 import { useStoreSettings } from "@/hooks/use-store";
 import { STORE_ADDRESS_LINES, storeFieldsSchema } from "@/lib/store/domain";
 import type { TaxMode } from "@/lib/orders/tax";
+import { DEFAULT_PAYMENT_METHODS, PAYMENT_METHODS, type PaymentMethod } from "@/lib/store/payment-methods";
 import { post } from "./session";
 import { InfoButton } from "./manual-dialog";
 
-type Form = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string };
+type Form = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string; receiptMessage: string; paymentMethods: PaymentMethod[] };
 const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LINES }, (_, i) => lines[i] ?? "");
 
 /**
@@ -18,13 +20,13 @@ export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { 
   const store = useStoreSettings();
   const canEdit = online && !!staffToken && allowed && !store.loading;
   const reason = !staffToken ? "担当者を設定すると変えられます。" : !allowed ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
-  const [form, setForm] = useState<Form>({ name: "", seller: "", address: blankAddress([]), url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "" });
+  const [form, setForm] = useState<Form>({ name: "", seller: "", address: blankAddress([]), url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: [...DEFAULT_PAYMENT_METHODS] });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const guard = useRef(false);
   // 入力していない間は、ほかの端末で変えた内容に追従する。
-  useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, seller: store.seller, address: blankAddress(store.address), url: store.url, tel: store.tel, email: store.email, contact: store.contact, registrationNumber: store.registrationNumber, taxMode: store.taxMode, poweredBy: store.poweredBy, poweredByMessage: store.poweredByMessage }); },
-    [store.loading, store.name, store.seller, store.address, store.url, store.tel, store.email, store.contact, store.registrationNumber, store.taxMode, store.poweredBy, store.poweredByMessage, dirty]);
+  useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, seller: store.seller, address: blankAddress(store.address), url: store.url, tel: store.tel, email: store.email, contact: store.contact, registrationNumber: store.registrationNumber, taxMode: store.taxMode, poweredBy: store.poweredBy, poweredByMessage: store.poweredByMessage, receiptMessage: store.receiptMessage ?? "", paymentMethods: store.paymentMethods ?? [...DEFAULT_PAYMENT_METHODS] }); },
+    [store.loading, store.name, store.seller, store.address, store.url, store.tel, store.email, store.contact, store.registrationNumber, store.taxMode, store.poweredBy, store.poweredByMessage, store.receiptMessage, store.paymentMethods, dirty]);
   // 入力中の内容を、レシートの見本に映す。
   useEffect(() => { onChange?.(form); }, [form, onChange]);
   const set = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setDirty(true); setMessage(""); };
@@ -54,11 +56,16 @@ export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { 
         {form.taxMode !== store.taxMode && !store.loading && <small className="button-reason">切り替えると、メニュー管理で登録済みの価格はそのまま{form.taxMode === "exclusive" ? "税抜" : "税込"}の価格として扱われます。保存の前に価格を見直してください（受けた注文の金額は変わりません）。</small>}</label>
       <label className="checkbox store-powered-by"><input type="checkbox" checked={form.poweredBy} onChange={e => set({ poweredBy: e.target.checked })}/>レシートの末尾に「Powered by SoLaLabs」を印字する</label>
       <label className="store-powered-by-message">Powered by のメッセージ（任意・SoLaLabs のロゴの下に印字）<textarea value={form.poweredByMessage} maxLength={200} rows={3} disabled={!form.poweredBy} onChange={e => set({ poweredByMessage: e.target.value })} placeholder={"例：システム開発のご依頼は想空Labsへ"}/><small>200文字・4行まで。「Powered by SoLaLabs」を印字するときだけ入ります。</small></label>
+      <label className="store-receipt-message">下部のメッセージ（任意）<textarea value={form.receiptMessage} rows={3} maxLength={300} onChange={e => set({ receiptMessage: e.target.value })} placeholder={"ご来店ありがとうございます。\nまたのお越しをお待ちしております。"}/><small>300文字・6行まで。番号札・レシートなどの下部に印字します。空欄なら印字しません。</small></label>
+      <fieldset className="store-payment-methods"><legend>利用できる決済（番号札のアクセプタンスマーク）</legend>
+        <p className="device-note">表示したい決済方法を選択してください。すべて外すとマークを印字しません。Square側の決済設定は変わりません。</p>
+        <div className="store-payment-options">{PAYMENT_METHODS.map(([id, label]) => <label className="checkbox" key={id}><input type="checkbox" checked={form.paymentMethods.includes(id)} onChange={event => set({ paymentMethods: event.target.checked ? [...form.paymentMethods, id] : form.paymentMethods.filter(method => method !== id) })}/>{label}</label>)}</div>
+      </fieldset>
     </fieldset>
     {problem && dirty && <p className="button-reason">{problem}</p>}
     {!canEdit && reason && <p className="button-reason">{reason}</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <button type="submit" className="device-action" disabled={!canEdit || busy || !dirty || !parsed.success}>{busy ? "保存しています…" : "店舗の情報を保存"}</button>
   </form>;
 }

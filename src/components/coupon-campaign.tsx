@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Gift } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
 import { useCouponCampaign } from "@/hooks/use-coupon-campaign";
-import { campaignConditionText, campaignRemaining, campaignSettingsSchema, type CampaignSettings, type CouponCampaign } from "@/lib/coupons/campaign";
+import { DEFAULT_CAMPAIGN, campaignConditionText, campaignRemaining, campaignRules, campaignSettingsSchema, type CampaignRule, type CampaignSettings, type CouponCampaign } from "@/lib/coupons/campaign";
 import { couponLabel } from "@/lib/coupons/domain";
 import { NumericInput } from "./keypad";
 import { post } from "./session";
+import { Toast } from "./toast";
 import { InfoButton } from "./manual-dialog";
 
 type Draft = { enabled: boolean; minTotal: string; productIds: string[]; minQuantity: string; type: "amount" | "percent"; value: string; maxDiscount: string; minSubtotal: string; validDays: string; note: string; limit: string };
@@ -25,8 +26,29 @@ const toSettings = (d: Draft): unknown => ({
  * 購入時のクーポン発券の設定。条件（合計金額・対象の商品と個数）を満たした注文に、番号札に続けてクーポンを印刷する。
  * 上限枚数に達したら発券しない（セルフ注文の商品カードの案内も消える）。保存は責任者だけで、操作ログに残る。
  */
-export function CampaignPanel({ staffToken, allowed, online }: { staffToken: string | null; allowed: boolean; online: boolean }) {
-  const campaign = useCouponCampaign();
+export function CampaignPanel(props: { staffToken: string | null; allowed: boolean; online: boolean }) {
+  const saved = useCouponCampaign();
+  const signature = JSON.stringify(saved);
+  const storedRules = useMemo(() => campaignRules(JSON.parse(signature)), [signature]);
+  const [optimistic, setOptimistic] = useState<CampaignRule[] | null>(null);
+  const rules = optimistic ?? storedRules;
+  useEffect(() => setOptimistic(null), [signature]);
+  const [selected, setSelected] = useState(rules[0]?.id ?? "legacy");
+  const [created, setCreated] = useState<CampaignRule | null>(null);
+  const campaign = created ?? rules.find(rule => rule.id === selected) ?? rules[0] ?? { ...DEFAULT_CAMPAIGN, id: "legacy", name: "条件1" };
+  const save = async (settings: CampaignSettings, resetIssued: boolean, name: string) => {
+    const next = rules.some(rule => rule.id === campaign.id) ? rules.map(rule => rule.id === campaign.id ? { ...settings, id: rule.id, name, issued: rule.issued } : rule) : [...rules, { ...settings, id: campaign.id, name, issued: campaign.issued }];
+    await post("/api/coupons/campaign", { staffToken: props.staffToken, rules: next.map(rule => ({ id: rule.id, name: rule.name, campaign: campaignSettingsSchema.parse({ enabled: rule.enabled, minTotal: rule.minTotal, productIds: rule.productIds, minQuantity: rule.minQuantity, coupon: rule.coupon, limit: rule.limit }) })), resetIssuedIds: resetIssued ? [campaign.id] : [] });
+    setOptimistic(next); setCreated(null); setSelected(campaign.id);
+  };
+  return <div className="campaign-editor"><div className="campaign-rule-toolbar">
+    <label>編集する発券条件<select value={campaign.id} onChange={event => { setCreated(null); setSelected(event.target.value); }}>{rules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}{created && <option value={created.id}>{created.name}（未保存）</option>}</select></label>
+    <button type="button" className="secondary" disabled={!props.online || !props.allowed || !props.staffToken || rules.length >= 10 || !!created} onClick={() => setCreated({ ...DEFAULT_CAMPAIGN, id: crypto.randomUUID(), name: `条件${rules.length + 1}` })}>条件を追加</button>
+  </div><p className="fine-print">条件ごとに別のクーポンを設定できます。複数の条件を満たす注文には、該当する券をそれぞれ1枚ずつ発券します（最大10条件）。</p><CampaignRuleForm key={campaign.id} {...props} campaign={campaign} onSave={save}/></div>;
+}
+
+function CampaignRuleForm({ staffToken, allowed, online, campaign, onSave }: { staffToken: string | null; allowed: boolean; online: boolean; campaign: CampaignRule; onSave: (settings: CampaignSettings, reset: boolean, name: string) => Promise<void> }) {
+  const [name, setName] = useState(campaign.name);
   const products = useLive("products");
   const [draft, setDraft] = useState<Draft>(() => toDraft(campaign));
   const [dirty, setDirty] = useState(false); const [resetIssued, setResetIssued] = useState(false);
@@ -43,7 +65,7 @@ export function CampaignPanel({ staffToken, allowed, online }: { staffToken: str
   async function save() {
     if (guard.current || !parsed.success || !staffToken) return;
     guard.current = true; setBusy(true); setError(""); setMessage("");
-    try { await post("/api/coupons/campaign", { staffToken, campaign: parsed.data as CampaignSettings, resetIssued }); setDirty(false); setResetIssued(false); setMessage("購入時の発券の設定を保存しました。"); }
+    try { await onSave(parsed.data as CampaignSettings, resetIssued, name.trim()); setDirty(false); setResetIssued(false); setMessage("購入時の発券の設定を保存しました。"); }
     catch (e) { setError((e as Error).message); }
     finally { guard.current = false; setBusy(false); }
   }
@@ -57,6 +79,7 @@ export function CampaignPanel({ staffToken, allowed, online }: { staffToken: str
       <span>発券した枚数 {campaign.issued}枚{campaign.limit ? `／上限 ${campaign.limit}枚（残り ${remaining}枚）` : "（上限なし）"}</span>
     </div>
     <fieldset disabled={!canEdit || busy} className="campaign-fields">
+      <label>条件名<input value={name} maxLength={50} required onChange={event => { setName(event.target.value); setDirty(true); }}/></label>
       <div className="segmented" role="radiogroup" aria-label="購入時の発券">{([[true, "発券する"], [false, "発券しない"]] as const).map(([value, label]) => <button type="button" key={label} role="radio" aria-checked={draft.enabled === value} className={draft.enabled === value ? "" : "secondary"} onClick={() => set({ enabled: value })}>{label}</button>)}</div>
       <h3>発券する条件（どちらか）</h3>
       <label>合計金額（円以上・空欄で使わない）<NumericInput label="発券する合計金額" value={draft.minTotal} onChange={minTotal => set({ minTotal })} maxLength={7} placeholder="使わない"/></label>
@@ -79,7 +102,7 @@ export function CampaignPanel({ staffToken, allowed, online }: { staffToken: str
     {problem && dirty && <p className="button-reason">{problem}</p>}
     {!canEdit && reason && <p className="button-reason">{reason}</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
-    <button type="submit" disabled={!canEdit || busy || !dirty || !parsed.success}>{busy ? "保存しています…" : "購入時の発券の設定を保存"}</button>
+    {message && <Toast tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
+    <button type="submit" disabled={!canEdit || busy || !dirty || !parsed.success || !name.trim()}>{busy ? "保存しています…" : "購入時の発券の設定を保存"}</button>
   </form>;
 }

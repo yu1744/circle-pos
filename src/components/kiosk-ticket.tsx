@@ -7,6 +7,7 @@ import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { Keypad, NumericInput } from "./keypad";
 import { NumberNotice } from "./kiosk-number";
+import { KioskPrinterStatus } from "./kiosk-printer-status";
 
 type StaffToken = { token: string; staffName: string };
 const CANCEL_REASON = "番号札を印刷できなかったため（セルフ注文の端末で取消）";
@@ -68,6 +69,7 @@ export function TicketTrouble({ order, problem, onReprinted, onFinished }: { ord
     <ConfirmDialog open={step === "actions"} title={`呼出番号 ${order.callNumber} の対応（担当：${staff?.staffName ?? ""}）`} confirmLabel="番号札を再印刷" cancelLabel="やめる" busy={busy} confirmDisabled={!online}
       onCancel={release} onConfirm={reprint}>
       <p>{problem && PROBLEM[problem] ? PROBLEM[problem] : "印刷できませんでした（用紙切れ・カバーの開き・電源など）。"}プリンタを確かめてから再印刷してください。</p>
+      {step === "actions" && staff && <KioskPrinterStatus staffToken={staff.token}/>}
       <div className="ticket-trouble-actions">
         <button type="button" className="secondary" disabled={busy || !online} onClick={() => setStep("cancel")}>注文をキャンセル</button>
         {/* すぐには戻さず、お客様に呼出番号を大きく見せてから戻る（番号札がないので、控えてもらう）。 */}

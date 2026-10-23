@@ -3,6 +3,7 @@ import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useState } from "react";
 import { BellRing, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import type { WaitStatus } from "@/lib/wait/domain";
+import { SurveyInvitation } from "./survey";
 
 const REFRESH_MS = 15_000;
 /**
@@ -45,6 +46,7 @@ export function WaitStatusView({ ticket }: { ticket: string }) {
         {state.status === "completed" && <div className="wait-card done"><CheckCircle2 size={48}/><h2>お受け取り済みです</h2><p>ご利用ありがとうございました。</p></div>}
         {state.status === "cancelled" && <div className="wait-card"><XCircle size={48}/><h2>この注文は取り消されました</h2><p>わからないときは受付にお声がけください。</p></div>}
         {(state.status === "queued" || state.status === "ready") && <p className="fine-print">{error ? "通信できません。表示が最新でない可能性があります。" : `${time} 時点・自動で更新します`}</p>}
+        {state.status !== "cancelled" && <SurveyInvitation ticket={ticket}/>}
       </>}
   </section>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { SuccessToast } from "./toast";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
@@ -58,7 +59,6 @@ export function StaffBar({ required = true, badgeScan = false }: { required?: bo
     const previous = staff;
     void post<CurrentStaff>("/api/staff/sign-in-badge", { badge })
       .then(result => {
-        playSound("scan");
         setCurrentStaff(result);
         if (previous && previous.token !== result.token) void post("/api/staff/sign-out", { staffToken: previous.token }).catch(() => undefined);
         setOpen(false); reset();
@@ -94,7 +94,7 @@ export function StaffBar({ required = true, badgeScan = false }: { required?: bo
     {staff && <button type="button" className="secondary" onClick={signOut}>外れる</button>}
     {changed && <span role="status">パスを変更しました。</span>}
     {/* 担当者欄は画面上部で小さく畳むので、カードで切り替えた結果は画面の上に重ねて数秒出す。 */}
-    {badgeMessage && <p className="success-message staff-toast" role="status">{badgeMessage}</p>}
+    {badgeMessage && <SuccessToast>{badgeMessage}</SuccessToast>}
     {badgeError && <p className="alert staff-toast" role="alert">{badgeError}</p>}
     {!staff && !required && <span>担当者のIDとパスを入力すると、会計やレジ操作ができます。</span>}
     {list.error && <span role="alert">{list.error}</span>}

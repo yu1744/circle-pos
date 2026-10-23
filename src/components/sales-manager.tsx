@@ -76,7 +76,7 @@ function SalesPrint({ report }: { report: SalesReport }) {
   }
   return <>
     <button type="button" className="secondary" disabled={busy} onClick={print}><Printer size={18}/>{busy ? "送信中…" : printer ? "レシートプリンタで印刷" : "印刷"}</button>
-    {message && <span className="success-message" role="status">{message}</span>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     {error && <span className="alert" role="alert">{error}</span>}
   </>;
 }

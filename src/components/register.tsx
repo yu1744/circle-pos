@@ -1,4 +1,5 @@
 "use client";
+import { SuccessToast, Toast } from "./toast";
 import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
@@ -200,6 +201,7 @@ type Printed = { printed?: boolean };
 function CheckForm({ online, session }: { online: boolean; session: RegisterSession }) {
   const [count, setCount] = useState(emptyCount);
   const [result, setResult] = useState<(RegisterEvent & Printed) | null>(null);
+  const [notice, setNotice] = useState(false);
   // 記録までの確認。過不足があるときは「mismatch」（数え直しを促す）→「confirm」（記録する内容の確認）の2回、ないときは「confirm」だけ。
   const [step, setStep] = useState<"idle" | "mismatch" | "confirm">("idle");
   const [reportOpen, setReportOpen] = useState(false);
@@ -208,11 +210,11 @@ function CheckForm({ online, session }: { online: boolean; session: RegisterSess
   const record = async () => {
     setStep("idle");
     const r = await submit<RegisterEvent & Printed>("/api/register/check", { denominations: count });
-    if (r) { setResult(r); setCount(emptyCount()); setReportOpen(true); }
+    if (r) { setResult(r); setNotice(true); setCount(emptyCount()); setReportOpen(true); }
   };
   return <CountLayout title="点検（中間締め）" guide={<StepGuide guide={CHECK_GUIDE} done={[counted > 0 || !!result, counted > 0 || !!result, !!result]} warn={[false, counted > 0 && counted !== expected, false]}/>} count={count} onChange={value => { setCount(value); setResult(null); }}>
     <Difference counted={counted} expected={expected}/>
-    {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。<button type="button" className="text-button" onClick={() => setReportOpen(true)}>点検レポート</button></p>}
+    {result && notice && <Toast tone={result.difference ? "warning" : "success"} onClose={() => setNotice(false)} autoHide={result.difference ? undefined : 6000}>点検を記録しました（過不足 {signed(result.difference ?? 0)}）。<button type="button" className="text-button" onClick={() => setReportOpen(true)}>点検レポート</button></Toast>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} action="点検を記録"/>
     {/* 過不足があるときは、記録する前に数え直しを促す。どちらの場合も、最後に記録する内容を確かめてから送る。 */}
@@ -245,7 +247,7 @@ function ReceiptDialog({ open, title, rows, printed, onClose, children }: { open
   return <Dialog open={open} title={title} wide onClose={onClose}>
     <div className="report-print" ref={ref}>
       <div className="report-actions">
-        {printed ? <p className="success-message" role="status">レシートプリンタで印刷しました。</p> : <p className="alert" role="status">レシートプリンタが使えないため印刷していません。必要なら端末から印刷してください。</p>}
+        {printed ? <SuccessToast>レシートプリンタで印刷しました。</SuccessToast> : <p className="alert" role="status">レシートプリンタが使えないため印刷していません。必要なら端末から印刷してください。</p>}
         <button type="button" className="secondary" onClick={() => { if (ref.current) printElement(ref.current); }}><Printer size={18}/>端末で印刷</button>
         {children}
       </div>
@@ -417,9 +419,9 @@ function ReportActions({ session, printed }: { session: RegisterSession; printed
       finally { setBusy(false); }
     }}><Download size={18}/>{busy ? "作成中…" : "CSV出力"}</button>
     {error && <p className="alert" role="alert">{error}</p>}
-    {printed === true && !sent && <p className="success-message" role="status">精算レポートをレシートプリンタで印刷しました。</p>}
+    {printed === true && !sent && <SuccessToast>精算レポートをレシートプリンタで印刷しました。</SuccessToast>}
     {printed === false && <p className="alert" role="status">レシートプリンタが使えないため印刷していません。「印刷」で端末から印刷してください。</p>}
-    {sent && <p className="success-message" role="status">レシートプリンタに送りました。</p>}
+    {sent && <SuccessToast>レシートプリンタに送りました。</SuccessToast>}
   </div>;
 }
 

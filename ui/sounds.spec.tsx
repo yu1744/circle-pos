@@ -5,6 +5,7 @@ import { Cashier } from "../src/components/cashier";
 import { PickupMonitor } from "../src/components/monitor";
 import { PaymentTerminal } from "../src/components/payment-terminal";
 import { Kiosk } from "../src/components/kiosk";
+import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
 import type { Fixtures } from "./mocks/fixtures";
 import { calls, clerk, openState, orders, products, staff } from "./data";
 
@@ -25,6 +26,51 @@ async function recordTones(page: Page) {
     };
   });
 }
+
+test("呼出表示：新規注文は電子音、調理完了はチャイム。起動時と再取得では鳴らさない", async ({ mount, page }) => {
+  await mount(<Shell monitor fill title="呼出表示" subtitle=""><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
+  await recordTones(page);
+  expect(await tones(page)).toEqual([]);
+  await page.getByRole("button", { name: /お知らせ音 オフ/ }).click();
+  await expect.poll(() => tones(page)).toEqual([659, 523]);
+  await page.evaluate(() => { (window as unknown as { __tones: number[] }).__tones = []; });
+  const added = { id: "new-order", callNumber: "A-99", status: "queued" as const, queuedAt: Date.now(), readyAt: null };
+  await page.evaluate(calls => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ calls }), [...calls, added]);
+  await expect.poll(() => tones(page)).toEqual([2093]);
+  await page.evaluate(calls => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ calls }), [...calls, added]);
+  expect(await tones(page)).toEqual([2093]);
+  await page.evaluate(calls => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ calls }), [...calls, { ...added, status: "ready", readyAt: Date.now() }]);
+  await expect.poll(() => tones(page)).toEqual([2093, 659, 523]);
+});
+
+test("重要な端末エラーは新しい通知だけ警告音を鳴らす", async ({ mount, page }) => {
+  await page.clock.install();
+  await mount(<CustomerAlertNotices/>, { hooksConfig: { role: "cashier", responses: { "/api/customer-alerts": { alerts: [] } } } satisfies Fixtures });
+  await recordTones(page);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.clock.runFor(100);
+  const alerts = [{ id: "t", eventId: "error-1", source: "kiosk", message: "番号札の印刷に失敗しました", updatedAt: Date.now() }];
+  await page.evaluate(alerts => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ responses: { "/api/customer-alerts": { alerts } } }), alerts);
+  await page.clock.runFor(5500);
+  await expect.poll(() => tones(page)).toEqual([311, 233]);
+  await page.clock.runFor(5500);
+  expect(await tones(page)).toEqual([311, 233]);
+});
+
+test("読み取り音は大きな音量を保ち、コンプレッサーを通して出力する", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="受付・会計" subtitle="" manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await page.evaluate(() => {
+    const w = window as unknown as { __volumes: number[]; __compressors: number };
+    w.__volumes = []; w.__compressors = 0;
+    const gain = AudioContext.prototype.createGain, compressor = AudioContext.prototype.createDynamicsCompressor;
+    AudioContext.prototype.createGain = function () { const node = gain.call(this); const set = node.gain.setValueAtTime.bind(node.gain); node.gain.setValueAtTime = (value, at) => { w.__volumes.push(value); return set(value, at); }; return node; };
+    AudioContext.prototype.createDynamicsCompressor = function () { w.__compressors++; return compressor.call(this); };
+  });
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await scan(page, "A-01");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __volumes: number[] }).__volumes)).toContain(0.8);
+  expect(await page.evaluate(() => (window as unknown as { __compressors: number }).__compressors)).toBe(1);
+});
 const tones = (page: Page) => page.evaluate(() => (window as unknown as { __tones: number[] }).__tones);
 /** QR リーダーと同じ速さで文字を送る。 */
 async function scan(page: Page, text: string) {
@@ -37,11 +83,11 @@ test("受付・会計：番号札の QR は「ピッ」、クーポンが使え�
   await recordTones(page);
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await scan(page, "CPN-ABCD-EFGH-JKMN");
-  await expect.poll(() => tones(page)).toEqual([311, 233]);
+  await expect.poll(() => tones(page)).toEqual([2093, 311, 233]);
   await scan(page, "https://pos.example.com/wait/A-01-KRCorder1abcdef");
-  await expect.poll(() => tones(page)).toEqual([311, 233, 2093]);
+  await expect.poll(() => tones(page)).toEqual([2093, 311, 233, 2093]);
   await scan(page, "CPN-ABCD-EFGH-JKMN");
-  await expect.poll(() => tones(page)).toEqual([311, 233, 2093, 1047, 1568]);
+  await expect.poll(() => tones(page)).toEqual([2093, 311, 233, 2093, 2093, 1047, 1568]);
 });
 test("呼出表示：読み上げではなく「お知らせ音」。オンにするとチャイムを鳴らす", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
@@ -52,6 +98,7 @@ test("呼出表示：読み上げではなく「お知らせ音」。オンに�
   await expect.poll(() => tones(page)).toEqual([659, 523]);
 });
 test("決済待機：依頼が届いたら3音で知らせる", async ({ mount, page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" }));
   // 依頼のない状態で開いて画面に触れておき、あとから依頼が届く状況をつくる。
   const component = await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [] } satisfies Fixtures });
   await recordTones(page);

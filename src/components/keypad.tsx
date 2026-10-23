@@ -7,7 +7,7 @@ import { Delete } from "lucide-react";
  * スマートフォン幅ではテンキーを出さず、OSの数字キーボードに任せる（画面が狭く、テンキーを置く場所がないため）。
  * 物理キーボードからの入力はどちらでもそのまま使える。
  */
-const WIDE = "(min-width: 701px)";
+const WIDE = "(min-width: 1001px) and (min-height: 600px)";
 function subscribe(callback: () => void) {
   const query = window.matchMedia(WIDE);
   query.addEventListener("change", callback);

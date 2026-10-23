@@ -359,8 +359,10 @@ test("セルフ注文（操作がないと最初に戻る）", async ({ mount, p
   await page.clock.fastForward(61_000);
   await expect(page.getByRole("dialog", { name: "ご注文を続けますか？" })).toBeVisible();
   await page.clock.fastForward(16_000);
+  await expect(page.locator(".kiosk-attract")).toBeVisible();
+  await page.getByRole("button", { name: "タッチして注文をはじめる" }).click();
   await expect(page.locator(".product-grid")).toBeVisible();
-  await expect(page.getByText("商品が選択されていません。")).toBeVisible();
+  await expect(page.locator(".cart-empty")).toContainText("何にしましょうか？");
   await expect(page.locator(".cart-line")).toHaveCount(0);
 });
 test("調理管理（品目の合計と遅れている伝票）", async ({ mount, page }) => {
@@ -702,13 +704,34 @@ test("受付・会計（QR が読めないときはクーポンのコードを�
   await dialog.getByRole("button", { name: "クーポンを使う" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+ test("セルフ注文（未選択で60秒待つとwelcome・待ち時間を表示）", async ({ mount, page }) => {
+  await page.clock.install();
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, waitMinutes: 12 } satisfies Fixtures });
+  await expect(page.locator(".product-grid")).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(page.locator(".kiosk-attract")).toBeVisible();
+  await expect(page.locator(".kiosk-attract-wait")).toContainText("約12分");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await check(page, "kiosk-welcome", { noScroll: !phone() });
+  await page.getByRole("button", { name: "タッチして注文をはじめる" }).click();
+  await expect(page.locator(".product-grid")).toBeVisible();
+  await page.clock.fastForward(30_000);
+  await page.getByRole("button", { name: "すべて", exact: true }).click();
+  await page.clock.fastForward(40_000);
+  await expect(page.locator(".product-grid")).toBeVisible();
+  await page.clock.fastForward(21_000);
+  await expect(page.locator(".kiosk-attract")).toBeVisible();
+});
 test("決済待機（スマホ）", async ({ mount, page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" }));
   const now = Date.now();
   await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [] } satisfies Fixtures });
   await expect(page.getByRole("heading", { name: "決済待機中" })).toBeVisible();
   await check(page, "pay-waiting", { noScroll: true });
 });
 test("決済待機（スマホに依頼が届く）", async ({ mount, page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" }));
   const now = Date.now();
   await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [
     { id: "r1", orderId: "o2", callNumber: "A-02", amount: 1200, items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], status: "waiting", createdAt: now, staffName: "佐藤" },
@@ -718,11 +741,6 @@ test("決済待機（スマホに依頼が届く）", async ({ mount, page }) =>
   await expect(page.getByText("￥1,200")).toBeVisible();
   await expect(page.getByText(/ほかに/), "5分を過ぎた依頼は出さない").toHaveCount(0);
   await check(page, "pay-request");
-  // PC など Square POS アプリを開けない端末では始めない（テストのブラウザは PC 扱い）。
-  if (!phone()) {
-    await page.getByRole("button", { name: "Squareで決済" }).click();
-    await expect(page.getByText(/この端末では Square POS アプリを開けません/)).toBeVisible();
-  }
 });
 test("受付・会計（PCでSquareを選ぶとスマホへ送る）", async ({ mount, page }) => {
   test.skip(phone(), "スマートフォン幅は Square POS アプリを直接開く端末として扱う");

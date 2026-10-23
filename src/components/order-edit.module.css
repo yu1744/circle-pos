@@ -8,7 +8,9 @@
 .stepper b { min-width: 2ch; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
 .amount { text-align: right; font-variant-numeric: tabular-nums; }
 .add { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
-.add select { min-height: 44px; }
+.add select { width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid #89a8bf; border-radius: 4px; background: #edf5fb; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.add select:hover { background: #e2eef8; border-color: var(--accent); }
+.add select:focus-visible { outline: 3px solid var(--ticket); outline-offset: 2px; }
 .total { margin: 0; color: var(--ink); font-size: 16px; }
 .total b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .total small { margin-left: 8px; color: var(--muted); font-size: 13px; }

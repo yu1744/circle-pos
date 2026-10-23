@@ -15,6 +15,8 @@ import { firebaseClient } from "@/lib/firebase/client";
 import { StaffExit } from "./staff-exit";
 import { StoreBrand } from "./store-brand";
 import { Toast } from "./toast";
+import { EnvironmentBadge } from "./environment-badge";
+import { CustomerAlertNotices } from "./customer-alert-notices";
 import { useSession } from "./session";
 
 export const yen = (amount: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(amount);
@@ -90,9 +92,10 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
   const online = useOnline();
   const [manualAt, setManualAt] = useState<ManualTarget | null>(null);
   const showManual = manual && !monitor && !customerFacing;
-  return <div className={monitor ? "app monitor-app" : "app"}>
-    {!monitor && <header className={monitor || customerFacing ? "topbar compact" : "topbar"}><StoreBrand/><div className="topbar-right">{showManual && <DeviceStatus/>}{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" aria-label="使い方" onClick={() => manual && setManualAt({ key: manual })}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}{/* お客様に見える端末は、ログアウトの代わりに「従業員」（ID とパスを確かめてから端末メニューへ戻る・ログアウト）。 */}{monitor || customerFacing ? <StaffExit/> : <SignOut/>}</div></div></header>}
+  return <div className={monitor ? "app monitor-app" : customerFacing && manual === "kiosk" ? "app kiosk-app" : "app"}>
+    {!monitor && <header className={monitor || customerFacing ? "topbar compact" : "topbar"}><StoreBrand/><EnvironmentBadge/><div className="topbar-right">{showManual && <DeviceStatus/>}{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" aria-label="使い方" onClick={() => manual && setManualAt({ key: manual })}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}{/* お客様に見える端末は、ログアウトの代わりに「従業員」（ID とパスを確かめてから端末メニューへ戻る・ログアウト）。 */}{monitor || customerFacing ? <StaffExit/> : <SignOut/>}</div></div></header>}
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
+    {showManual && <CustomerAlertNotices/>}
     <KeypadProvider><main className={tabbed ? "main tabbed" : "main"}>{tabbed || monitor ? <h1 className="sr-only">{title}</h1> : <div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div>}<div className={fill ? "page-body fill" : "page-body"}><ManualProvider value={showManual ? setManualAt : null}>{children}</ManualProvider></div></main></KeypadProvider>
     {showManual && <ManualDialog target={manualAt} onClose={() => setManualAt(null)}/>}
   </div>;

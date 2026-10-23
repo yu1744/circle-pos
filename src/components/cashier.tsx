@@ -13,6 +13,7 @@ import { useDeviceSettings, usePrinterStatus, type PrinterStatus } from "@/hooks
 import { useQrScanner } from "@/hooks/use-qr";
 import { callNumberFromQr, orderIdFromQr } from "@/lib/devices/domain";
 import { couponCodeFromQr } from "@/lib/coupons/domain";
+import { CouponCameraQrButton } from "./camera-qr";
 import { staffBadgeFromQr } from "@/lib/staff/domain";
 import { PRINTER_STALE_MS } from "@/lib/printer/epson";
 import { CashierNav } from "./section-nav";
@@ -82,12 +83,12 @@ export function Cashier() {
     const found = id ? current.find(o => o.id === id)
       : number !== null ? [...current].sort((a, b) => Number(b.fulfillmentStatus === "pending") - Number(a.fulfillmentStatus === "pending")).find(o => Number(o.callNumber.replace(/\D/g, "")) === number) : undefined;
     setSearch(""); setMessage("");
-    playSound(found ? "scan" : "error");
+    if (!found) playSound("error");
     if (found) { setSelected(found.id); setScanError(""); }
     else setScanError(id ? `読み取った番号札${label ? `（${label}）` : ""}の注文が見つかりません。受け渡し済みか、前の営業の番号札です。`
       : number !== null ? `読み取った呼出番号（${label}）の注文が見つかりません。受け渡し済みか、前の営業の番号です。`
       : `番号札・呼出番号の QR ではありません（${text.trim().slice(0, 30)}）。`);
-  }, devices.qrReader);
+  }, devices.qrReader, true);
   useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("order")); }, []);
   const dismissScan = useCallback(() => setScanError(""), []);
   const dismissMessage = useCallback(() => setMessage(""), []);
@@ -256,6 +257,7 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, canRefund, can
       onConfirm={async () => { if (couponInput && await action("coupon", withStaff({ code: couponInput }))) setCouponOpen(false); }}>
       <p>QR が読めないときは、券に印字されたコード（CPN-XXXX-XXXX-XXXX）を入力します。番号札の QR のあとにクーポンの QR を読めば、入力はいりません。</p>
       <label className="modal-field">コード<input value={couponText} maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="CPN-XXXX-XXXX-XXXX" onChange={event => setCouponText(event.target.value)} autoFocus/></label>
+      <CouponCameraQrButton onRead={setCouponText} disabled={busy}/>
       {couponText && !couponInput && <p className="button-reason">コードは CPN- と英数字12文字です。</p>}
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>

@@ -263,8 +263,22 @@ export async function signInStaffWithBadge(uid: string, input: unknown) {
  * （確かめたあと、その端末でログアウトや端末メニューへ戻る操作をさせる）。確かめたことを操作ログに残す。
  */
 export async function verifyStaffForTerminal(uid: string, input: unknown) {
-  const { code: staffCode, pin } = staffVerifySchema.parse(input);
-  const { db, secret } = refs();
+  const parsed = staffVerifySchema.or(staffBadgeSignInSchema).parse(input);
+  const { db, secret, staff, badge } = refs();
+  if ("badge" in parsed) {
+    return db.runTransaction(async tx => {
+      const badgeDoc = await tx.get(badge(hashStaffToken(parsed.badge)));
+      if (!badgeDoc.exists) throw new HttpError(401, "この担当者カードは使えません。新しいカードかIDとパスで確認してください。");
+      const staffId = badgeDoc.get("staffId") as string;
+      const doc = await tx.get(staff(staffId));
+      if (!doc.exists || !doc.get("active")) throw new HttpError(403, "この担当者は無効になっています。");
+      if (doc.get("mustChangePin")) throw new HttpError(403, "受付・会計の端末でパスを変更してから操作してください。");
+      const staffName = doc.get("name") as string;
+      audit(tx, "staff.terminal-unlock", { uid, staffId, staffName, target: { type: "staff", id: staffId, label: staffName }, details: { method: "badge" } });
+      return { ok: true, staffName };
+    });
+  }
+  const { code: staffCode, pin } = parsed;
   const result = await db.runTransaction(async (tx): Promise<PinFailure | { staffName: string }> => {
     const checked = await checkPin(tx, staffCode, pin, uid);
     if ("error" in checked) return checked;

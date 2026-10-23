@@ -1,4 +1,5 @@
 "use client";
+import { useReportCustomerAlert } from "@/hooks/use-customer-alert";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCustomerDisplay, useCustomerDisplayId } from "@/hooks/use-customer-display";
 import { useStoreSettings } from "@/hooks/use-store";
@@ -17,6 +18,7 @@ export function CustomerDisplay() {
   // この画面は受け取るだけなので、受付・会計で使う「送らない（off）」は main として扱う。
   const displayId = id === DISPLAY_OFF ? DEFAULT_DISPLAY_ID : id;
   const live = useCustomerDisplay(displayId);
+  useReportCustomerAlert("customerDisplay", live.error);
   const store = useStoreSettings();
   const now = useNow(1_000);
   useWakeLock();

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, ChefHat, CreditCard, Monitor, MonitorSmartphone, Settings, ShoppingBag, SlidersHorizontal, Smartphone, UsersRound } from "lucide-react";
+import { ClipboardList, ChevronRight, ChefHat, CreditCard, Monitor, MonitorSmartphone, Settings, ShoppingBag, SlidersHorizontal, Smartphone, UsersRound } from "lucide-react";
 import { Shell } from "@/components/ui";
 import { useSession } from "@/components/session";
 import { CASHIER_GROUPS, TERMINAL_SCREENS, screensOf, type Screen, type ScreenGroup } from "@/lib/screens";
 import type { TerminalRole } from "@/types/order";
 import styles from "./home.module.css";
 import { TodayStatus } from "@/components/today-status";
+import { useSquarePlatform } from "@/hooks/use-square-platform";
 
 /**
  * 受付・会計アカウントの画面は、機能のまとまり（受付・会計／商品・販促／管理／設定）ごとに1枚にし、まとまりの最初の画面を開く。
@@ -21,11 +22,13 @@ const GROUP_ENTRIES: Screen[] = CASHIER_GROUPS.map(g => {
 });
 const GROUP_ICONS: Record<ScreenGroup, typeof CreditCard> = { sales: CreditCard, products: SlidersHorizontal, admin: UsersRound, settings: Settings };
 const ICONS: Record<string, typeof CreditCard> = {
+  "/surveys": ClipboardList,
   ...Object.fromEntries(CASHIER_GROUPS.map(g => [screensOf(g.key)[0].href, GROUP_ICONS[g.key]])),
   "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/customer-display": MonitorSmartphone, "/monitor": Monitor,
 };
 export default function Home() {
   const session = useSession();
+  const square = useSquarePlatform();
   // 未ログインの間はどの画面からでもログインできるため、ログイン済みのときだけ権限で絞る。
   const allowed = (role: TerminalRole) => !session.user || session.role === "admin" || session.role === role;
   // 受付・会計アカウントのまとまりは、行の見出しにアカウントを出すので、カードには使う端末を添えない。
@@ -36,10 +39,11 @@ export default function Home() {
       <p>{screen.text}</p>
       {device && <small className="terminal-card-device">{screen.device}</small>}
     </>;
-    if (!allowed(screen.role)) return (
+    const unsupported = screen.href === "/pay" && !square;
+    if (unsupported || !allowed(screen.role)) return (
       <div className="terminal-card disabled" key={screen.href} aria-disabled="true">
         {body}
-        <span className="terminal-card-foot"><small>この端末の権限では利用できません</small></span>
+        <span className="terminal-card-foot"><small>{unsupported ? "スマートフォン・タブレットで利用できます（iPhone・iPad・Android）" : "この端末の権限では利用できません"}</small></span>
       </div>
     );
     return (

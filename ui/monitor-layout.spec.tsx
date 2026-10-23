@@ -13,12 +13,20 @@ for (const [label, waiting, ready] of [["少ない", 1, 1], ["5件と10件", 5, 
     const calls = [...Array.from({ length: waiting }, (_, i) => call(i, false)), ...Array.from({ length: ready }, (_, i) => call(100 + i, true))];
     await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
     // 枠を測ってからカードの大きさが決まるので、そろうまで待つ。
-    for (const [tone, expected] of [["waiting", 200 / 132], ["ready", 240 / 170]] as const) {
+    for (const [tone, expected] of [["waiting", 240 / 170], ["ready", 240 / 170]] as const) {
       await expect.poll(async () => {
         const ratios = await page.locator(`.call-card.${tone}`).evaluateAll(cards => cards.map(card => { const r = card.getBoundingClientRect(); return r.width / r.height; }));
         return ratios.length > 0 && ratios.every(ratio => Math.abs(ratio - expected) < 0.05);
       }, { message: tone }).toBe(true);
     }
+    const sizes = await page.locator(".call-section").evaluateAll(sections => sections.map(section => {
+      const card = section.querySelector(".call-card")!;
+      const rect = card.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, font: getComputedStyle(card.querySelector("strong")!).fontSize };
+    }));
+    expect(Math.abs(sizes[0].width - sizes[1].width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sizes[0].height - sizes[1].height)).toBeLessThanOrEqual(1);
+    expect(sizes[0].font).toBe(sizes[1].font);
     if (waiting === 40) {
       await expect(page.locator(".monitor-page-banner.has-pages")).toHaveCount(2);
       await expect(page.getByText("ほかのページにも", { exact: false })).toHaveCount(0);
@@ -45,19 +53,35 @@ for (const [label, waiting, ready] of [["少ない", 1, 1], ["5件と10件", 5, 
 }
 
 
-test("ページが自動で切り替わり、動きを減らす設定ではスライドしない", async ({ mount, page }) => {
+test("前後のページがつながって2.8秒でスクロールし、動きを減らす設定にも対応する", async ({ mount, page }) => {
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls: Array.from({ length: 40 }, (_, i) => call(i, true)) } satisfies Fixtures });
   const section = page.locator(".call-section.ready");
   await expect(section.locator(".monitor-paging")).toContainText("1 /");
-  const grid = section.locator(".call-grid");
-  await expect(grid).toHaveCSS("animation-name", "call-page-slide");
-  await expect(grid).toHaveCSS("animation-duration", "0.8s");
-  const first = await grid.elementHandle();
+  await expect(section.locator(".call-page-outgoing")).toHaveCount(0);
+  const firstNumbers = await section.locator(".call-card strong").allTextContents();
   await page.clock.runFor(8100);
   await expect(section.locator(".monitor-paging")).toContainText("2 /");
-  expect(await first!.evaluate(el => el.isConnected)).toBe(false);
+  const incoming = section.locator(".call-page-incoming");
+  const outgoing = section.locator(".call-page-outgoing");
+  await expect(incoming).toHaveCSS("animation-duration", "2.8s");
+  await expect(outgoing).toHaveAttribute("aria-hidden", "true");
+  expect(await outgoing.locator("strong").allTextContents()).toEqual(firstNumbers);
+  // 同じ時刻の前後ページが、カードの間隔12pxを保って連続している。
+  await section.locator(".call-grid").evaluateAll(grids => grids.forEach(grid => grid.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = 1400; })));
+  const before = await outgoing.boundingBox();
+  const after = await incoming.boundingBox();
+  expect(Math.abs(after!.y - (before!.y + before!.height) - 12)).toBeLessThan(1);
+  await page.screenshot({ path: test.info().outputPath("continuous-scroll.png") });
+  // 時計だけを進めても、動きが終わる前に前ページを消さない。
+  await page.clock.runFor(3000);
+  await expect(outgoing).toHaveCount(1);
+  await section.locator(".call-grid").evaluateAll(grids => grids.forEach(grid => grid.getAnimations().forEach(animation => animation.finish())));
+  await expect(outgoing).toHaveCount(0);
+  await expect(section.locator(".call-grid")).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(grid).toHaveCSS("animation-name", "none");
+  await page.clock.runFor(5000);
+  await expect(section.locator(".call-page-incoming")).toHaveCSS("animation-name", "none");
+  await expect(section.locator(".call-page-outgoing")).toBeHidden();
 });

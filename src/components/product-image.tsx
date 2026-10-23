@@ -1,4 +1,5 @@
 "use client";
+import { Toast } from "./toast";
 import { useRef, useState } from "react";
 import { ImageOff, ImagePlus } from "lucide-react";
 import { PRODUCT_IMAGE_MAX_BYTES, PRODUCT_IMAGE_STEPS, fitSize, type ProductImageType } from "@/lib/products/domain";
@@ -99,7 +100,7 @@ export function ProductImage({ productId, imageUrl, revision, saved, staffToken,
     </div>
     {!staffToken && <p className="button-reason">担当者を設定すると、画像を変えられます。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <ConfirmDialog open={removing} title="商品画像を外しますか？" confirmLabel="外す" compact busy={busy} onCancel={() => setRemoving(false)} onConfirm={() => void send(null)}>
       <p>注文画面の商品カードから画像がなくなります。あとでもう一度選べます。</p>
     </ConfirmDialog>

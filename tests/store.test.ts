@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { POWERED_BY } from "../src/lib/printer/powered-by";
 import { EMPTY_STORE, storeFieldsSchema, storeSettingsOf, storeSettingsSchema } from "../src/lib/store/domain";
-import { jobXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
+import { jobXml, ticketXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
+import { DEFAULT_PAYMENT_METHODS } from "../src/lib/store/payment-methods";
 
 const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", taxMode: "inclusive" as const, poweredBy: true, poweredByMessage: "" };
 
@@ -17,7 +18,7 @@ test("店舗の情報の入力：空欄でもよく、URL は https、電話は�
 
 test("Firestore の値の読み取り：ないときは空、形の違う値は捨てる", () => {
   assert.deepEqual(storeSettingsOf(undefined), EMPTY_STORE);
-  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "" });
+  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive" as const, poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: DEFAULT_PAYMENT_METHODS });
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {
@@ -58,4 +59,35 @@ test("Powered by のメッセージは、改行を残して4行・200文字ま�
   const xml = jobXml({ kind: "test", data: { storeName: "", requestedAt: 0 } }, { columns: 48, poweredBy: { ...POWERED_BY, message: "開発のご依頼は想空Labsへ" } });
   assert.ok(xml.indexOf("Powered by") < xml.indexOf("開発のご依頼は想空Labsへ") && xml.indexOf("開発のご依頼は想空Labsへ") < xml.indexOf(POWERED_BY.address[0]), "ロゴの下・住所の上");
   assert.ok(!jobXml({ kind: "test", data: { storeName: "", requestedAt: 0 } }, { columns: 48, poweredBy: POWERED_BY }).includes("開発のご依頼"), "空なら何も足さない");
+});
+
+test("下部メッセージは改行を保存し、長すぎる文章・行数・制御文字を拒否する", () => {
+  assert.equal(storeFieldsSchema.parse({ ...store, receiptMessage: "  ありがとう\r\nまたお越しください  " }).receiptMessage, "ありがとう\nまたお越しください");
+  for (const receiptMessage of ["あ".repeat(301), Array(7).fill("あ").join("\n"), "abc\x1b"]) assert.equal(storeFieldsSchema.safeParse({ ...store, receiptMessage }).success, false);
+  assert.equal(storeSettingsOf({ receiptMessage: "ありがとう" }).receiptMessage, "ありがとう");
+});
+
+test("店舗名がなくても下部メッセージを改行して安全に印字し、空欄では追加しない", () => {
+  const message = "ありがとう<&>\nまたお越しください";
+  const ticket = { callNumber: "A-01", createdAt: 0, items: [], waitMinutes: null };
+  const xml = ticketXml(ticket, { store: toStoreInfo({ ...EMPTY_STORE, receiptMessage: message }), poweredBy: null });
+  assert.ok(xml.includes("ありがとう&lt;&amp;&gt;"));
+  assert.ok(xml.includes("またお越しください"));
+  assert.ok(xml.indexOf("またお越しください") < xml.indexOf("<cut"));
+  assert.ok(!ticketXml(ticket).includes("またお越しください"));
+});
+
+test("調理なしの番号札は待ち時間を出さず、レジでの受け取りを案内する", () => {
+  const xml = ticketXml({ callNumber: "A-01", createdAt: 0, items: [], waitMinutes: 12, ready: true });
+  assert.ok(xml.includes("商品をお渡しできます"));
+  assert.ok(!xml.includes("調理完了まで"));
+  assert.ok(!xml.includes("番号が呼ばれたら"));
+});
+
+test("表示する決済方法は選択・全解除でき、未設定は従来どおり全マーク", () => {
+  assert.deepEqual(storeFieldsSchema.parse({ ...store, paymentMethods: ["visa", "suica"] }).paymentMethods, ["visa", "suica"]);
+  assert.deepEqual(storeSettingsOf({ paymentMethods: [] }).paymentMethods, []);
+  assert.deepEqual(storeSettingsOf({ paymentMethods: ["visa", "unknown", "visa"] }).paymentMethods, ["visa"]);
+  assert.deepEqual(storeSettingsOf(undefined).paymentMethods, DEFAULT_PAYMENT_METHODS);
+  for (const paymentMethods of [["unknown"], ["visa", "visa"], "visa"]) assert.equal(storeFieldsSchema.safeParse({ ...store, paymentMethods }).success, false);
 });

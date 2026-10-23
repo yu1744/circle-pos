@@ -12,7 +12,7 @@ import { enqueue, prepareTicket, requirePrinter } from "@/lib/printer/service";
 import { prepareCampaignCoupon } from "@/lib/coupons/campaign-service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
-import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
+import { assertAction, businessDate, callNumber, cartSchema, initialKitchenState, priceCart } from "./domain";
 import { discountAmount, orderAmounts, rateOf, subtotalOf, taxBreakdown } from "./tax";
 import { readStoreSettings } from "@/lib/store/service";
 import type { Order, Product } from "@/types/order";
@@ -25,43 +25,45 @@ export async function createOrder(uid: string, input: unknown) {
   const date = businessDate(new Date());
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
-    if (existing.exists) return { id, callNumber: existing.get("callNumber") };
+    if (existing.exists) return { id, callNumber: existing.get("callNumber"), kitchenStatus: existing.get("kitchenStatus") };
     const session = await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
     // 呼出番号は営業（レジ開け〜精算）ごとに A-01 から振る。日付で区切ると、前の営業の未完了注文と番号が重なるため。
     const counter = db.collection("callCounters").doc(session.id);
     const counterDoc = await tx.get(counter);
-    const productDocs = await tx.getAll(...cart.items.map(i => db.collection("products").doc(i.productId)));
+    const productDocs = await tx.getAll(...[...new Set(cart.items.map(i => i.productId))].map(id => db.collection("products").doc(id)));
     // 番号札を印刷するときは、待ち時間の目安を出すための読み取りをここ（書き込みより前）で済ませる。
     const printTicket = await prepareTicket(tx);
     // 購入時のクーポン発券（条件を満たし、番号札を印刷するときだけ、番号札に続けて印刷する）。
     const campaign = await prepareCampaignCoupon(tx);
     // 内税・外税は店舗情報の設定で決め、注文に残す（あとで切り替えても、この注文の金額は変わらない）。
     const { taxMode } = await readStoreSettings(tx);
+    const products = productDocs.map(d => ({ ...d.data(), id: d.id }) as Product);
     let items;
-    try { items = priceCart(cart.items, productDocs.map(d => ({ ...d.data(), id: d.id }) as Product)); }
+    try { items = priceCart(cart.items, products); }
     catch (e) { throw new HttpError(409, (e as Error).message); }
     const sequence = (counterDoc.get("lastNumber") ?? 0) + 1;
+    const now = Date.now();
     const order: Omit<Order, "id"> = {
       callNumber: callNumber(sequence), businessDate: date, items,
       totalAmount: orderAmounts(items, 0, taxMode).total,
       // 外税の注文は、税抜の小計（品目の合計）を残す（内税は合計と同じなので、今までどおり持たない）。
       ...(taxMode === "exclusive" ? { taxMode, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}),
-      kitchenStatus: "queued", paymentStatus: "unpaid", paymentMethod: null,
-      fulfillmentStatus: "pending", createdAt: Date.now(), readyAt: null,
+      ...initialKitchenState(products, now), paymentStatus: "unpaid", paymentMethod: null,
+      fulfillmentStatus: "pending", createdAt: now,
       paidAt: null, completedAt: null, activeAttemptId: null,
     };
     tx.set(counter, { lastNumber: sequence });
     // 残数を登録している商品だけ減らす。読み取った値から計算するので、同時注文でも負にならない。
     productDocs.forEach((doc, index) => {
       const stock = doc.get("stock");
-      if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
+      if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items.filter(item => item.productId === doc.id).reduce((sum, item) => sum + item.quantity, 0) });
     });
-    const coupon = printTicket.print ? campaign.issue({ id, callNumber: order.callNumber, items: cart.items, total: order.totalAmount, uid }) : null;
-    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid, ...(coupon ? { campaignCoupon: coupon.code } : {}) });
-    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items, 0, taxMode), ...(taxMode === "exclusive" ? { exclusive: true, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}) }, id) ?? null;
-    // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
-    tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
-    return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupon ? { coupon: coupon.label } : {}) };
+    const coupons = printTicket.print ? campaign.issue({ id, callNumber: order.callNumber, items: cart.items, total: order.totalAmount, uid }) : [];
+    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid, ...(coupons.length ? { campaignCoupon: coupons[0].code, campaignCoupons: coupons.map(coupon => coupon.code) } : {}) });
+    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, ready: order.kitchenStatus === "ready", items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items, 0, taxMode), ...(taxMode === "exclusive" ? { exclusive: true, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}) }, id) ?? null;
+    // monitorはordersを読めないので状態を写す。調理なしだけなら最初から「お呼び出し中」。
+    tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: order.kitchenStatus, queuedAt: order.createdAt, readyAt: order.readyAt });
+    return { id, callNumber: order.callNumber, kitchenStatus: order.kitchenStatus, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupons.length ? { coupon: coupons.map(coupon => coupon.label).join("・"), coupons: coupons.map(coupon => coupon.label) } : {}) };
   });
 }
 
@@ -252,7 +254,7 @@ export async function reprintTicket(id: string, uid: string, staffToken: string)
     await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
     const order = doc.data() as Order;
-    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0, order.taxMode), ...(order.taxMode === "exclusive" ? { exclusive: true, subtotal: order.subtotal ?? subtotalOf(order.items) } : {}), waitMinutes: null, qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
+    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, ready: order.kitchenStatus === "ready", items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0, order.taxMode), ...(order.taxMode === "exclusive" ? { exclusive: true, subtotal: order.subtotal ?? subtotalOf(order.items) } : {}), waitMinutes: null, qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
     audit(tx, "order.ticket-reprint", { uid, ...staff, target: { type: "order", id, label: order.callNumber } });
     return { ok: true, printJobId };
   });

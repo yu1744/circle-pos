@@ -14,7 +14,7 @@ import { ConfirmDialog } from "./ui";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { printerState } from "@/lib/printer/epson";
 import { CampaignPanel } from "./coupon-campaign";
-import { Toast } from "./toast";
+import { SuccessToast, Toast } from "./toast";
 import { InfoButton } from "./manual-dialog";
 
 const ROW_HEIGHT = 72;
@@ -122,7 +122,7 @@ function IssueForm({ online, ready, allowed, printer, staffToken, onIssued }: { 
     {type === "percent" && amount > 100 && <p className="button-reason">割引率は100%以下にしてください。</p>}
     {sheets > COUPON_MAX_COUNT && <p className="button-reason">1回に発行できるのは{COUPON_MAX_COUNT}枚までです。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    {result !== null && <p className="success-message" role="status">{result}枚を発行しました。レシートプリンタで印刷しています。</p>}
+    {result !== null && <SuccessToast>{result}枚を発行しました。レシートプリンタで印刷しています。</SuccessToast>}
     {!printer && <p className="button-reason">レシートプリンタが使えないため発行できません（券を印刷できないまま発行しないため）。機器設定でプリンタがオンで「接続中」か確かめてください。</p>}
     {!ready ? <p className="button-reason">担当者を設定すると発行できます。</p> : !allowed && <p className="button-reason">クーポンの発行は責任者だけができます。責任者のIDとパスに切り替えてください。</p>}
     <button type="submit" disabled={!online || busy || !valid || !ready || !allowed || !printer}>{busy ? "発行しています…" : label ? `${label}を${sheets || 0}枚発行して印刷` : "クーポンを発行して印刷"}</button>

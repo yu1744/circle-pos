@@ -7,6 +7,7 @@ import { useWaitingRelays } from "@/hooks/use-payment-relay";
 import { RELAY_WAIT_MS, SQUARE_RETURN_KEY, squarePlatform } from "@/lib/square/protocol";
 import { post } from "./session";
 import { useNow, yen } from "./ui";
+import { useSquarePlatform } from "@/hooks/use-square-platform";
 
 /**
  * スマホの「決済待機」画面。PC の受付・会計で「Squareで決済（スマホへ送る）」を押すと、ここに呼出番号と金額が出る。
@@ -14,6 +15,17 @@ import { useNow, yen } from "./ui";
  * 待っている間は画面が消えないようにする（対応しているブラウザだけ）。
  */
 export function PaymentTerminal() {
+  const platform = useSquarePlatform();
+  if (!platform) return <section className="pay-terminal pay-waiting">
+    <Smartphone size={44} aria-hidden="true"/>
+    <h2>スマートフォン・タブレットで開いてください</h2>
+    <p>決済待機は、Square POS アプリを利用できる iPhone・iPad・Android 専用です。</p>
+    <a className="button secondary" href="/">端末メニューへ戻る</a>
+  </section>;
+  return <SupportedPaymentTerminal/>;
+}
+
+function SupportedPaymentTerminal() {
   const relays = useWaitingRelays();
   const online = useOnline();
   const now = useNow(5_000);

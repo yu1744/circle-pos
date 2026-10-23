@@ -174,8 +174,13 @@ export async function squareCallback(input: unknown, uid: string) {
       tx.update(attemptRef, { reportedError: data.errorCode });
     }
   });
-  if (data.transactionId) return verifyAndComplete(id, attemptId, data.transactionId, uid);
-  return { ok: false, orderId: id, status: "processing", message: "決済結果は未確定です。Squareの取引履歴を確認し、受付画面で照合してください。" };
+  // スマホの決済待機から始めた決済か。戻り先（決済待機／受付）を端末の保存領域に頼らず決めるために返す
+  // （ホーム画面に追加したアプリから Square を開くと、戻ってくる画面が別のブラウザで開き、保存領域が引き継がれないことがある）。
+  const relayed = !(await relays().where("attemptId", "==", attemptId).limit(1).get()).empty;
+  if (data.transactionId) return { ...(await verifyAndComplete(id, attemptId, data.transactionId, uid)), relayed };
+  return { ok: false, orderId: id, status: "processing", relayed, message: relayed
+    ? "Squareで決済が終わっていません。PC の受付・会計で決済結果を照合するか、決済しなかった場合は「決済しなかった場合」から未会計に戻してください。"
+    : "決済結果は未確定です。Squareの取引履歴を確認し、受付画面で照合してください。" };
 }
 
 export async function reconcileSquare(id: string, uid: string, input: { transactionId?: string; confirmNoCharge?: boolean; staffToken?: string }) {

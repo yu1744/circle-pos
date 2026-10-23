@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { signOut } from "firebase/auth";
 import { LayoutGrid, LogOut, UserRound } from "lucide-react";
 import { firebaseClient } from "@/lib/firebase/client";
-import { staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
+import { staffBadgeFromQr, staffCodeSchema, staffPinSchema } from "@/lib/staff/domain";
+import { CameraQrButton } from "./camera-qr";
 import { Keypad, KeypadProvider, NumericInput } from "./keypad";
 import { post, useSession } from "./session";
 import { ConfirmDialog, Dialog } from "./ui";
@@ -23,10 +24,10 @@ export function StaffExit() {
   if (!session.user) return null;
   const close = () => { setOpen(false); setCode(""); setPin(""); setVerified(null); setError(""); };
   const valid = staffCodeSchema.safeParse(code).success && staffPinSchema.safeParse(pin).success;
-  async function verify() {
-    if (guard.current || !valid) return;
+  async function verify(badge?: string) {
+    if (guard.current || (!badge && !valid)) return;
     guard.current = true; setBusy(true); setError("");
-    try { const result = await post<{ staffName: string }>("/api/staff/verify", { code, pin }); setVerified(result.staffName); setPin(""); }
+    try { const result = await post<{ staffName: string }>("/api/staff/verify", badge ? { badge } : { code, pin }); setVerified(result.staffName); setPin(""); }
     catch (e) { setError((e as Error).message); setPin(""); }
     finally { guard.current = false; setBusy(false); }
   }
@@ -34,6 +35,7 @@ export function StaffExit() {
     <button type="button" className="topbar-action" aria-label="従業員" onClick={() => setOpen(true)}><UserRound size={18}/><span>従業員</span></button>
     <ConfirmDialog open={open && !verified} title="従業員のIDとパスを入力してください" confirmLabel={busy ? "確かめています…" : "確かめる"} busy={busy} confirmDisabled={!valid} onCancel={close} onConfirm={() => void verify()}>
       <p>お客様用の画面を離れるときは、従業員が ID とパスを入れてください。</p>
+      <CameraQrButton label="担当者QRをカメラで読み取る" title="担当者カードを読み取る" parse={staffBadgeFromQr} disabled={busy} onRead={badge => void verify(badge)}/>
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); void verify(); }}>
         <label className="modal-field">ID<NumericInput label="ID" kind="code" value={code} onChange={setCode} autoFocus/></label>
         <label className="modal-field">パス<NumericInput label="パス" kind="code" value={pin} onChange={setPin} password/></label>

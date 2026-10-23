@@ -8,6 +8,7 @@ import { useCurrentStaff } from "@/hooks/use-staff";
 import { Issuer, paidStaffCode } from "./receipt";
 import { post } from "./session";
 import { Dialog, yen } from "./ui";
+import { SuccessToast, Toast } from "./toast";
 import { ExclusiveTaxRow, TaxRows } from "./tax-rows";
 
 const date = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
@@ -35,7 +36,8 @@ export function SaleReceiptButton({ order, staffToken, printer }: { order: Order
       onClick={async () => { if (!printer) { setError(""); setMessage(""); setOpen(true); return; } if (await issue(true)) setMessage("レシートをレシートプリンタに送りました。"); }}>
       <ScrollText size={18}/>{busy && printer ? "送っています…" : "レシート"}{printed > 0 && `（印刷済み ${printed}回）`}
     </button>
-    {(message || (error && !open)) && <p className={error ? "alert compact-alert" : "success-message"} role={error ? "alert" : "status"}>{error || message}</p>}
+    {message && <SuccessToast key={message}>{message}</SuccessToast>}
+    {error && !open && <Toast tone="error" onClose={() => setError("")}>{error}</Toast>}
     <Dialog open={open} title="レシート" wide onClose={() => setOpen(false)}>
       <div className="receipt-panel">
         <SaleReceiptPaper ref={ref} order={order} reissue={(count ?? printed + 1) > 1}/>

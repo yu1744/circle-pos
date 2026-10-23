@@ -49,6 +49,7 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 /* Terminal chrome */
 .app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .topbar { flex-shrink: 0; min-height: 60px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--noren); color: white; }
+.environment-badge { display: inline-flex; flex-shrink: 0; align-items: center; padding: 5px 8px; border: 1px solid #d6a129; border-radius: 4px; background: #fff2c2; color: #563800; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .brand-icon { display: inline-flex; align-items: center; justify-content: center; }
 /* 上部バーは右側（状態・時計・ボタン）だけにする（左の「POS」の文字は置かない。画面の幅と高さを本文に回すため）。 */
 .topbar-right { display: flex; align-items: center; gap: 22px; margin-left: auto; }
@@ -274,12 +275,25 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .monitor-app .page-heading { min-height: 100px; }
 .monitor-app h1 { font-size: clamp(30px, 4vw, 54px); }
 .monitor-app .screen-label { font-size: 16px; }
-.monitor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 68px; margin-bottom: 12px; }
+.monitor-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 20px; min-height: 68px; margin-bottom: 12px; }
 .monitor-description { color: var(--muted); font-size: clamp(16px, 1.7vw, 25px); }
 .monitor-description strong { color: var(--ink); }
 .monitor-controls { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
-.monitor-paging { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.monitor-paging small { font-size: 11px; }
+.monitor-controls .topbar-action { min-height: 48px; color: var(--ink); background: white; border-color: #aeb8c3; }
+/* ページ案内は常に同じ高さを確保し、ページ数の増減で番号の収容枚数が変わらないようにする。 */
+.monitor-page-banner { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; height: 68px; padding: 10px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: #e7ebef; color: var(--ink); }
+.monitor-page-banner.has-pages { background: #fff2c2; border-color: #d6b95e; color: #39321c; }
+.monitor-paging { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monitor-paging strong { font-size: clamp(30px, 3vw, 48px); line-height: 1.1; }
+.monitor-paging strong > span { font-size: .5em; }
+.monitor-paging small { margin-left: auto; text-align: right; font-size: clamp(14px, 1.35vw, 20px); font-weight: 600; }
+.monitor-page-guidance { font-size: clamp(14px, 1.4vw, 21px); font-weight: 600; line-height: 1.4; }
+@media (max-width: 700px) {
+  .monitor-page-banner { height: 56px; padding: 8px 10px; margin-bottom: 8px; gap: 8px; }
+  .monitor-paging { gap: 10px; }
+  .monitor-paging strong { font-size: 30px; }
+  .monitor-paging small, .monitor-page-guidance { font-size: 13px; }
+}
 .speech-toggle { min-height: 44px; padding: 8px 14px; gap: 8px; font-size: 13px; font-weight: 600; background: white; color: var(--ink); border-color: #aeb8c3; }
 .speech-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 /* 左「調理中」／右「お呼び出し中」の2分割。番号は左から右へ移る。 */
@@ -293,9 +307,14 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .call-section-note { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .call-blank { display: flex; align-items: center; justify-content: center; padding: 24px; color: var(--muted); font-size: clamp(13px, 1.3vw, 17px); text-align: center; }
 /* 列・行は、この枠に収まる枚数をJSが測って決める。枠は常に表示して測定値を安定させる。 */
-.call-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.call-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .call-area > * { flex: 1; min-height: 0; }
 .call-grid { display: grid; gap: 12px; }
+.call-page-incoming { animation: call-page-in 2.8s cubic-bezier(.45, 0, .55, 1) both; }
+.call-grid.call-page-outgoing { position: absolute; inset: 0; pointer-events: none; animation: call-page-out 2.8s cubic-bezier(.45, 0, .55, 1) both; }
+@keyframes call-page-in { from { transform: translateY(calc(100% + 12px)); } to { transform: translateY(0); } }
+@keyframes call-page-out { from { transform: translateY(0); } to { transform: translateY(calc(-100% - 12px)); } }
+@media (prefers-reduced-motion: reduce) { .call-page-incoming { animation: none; } .call-page-outgoing { display: none; } }
 .call-card { container-type: size; min-height: 0; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: white; color: var(--ink); border: 1px solid #b9c4d0; border-radius: 4px; text-align: center; overflow: hidden; }
 /* 調理中は「受け付けている」ことが伝わればよいので、お呼び出し中より弱く見せる。 */
 .call-card.waiting { background: #e7ebef; border-color: #c3ccd5; }
@@ -338,6 +357,9 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 @media (max-width: 700px) {
   .main { padding: 0 12px 20px; }
   .topbar { min-height: 56px; padding: 0 12px; }
+  .topbar:has(> .environment-badge) { flex-wrap: wrap; gap: 4px; padding-bottom: 4px; }
+  .topbar > .environment-badge { margin-top: 6px; }
+  .topbar:has(> .environment-badge) .topbar-right { width: 100%; justify-content: flex-end; }
   .brand { gap: 7px; font-size: 17px; }
   .topbar-right { gap: 14px; }
   .connection span, .topbar-action span { display: none; }
@@ -594,6 +616,20 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .receipt-preview-paper dl .total { font-size: 16px; font-weight: 700; }
 .receipt-preview-store { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .receipt-preview-store b { font-size: 14px; }
+.store-fields .store-receipt-message { grid-column: 1 / -1; }
+.store-receipt-message textarea { width: 100%; min-height: 96px; padding: 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); background: white; font: inherit; resize: vertical; }
+.store-receipt-message small { color: var(--muted); font-weight: 400; }
+.receipt-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.print-preview-picker { margin-bottom: 12px; }
+.print-preview-picker select { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--line); color: var(--ink); background: white; font: inherit; }
+.receipt-preview-number { font-size: 46px; line-height: 1.1; }
+.receipt-preview-amount { font-size: 22px; }
+.receipt-preview-qr { display: block; margin: 0 auto; }
+.store-payment-methods { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); }
+.store-payment-methods legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.store-payment-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+.store-payment-options label { min-width: 0; }
+.receipt-preview-payment-row { width: 100%; image-rendering: pixelated; }
 .receipt-preview-powered { display: grid; justify-items: center; gap: 2px; color: var(--muted); }
 .receipt-preview-powered-message { color: var(--ink); text-align: center; white-space: pre-line; }
 /* 店舗情報の Powered by のメッセージ：横幅いっぱい、改行できる入力欄。 */
@@ -1315,13 +1351,24 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .kiosk-app .category-filter button { min-height: 48px; border-radius: 24px; padding: 10px 22px; }
 .kiosk-app .category-filter .secondary { border-color: #d5e0e4; }
 .kiosk-app .product-card { border-radius: 16px; border-color: #d5e0e4; }
-.kiosk-app .product-card.selected { border: 2px solid #204d63; background: #edf4f6; }
+.kiosk-app .product-card.selected { border-color: #204d63; background: #edf4f6; }
 .kiosk-app .product-card:disabled:not(.sold-out) { color: #52646d; }
 .kiosk-app .product-card.sold-out { background: #edf0f1; color: #65737a; }
-.kiosk-app .product-info { gap: 8px; padding: 20px; }
-.kiosk-app .product-name { font-size: 20px; padding-right: 20px; }
+.kiosk-app .product-art { height: 128px; flex: 0 0 128px; border-bottom: 1px solid #dce6ea; }
+.kiosk-app .product-art-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #edf4f6; color: #617c89; }
+.kiosk-app .product-art-placeholder > span { font-size: 12px; }
+.kiosk-app .product-info { min-width: 0; gap: 8px; padding: 16px; }
+.kiosk-app .product-price { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.kiosk-app .product-price strong { overflow-wrap: anywhere; line-height: 1.2; }
+.kiosk-app .product-price small { white-space: nowrap; }
+.kiosk-app .product-name-no-art { margin-top: 24px; }
+.kiosk-app .product-count-label { font-size: 11px; margin-right: 4px; }
+.kiosk-app .product-card:focus-visible { outline: 3px solid #204d63; outline-offset: -5px; }
+.kiosk-app .cart-line strong { color: #204d63; font-size: 16px; }
+.kiosk-app .cart-total strong { font-variant-numeric: tabular-nums; }
+.kiosk-app .product-name { font-size: 20px; line-height: 1.4; padding-right: 0; }
 .kiosk-app .product-bottom strong { font-size: 28px; }
-.kiosk-app .product-bottom small { display: inline; margin-left: 6px; font-size: 12px; }
+.kiosk-app .product-bottom small { display: inline; margin-left: 0; font-size: 12px; }
 .product-add { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%; background: #f4c34f; color: #263b46; }
 .kiosk-app .product-count { border-radius: 20px; top: 8px; right: 8px; }
 .kiosk-app .cart-panel { border: 0; border-radius: 20px; padding: 24px; box-shadow: 0 4px 24px #204d630a; }
@@ -1357,6 +1404,54 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .kiosk-app .order-confirm { padding: 20px; }
   .kiosk-app .order-confirm h2 { font-size: 24px; }
 }
+/* 移動は短く、操作の結果だけに動きを添える。注文処理をアニメーションで待たせない。 */
+.kiosk-app { --kiosk-ease: cubic-bezier(.22, 1, .36, 1); }
+.kiosk-app .kiosk-screen-forward { animation: kiosk-forward .34s var(--kiosk-ease) both; }
+.kiosk-app .kiosk-screen-back { animation: kiosk-back .34s var(--kiosk-ease) both; }
+.kiosk-app .kiosk-screen-arrive { animation: kiosk-arrive .38s var(--kiosk-ease) both; }
+.kiosk-app .product-card { transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s var(--kiosk-ease); }
+.kiosk-app .product-card.selected { box-shadow: inset 0 0 0 1px #204d63; }
+.kiosk-app .product-card:active:not(:disabled) { transform: scale(.975); }
+.kiosk-app .product-add { transition: transform .18s var(--kiosk-ease), background-color .18s ease; }
+.kiosk-app .product-card:active:not(:disabled) .product-add { transform: scale(.88); }
+.kiosk-app .product-card.selected .product-add { background: #204d63; color: white; }
+.kiosk-app .product-count { animation: kiosk-count .28s var(--kiosk-ease) both; }
+.kiosk-app .cart-line { animation: kiosk-line-in .26s var(--kiosk-ease) both; }
+.kiosk-app .kiosk-quantity { animation: kiosk-count .22s var(--kiosk-ease) both; display: inline-block; }
+.kiosk-app .category-filter button, .kiosk-app .stepper button, .kiosk-app .payment-actions button, .kiosk-app .cart-panel > .wide { transition: background-color .18s ease, color .18s ease, border-color .18s ease, transform .18s var(--kiosk-ease), box-shadow .18s ease; }
+.kiosk-app .payment-actions button:active:not(:disabled), .kiosk-app .cart-panel > .wide:active:not(:disabled), .kiosk-app .stepper button:active:not(:disabled) { transform: scale(.97); }
+.kiosk-app .cart-panel > .wide:not(:disabled) { box-shadow: 0 5px 14px #204d6320; }
+.kiosk-app .cart-panel > .wide svg { transition: transform .18s var(--kiosk-ease); }
+@media (hover: hover) {
+  .kiosk-app .product-card:hover:not(:disabled) { box-shadow: 0 6px 18px #204d6312; }
+  .kiosk-app .cart-panel > .wide:hover:not(:disabled) svg { transform: translate(3px); }
+}
+@keyframes kiosk-forward { 0% { opacity: 0; transform: translate(24px); } to { opacity: 1; transform: none; } }
+@keyframes kiosk-back { 0% { opacity: 0; transform: translate(-18px); } to { opacity: 1; transform: none; } }
+@keyframes kiosk-arrive { 0% { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes kiosk-menu-in { 0% { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes kiosk-line-in { 0% { opacity: 0; transform: translate(10px); } to { opacity: 1; transform: none; } }
+@keyframes kiosk-count { 0% { transform: scale(.8); } 45% { transform: scale(1.12); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-app *, .kiosk-app :before, .kiosk-app :after { transition: none !important; animation: none !important; }
+  .kiosk-app .product-card:active:not(:disabled), .kiosk-app .product-card:active:not(:disabled) .product-add, .kiosk-app .payment-actions button:active:not(:disabled), .kiosk-app .cart-panel > .wide:active:not(:disabled), .kiosk-app .stepper button:active:not(:disabled), .kiosk-app .cart-panel > .wide:hover:not(:disabled) svg { transform: none; }
+}
+.kiosk-app .page-body.fill > .kiosk-attract { flex: 1; min-height: 0; }
+.kiosk-attract { color: #fff; text-align: center; background: #204d63; border-radius: 28px; flex-direction: column; justify-content: center; align-items: center; gap: 20px; padding: 36px 24px; display: flex; overflow: auto; }
+.kiosk-attract-symbol { color: #f4c34f; background: #ffffff12; border-radius: 50%; place-items: center; width: 112px; height: 112px; display: grid; }
+.kiosk-attract-label { color: #d1e3ea; font-size: 16px; }
+.kiosk-attract h2 { letter-spacing: .06em; font-size: clamp(30px, 5vw, 60px); line-height: 1.4; }
+.kiosk-attract > p { max-width: 36em; }
+.kiosk-attract-wait { border: 1px solid #ffffff35; border-radius: 40px; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 12px 22px; display: flex; }
+.kiosk-attract-wait span { font-size: 12px; }
+.kiosk-attract .kiosk-start { color: #203c49; background: #f4c34f; border-radius: 16px; min-height: 76px; margin-top: 12px; padding: 20px 36px; font-size: clamp(16px, 2vw, 24px); transition: transform .18s, background-color .18s; }
+.kiosk-attract-payment { color: #d1e3ea; font-size: 14px; }
+@media (max-width: 760px), (max-height: 700px) {
+  .kiosk-attract { gap: 16px; padding: 24px 16px; }
+  .kiosk-attract-symbol { width: 80px; height: 80px; }
+  .kiosk-attract-symbol svg { width: 44px; height: 44px; }
+  .kiosk-attract .kiosk-start { width: 100%; max-width: 460px; padding: 16px; }
+}
 /* スマホの決済待機画面。待機中は静かに、依頼が届いたら番号札と金額を大きく出し、ボタンを指の届く下に置く。 */
 .pay-terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: white; border: 1px solid var(--line); text-align: center; overflow: hidden auto; }
 .pay-waiting h2 { font-size: 24px; }
@@ -1376,3 +1471,54 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .relay-status > div { display: grid; gap: 2px; }
 .relay-status span { font-size: 13px; color: var(--muted); }
 .relay-status > button { min-height: 44px; padding: 6px 12px; }
+
+/* 狭い枠でも入力欄とページ送りを切らずに収める。 */
+.management-layout:not(.devices-layout) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.devices-layout { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.management-form label, .management-form input, .device-panel, .device-panel .segmented { min-width: 0; }
+.pager { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); container-type: inline-size; }
+.pager button { min-width: 0; }
+@container (max-width: 280px) { .pager button { padding: 6px 0; gap: 0; font-size: 14px; } .pager button svg { width: 16px; flex-shrink: 0; } }
+@media (max-width: 700px) { .management-layout:not(.devices-layout) { grid-template-columns: minmax(0, 1fr); } }
+.camera-qr-content { display: grid; gap: 12px; min-width: 0; }
+.camera-qr-content video { width: 100%; max-height: 50dvh; aspect-ratio: 4 / 3; object-fit: cover; background: #142333; border-radius: 6px; }
+.camera-qr-button { flex-shrink: 0; }
+.kiosk-printer-status { min-width: 0; padding: 14px; border: 1px solid var(--line); background: #f8fafc; color: var(--ink); }
+.printer-status-details { display: grid; gap: 8px; min-width: 0; }
+.printer-status-details .device-info dd { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) { .printer-status-details .device-info > div { flex-wrap: wrap; } }
+
+.product-options-editor { grid-column: 1 / -1; min-width: 0; display: grid; gap: 12px; padding: 12px; border: 1px solid var(--line); }
+.management-form .product-options-editor { grid-template-columns: minmax(0, 1fr); }
+.product-option-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, .55fr) auto; align-items: end; gap: 8px; min-width: 0; }
+.kiosk-option-list { display: grid; gap: 10px; }
+.kiosk-option-list label { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+.kiosk-option-list label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.kiosk-option-list input { width: 22px; min-height: 22px; height: 22px; flex-shrink: 0; }
+.kiosk-option-list b { margin-left: auto; white-space: nowrap; }
+.campaign-rule-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 12px; }
+.campaign-rule-toolbar label { min-width: 0; flex: 1 1 200px; }
+.campaign-rule-toolbar select { width: 100%; min-height: 48px; padding: 8px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; }
+@media (max-width: 480px) { .product-option-row { grid-template-columns: minmax(0, 1fr) auto; } .product-option-row > label:first-child { grid-column: 1 / -1; } }
+@media (max-height: 560px) { .app:not(.monitor-app) .page-body.fill > .cashier-layout { flex: 0 0 620px; min-height: 620px; } }
+
+.survey-page { width: min(100%, 640px); margin: 12px auto; padding: 20px; border: 1px solid var(--line); background: white; }
+.survey-form, .survey-invitation, .survey-thanks { display: grid; gap: 16px; min-width: 0; }
+.survey-form fieldset { border: 1px solid var(--line); border-radius: 4px; padding: 12px; min-width: 0; }
+.survey-ratings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+.survey-ratings label, .survey-choice { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px; cursor: pointer; }
+.survey-ratings label { flex-direction: column; justify-content: center; border: 1px solid var(--line); border-radius: 4px; }
+.survey-ratings label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.survey-form input[type=radio] { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; }
+.survey-form textarea { width: 100%; min-width: 0; min-height: 100px; padding: 10px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; }
+.survey-response-list { display: grid; gap: 12px; margin-top: 16px; }
+.survey-response-list article { padding: 12px; border: 1px solid var(--line); }
+.survey-comment { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+.survey-receipt-note { overflow-wrap: anywhere; }
+.toast-stack { max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: toast-enter .18s ease-out; } }
+@keyframes toast-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+
+.product-card .coupon-excluded { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid #ce9872; border-radius: 5px; background: #fff0e4; color: #83370d; font-size: 14px; font-weight: 700; line-height: 1.35; white-space: normal; }
+.product-card .coupon-excluded svg { flex-shrink: 0; }
+.product-price { min-width: 0; }
