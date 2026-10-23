@@ -2,7 +2,7 @@
 .section { margin-bottom: 18px; }
 /*
  * PC・iPad では画面の高さいっぱいに使う：2つの行が残りの高さを分け合い（受付・会計アカウント 2：ほかの端末 3）、
- * カードはその高さまで伸ばす。大きな画面では字とアイコンも大きくする。
+ * カードはその高さまで伸ばす（字の大きさはほかの画面とそろえ、画面の高さでは変えない）。
  */
 @media (min-width: 701px) {
   .section { display: flex; flex-direction: column; min-height: 0; }
@@ -32,11 +32,4 @@
   .heading { flex-direction: column; gap: 2px; }
   .groups, .terminals { grid-template-columns: 1fr; }
   .groups :global(.terminal-card), .terminals :global(.terminal-card) { min-height: 0; padding: 16px 40px 16px 18px; }
-}
-/* 大きな画面では、伸ばしたカードに合わせて字とアイコンも大きくする（iPad 以下は上の大きさのまま）。 */
-@media (min-width: 1201px) {
-  .section :global(.terminal-card) { padding: 28px 48px 24px 28px; }
-  .section :global(.terminal-card h2) { font-size: clamp(22px, 3.2vh, 38px); }
-  .section :global(.terminal-card p) { font-size: clamp(15px, 2vh, 22px); }
-  .section :global(.terminal-card-icon svg) { width: clamp(30px, 4.6vh, 54px); height: clamp(30px, 4.6vh, 54px); }
 }
