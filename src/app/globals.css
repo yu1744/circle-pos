@@ -77,13 +77,12 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 
 /* Terminal menu */
 .terminal-group { margin-bottom: 16px; }
-.terminal-card-head { display: flex; align-items: center; gap: 10px; }
+.terminal-card-head { display: flex; align-items: center; gap: 12px; }
 .terminal-card p { margin: 0; font-size: 13px; }
 .terminal-card-arrow { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: #6685a3; }
-.terminal-group-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; font-size: 16px; }
-.terminal-group-title small { font-size: 12px; font-weight: 400; color: var(--muted); }
-.terminal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.terminal-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 16px 40px 16px 18px; border: 1px solid var(--line); border-radius: 4px; background: white; text-decoration: none; }
+/* 端末ごとに1枚なので、横いっぱいに大きく並べる（離れた所からも押しやすく）。 */
+.terminal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.terminal-card { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 240px; padding: 28px 44px 24px 26px; border: 1px solid var(--line); border-radius: 4px; background: white; text-decoration: none; }
 .terminal-card:hover { background: var(--accent-soft); }
 .terminal-card.primary { border-color: #9cc2e6; background: #f7fbff; }
 .terminal-card-icon { display: inline-flex; color: #4b5e72; }
@@ -91,9 +90,9 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .terminal-card.disabled { background: #f3f5f7; color: #9aa4ae; cursor: not-allowed; }
 .terminal-card.disabled:hover { background: #f3f5f7; }
 .terminal-card.disabled .terminal-card-icon, .terminal-card.disabled p, .terminal-card.disabled .terminal-card-foot { color: #9aa4ae; }
-.terminal-card h2 { font-size: 17px; }
-.terminal-card p { color: var(--muted); font-size: 13px; }
-.terminal-card-device { margin-top: auto; color: var(--muted); font-size: 12px; }
+.terminal-card h2 { font-size: 24px; }
+.terminal-card p { color: var(--muted); font-size: 15px; line-height: 1.7; }
+.terminal-card-device { margin-top: auto; color: var(--muted); font-size: 13px; }
 .terminal-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid #e4e8ed; color: var(--muted); }
 .terminal-help { margin-top: 20px; color: var(--muted); font-size: 12px; }
 
