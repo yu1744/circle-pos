@@ -64,7 +64,7 @@ export function PickupMonitor() {
         <button type="button" className="speech-toggle" aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}<span>お知らせ音 {sound ? "オン" : "オフ"}</span></button>
       </div>
     </div>
-    <LiveStatus {...live}/>
+    <LiveStatus {...live} loadingMessage="呼出番号を読み込んでいます…"/>
     <div className="call-split">
       <CallSection tone="waiting" title="ただいま調理中" note="できあがり次第お呼び出しします" blank="ただいま調理待ちの番号はありません。" calls={waiting}/>
       <CallSection tone="ready" title="お呼び出し中" note="お受け取りください" blank="できあがりましたら、こちらに番号を表示します。" calls={ready} highlighted={highlighted}/>

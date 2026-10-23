@@ -1,0 +1,42 @@
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  padding: 24px 20px;
+  color: var(--ink, #202a32);
+  text-align: center;
+}
+.fullPage { min-height: 60vh; min-height: 60dvh; }
+.scene { position: relative; width: 152px; height: 150px; flex-shrink: 0; }
+.halo { position: absolute; inset: 6px 10px 16px; border-radius: 50%; background: #edf4f6; }
+.printer { position: absolute; top: 24px; left: 22px; width: 108px; height: 60px; border-radius: 15px 15px 10px 10px; background: #204d63; box-shadow: 0 5px 0 #163b4e; }
+.light { position: absolute; right: 13px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: #f4c34f; }
+.slot { position: absolute; left: 13px; right: 13px; top: 34px; height: 8px; border-radius: 4px; background: #112e3d; }
+.paperWindow { position: absolute; top: 62px; left: 39px; width: 74px; height: 72px; overflow: hidden; }
+.ticket { position: absolute; top: 0; left: 3px; width: 68px; height: 65px; padding: 10px; background: white; border: 1px solid #ccdce3; border-top: 0; border-radius: 0 0 5px 5px; box-shadow: 0 3px 5px #204d6312; animation: ticket-feed 2.8s cubic-bezier(.4, 0, .2, 1) infinite; }
+.ticketLines { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ticketLines i { height: 3px; width: 34px; border-radius: 2px; background: #c9dbe3; }
+.ticketLines i:last-child { width: 22px; }
+.check { display: block; width: 26px; height: 26px; margin: 5px auto 0; animation: ticket-check 2.8s ease infinite; }
+.check circle { fill: #fff2c2; stroke: none; }
+.check path { stroke: #204d63; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.perforation { position: absolute; bottom: 3px; left: 7px; right: 7px; border-bottom: 2px dotted #ccdce3; }
+.dots { position: absolute; bottom: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: #204d63; animation: loading-dot 1.4s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+.description { margin: 0; max-width: 32em; font-size: clamp(16px, 1.5vw, 20px); font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+@keyframes ticket-feed {
+  0%, 8% { transform: translateY(-58px); opacity: 0; }
+  18% { opacity: 1; }
+  48%, 78% { transform: translateY(0); opacity: 1; }
+  96%, 100% { transform: translateY(16px); opacity: 0; }
+}
+@keyframes ticket-check { 0%, 42% { opacity: 0; transform: scale(.6); } 58%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes loading-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ticket, .check, .dots i { animation: none; }
+}

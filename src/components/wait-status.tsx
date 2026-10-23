@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useState } from "react";
 import { BellRing, CheckCircle2, Clock3, XCircle } from "lucide-react";
 import type { WaitStatus } from "@/lib/wait/domain";
@@ -31,7 +32,7 @@ export function WaitStatusView({ ticket }: { ticket: string }) {
   }, [ticket]);
   const time = checkedAt ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(checkedAt) : "";
   return <section className="wait-status" aria-live="polite">
-    {!state ? <p className="empty" role="status">{error ? "待ち状況を確認できません。通信状態を確認してください。" : "待ち状況を確認しています…"}</p>
+    {!state ? error ? <p className="empty" role="status">待ち状況を確認できません。通信状態を確認してください。</p> : <LoadingIndicator description="待ち状況を確認しています…"/>
       : state.status === "not-found" ? <div className="wait-card"><XCircle size={48}/><h2>注文が見つかりません</h2><p>番号札の QR をもう一度読み取ってください。わからないときは受付にお声がけください。</p></div>
       : <>
         <p className="eyebrow">あなたの呼出番号</p>

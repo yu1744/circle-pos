@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
 import { loadSessionEvents, useRecentSessions, useRegisterSession, useRegisterState } from "@/hooks/use-register";
@@ -66,7 +67,7 @@ export function RegisterManager() {
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main register-main">
     {state.error && <p className="alert" role="alert">{state.error}</p>}
-    {state.loading ? <p className="empty" role="status">レジの状態を確認しています…</p> : isOpen && !session ? <p className="empty" role="status">営業データを読み込んでいます…</p> : <>
+    {state.loading ? <LoadingIndicator description="レジの状態を確認しています…"/> : isOpen && !session ? <LoadingIndicator description="営業データを読み込んでいます…"/> : <>
       <div className="register-tabs" role="tablist" aria-label="レジの操作">
         {!isOpen && <span className="pill">準備中</span>}
         {views.map(v => <button type="button" key={v} role="tab" aria-selected={current === v} className={current === v ? "" : "secondary"} onClick={() => setView(v)}>{VIEW_LABEL[v]}</button>)}
@@ -130,7 +131,7 @@ function OpenForm({ defaultFloat, online, onDone }: { defaultFloat: number; onli
   // 前の営業の受け渡し前の注文が残っていたら、先に片付けてもらう（サーバーでもレジ開けを拒否する）。
   const pending = useLive("orders");
   const blockers = closeBlockers(pending.data);
-  if (pending.loading) return <div className="management-panel register-view"><p className="empty" role="status">受け渡し前の注文を確認しています…</p></div>;
+  if (pending.loading) return <div className="management-panel register-view"><LoadingIndicator description="受け渡し前の注文を確認しています…"/></div>;
   if (blockers.total) return <CloseChecklist blockers={blockers} online={online && pending.fresh} action="レジ開け"/>;
   return <CountLayout title="レジ開け" note="ドロアの釣銭を金種ごとに数えて入力します。" count={count} onChange={setCount}>
     <dl className="register-diff stacked"><div className="strong"><dt>釣銭準備金</dt><dd>{yen(total)}</dd></div><div><dt>前回の繰越準備金</dt><dd>{yen(defaultFloat)}</dd></div><div className={total !== defaultFloat ? "mismatch" : ""}><dt>差額</dt><dd>{signed(total - defaultFloat)}</dd></div></dl>
@@ -262,7 +263,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const pending = useLive("orders");
   const blockers = closeBlockers(pending.data);
   const carryOver = Number(carry); const valid = carry !== "" && Number.isSafeInteger(carryOver) && carryOver >= 0 && carryOver <= counted;
-  if (pending.loading) return <div className="management-panel register-view"><p className="empty" role="status">受け渡し前の注文を確認しています…</p></div>;
+  if (pending.loading) return <div className="management-panel register-view"><LoadingIndicator description="受け渡し前の注文を確認しています…"/></div>;
   if (blockers.total) return <CloseChecklist blockers={blockers} online={online && pending.fresh}/>;
   // Square アプリで確かめた売上。Square 売上がある営業では必須、ない営業では入れたときだけ照合する。
   const squareRequired = session.squareSales > 0;
