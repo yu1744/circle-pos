@@ -5,6 +5,7 @@ import { Cashier } from "../src/components/cashier";
 import { PickupMonitor } from "../src/components/monitor";
 import { PaymentTerminal } from "../src/components/payment-terminal";
 import { Kiosk } from "../src/components/kiosk";
+import { Kitchen } from "../src/components/kitchen";
 import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
 import { CashierNotices } from "../src/components/cashier-notices";
 import type { Fixtures } from "./mocks/fixtures";
@@ -32,8 +33,8 @@ test("呼出表示：新規注文は電子音、調理完了はチャイム。�
   await mount(<Shell monitor fill title="呼出表示" subtitle=""><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
   await recordTones(page);
   expect(await tones(page)).toEqual([]);
-  await page.getByRole("button", { name: /お知らせ音 オフ/ }).click();
-  await expect.poll(() => tones(page)).toEqual([659, 523]);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByLabel("通知音：有効", { exact: true })).toBeVisible();
   await page.evaluate(() => { (window as unknown as { __tones: number[] }).__tones = []; });
   const added = { id: "new-order", callNumber: "A-99", status: "queued" as const, queuedAt: Date.now(), readyAt: null };
   await page.evaluate(calls => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ calls }), [...calls, added]);
@@ -94,6 +95,27 @@ test("読み取り音は大きな音量を保ち、コンプレッサーを通�
   expect(await page.evaluate(() => (window as unknown as { __compressors: number }).__compressors)).toBe(1);
 });
 const tones = (page: Page) => page.evaluate(() => (window as unknown as { __tones: number[] }).__tones);
+test("調理管理は新しい注文だけ音で知らせる", async ({ mount, page }) => {
+  await mount(<Shell manual="kitchen" title="調理管理" subtitle="" fill><Kitchen/></Shell>, { hooksConfig: { role: "kitchen", orders } satisfies Fixtures });
+  await recordTones(page);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByLabel("通知音：有効", { exact: true })).toBeVisible();
+  expect(await tones(page)).toEqual([]);
+  const next = [...orders, { ...orders[0], id: "new-kitchen", callNumber: "A-99", kitchenStatus: "queued" }];
+  await page.evaluate(orders => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ orders }), next);
+  await expect.poll(() => tones(page)).toEqual([2093]);
+  await page.evaluate(orders => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ orders }), next);
+  expect(await tones(page)).toEqual([2093]);
+});
+test("現金会計が成功したときに完了音を鳴らす", async ({ mount, page }) => {
+  const order = orders.find(order => order.paymentStatus === "unpaid" && order.kitchenStatus === "queued")!;
+  await mount(<Shell manual="cashier" title="受付・会計" subtitle="" fill><Cashier/></Shell>, { hooksConfig: { role: "cashier", path: "/cashier", orders: [order], staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
+  await recordTones(page);
+  await page.getByRole("button", { name: new RegExp(order.callNumber) }).first().click();
+  await page.getByRole("button", { name: "現金でお会計", exact: true }).click();
+  await page.getByRole("button", { name: "現金を受領・会計完了" }).click();
+  await expect.poll(() => tones(page)).toEqual([523, 659, 784]);
+});
 /** QR リーダーと同じ速さで文字を送る。 */
 async function scan(page: Page, text: string) {
   await page.evaluate(value => { for (const key of [...value, "Enter"]) window.dispatchEvent(new KeyboardEvent("keydown", { key, code: key === "Enter" ? "Enter" : "", bubbles: true, cancelable: true })); }, text);
@@ -111,13 +133,13 @@ test("受付・会計：番号札の QR は「ピッ」、クーポンが使え�
   await scan(page, "CPN-ABCD-EFGH-JKMN");
   await expect.poll(() => tones(page)).toEqual([2093, 311, 233, 2093, 2093, 1047, 1568]);
 });
-test("呼出表示：読み上げではなく「お知らせ音」。オンにするとチャイムを鳴らす", async ({ mount, page }) => {
+test("呼出表示：通常操作で音が有効になり、専用のオンボタンは不要", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
   await recordTones(page);
   await expect(page.getByText(/音声案内/)).toHaveCount(0);
-  await page.getByRole("button", { name: /お知らせ音 オフ/ }).click();
-  await expect(page.getByRole("button", { name: /お知らせ音 オン/ })).toBeVisible();
-  await expect.poll(() => tones(page)).toEqual([659, 523]);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await expect(page.getByLabel("通知音：有効", { exact: true })).toBeVisible();
+  expect(await tones(page)).toEqual([]);
 });
 test("決済待機：依頼が届いたら3音で知らせる", async ({ mount, page }) => {
   await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" }));

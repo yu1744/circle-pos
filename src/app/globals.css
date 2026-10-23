@@ -566,6 +566,21 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .device-badge.bad { background: #8a2b22; color: #ffe9e5; font-weight: 700; }
 .device-badge.info { background: #36434f; color: #e2e8ef; }
 .device-badge.off { background: transparent; color: #aeb8c3; border: 1px solid #59616b; }
+.sound-status { flex-shrink: 0; }
+.monitor-toolbar .sound-status.off { color: #67501d; border-color: #bea46b; background: #fff5db; }
+.sound-status .sound-status-short { display: none; }
+@media (max-width: 1280px) {
+  .topbar:has(.sound-status) .register-status.open span { display: none; }
+  .topbar:has(.sound-status) .topbar-right { gap: 10px; }
+}
+.topbar:has(.sound-status) .topbar-action { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 900px) {
+  .topbar:has(.sound-status) .topbar-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; padding-block: 4px; }
+}
+@media (max-width: 700px) {
+  .sound-status .sound-status-label { display: none; }
+  .sound-status .sound-status-short { display: inline; }
+}
 @media (max-width: 1100px) {
   .device-badge > span { display: none; }
 }
@@ -1501,6 +1516,9 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .campaign-rule-toolbar select { width: 100%; min-height: 48px; padding: 8px; border: 1px solid var(--line); background: white; color: var(--ink); font: inherit; }
 @media (max-width: 480px) { .product-option-row { grid-template-columns: minmax(0, 1fr) auto; } .product-option-row > label:first-child { grid-column: 1 / -1; } }
 @media (max-height: 560px) { .app:not(.monitor-app) .page-body.fill > .cashier-layout { flex: 0 0 620px; min-height: 620px; } }
+@media (max-width: 700px) and (max-height: 640px) {
+  .app:has(.sound-status) .page-body.fill > .cashier-layout { flex: 0 0 620px; min-height: 620px; }
+}
 
 .survey-page { width: min(100%, 640px); margin: 12px auto; padding: 20px; border: 1px solid var(--line); background: white; }
 .survey-form, .survey-invitation, .survey-thanks { display: grid; gap: 16px; min-width: 0; }

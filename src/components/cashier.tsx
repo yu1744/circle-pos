@@ -148,11 +148,12 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, canRefund, can
         // ブラウザに止められたときのために、下の「Square POSアプリを開く」も残す。
         if (name === "square-start") window.location.href = result.url;
       }
+      if (["cash-payment", "square-manual", "complete"].includes(name)) playSound("complete");
       if (name === "complete") onComplete();
       if (name === "coupon") playSound("coupon");
       if (name === "square-reconcile") { setLaunchUrl(""); setNoCharge(false); }
       return true;
-    } catch (e) { if (name === "coupon") playSound("error"); setError((e as Error).message); return false; }
+    } catch (e) { playSound("error"); setError((e as Error).message); return false; }
     finally { guard.current = false; setBusy(false); }
   }
   const canPay = enabled && registerOpen && !!staffToken;

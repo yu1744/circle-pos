@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChefHat } from "lucide-react";
 import { useLive, useOnline } from "@/hooks/use-live";
+import { playSound, useSoundUnlock } from "@/lib/sound";
 import { post } from "./session";
 import { ConfirmDialog, Elapsed, Empty, LiveStatus, clockTime, useNow } from "./ui";
 import { Pager } from "./pager";
@@ -52,6 +53,14 @@ function useItemsFit() {
 }
 export function Kitchen() {
   const live = useLive("orders"); const online = useOnline();
+  const soundReady = useSoundUnlock();
+  const knownOrders = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (live.loading || live.error) return;
+    const previous = knownOrders.current;
+    knownOrders.current = new Set(live.data.map(order => order.id));
+    if (previous && soundReady && live.data.some(order => order.kitchenStatus === "queued" && !previous.has(order.id))) playSound("scan");
+  }, [live.data, live.loading, live.error, soundReady]);
   const [pending, setPending] = useState<string[]>([]); const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const guard = useRef(new Set<string>());
@@ -75,7 +84,7 @@ export function Kitchen() {
     const action = order.kitchenStatus === "ready" ? "undo-ready" : "ready";
     guard.current.add(order.id);
     setPending(value => [...value, order.id]); setError("");
-    try { await post(`/api/orders/${order.id}/${action}`, action === "undo-ready" ? { readyAt: order.readyAt } : {}); } catch (e) { setError((e as Error).message); }
+    try { await post(`/api/orders/${order.id}/${action}`, action === "undo-ready" ? { readyAt: order.readyAt } : {}); playSound("complete"); } catch (e) { playSound("error"); setError((e as Error).message); }
     finally { guard.current.delete(order.id); setPending(value => value.filter(id => id !== order.id)); }
   }
   return <><div className="stats-row"><div className="stat active"><ChefHat/><span>調理待ち</span><strong>{queued.length}<small>件</small></strong></div><div className="stat"><Check/><span>呼出・受取待ち</span><strong>{live.data.length - queued.length}<small>件</small></strong></div>{totals.length > 0 && <div className="stat-totals" aria-label="調理待ちの品目の合計"><span>調理待ちの合計</span><ul>{totals.map(t => <li key={t.name}>{t.name}<b>{t.quantity}</b></li>)}</ul></div>}</div><LiveStatus {...live}/>{error && <p className="alert" role="alert">{error}</p>}<div className="section-title"><h2>届いた順に調理してください</h2><span>未決済でも調理できます</span></div>{!live.loading && !live.error && !tickets.length && <Empty title="受け渡し待ちの注文はありません">新しい注文が入ると、ここに表示されます。</Empty>}<div className="kitchen-grid paged" ref={paging.ref} style={paging.style}>{paging.visible.map((order, index) => { const shown = fit.shown(order.items.length); return <article className={`ticket ${order.kitchenStatus === "ready" ? "ticket-ready" : lateness(order)} ${isNew(order) ? "ticket-new" : ""}`} key={order.id}><header><div><span className="eyebrow">呼出番号{isNew(order) && <b className="new-tag">新着</b>}</span><h2 className="fuda">{order.callNumber}</h2><small className="order-date">受付 {clockTime(order.createdAt)}</small></div><span className="pill"><Elapsed since={order.createdAt}/></span></header><div className="ticket-items" ref={index === 0 ? fit.ref : undefined}>{order.items.slice(0, shown).map(item => <div key={item.productId}><span>{item.name}</span><strong>× {item.quantity}</strong></div>)}{order.items.length > shown && <button type="button" className="ticket-more" onClick={() => setDetail(order.id)}>ほか {order.items.length - shown} 品を表示</button>}</div><footer><span>{order.kitchenStatus === "ready" ? "調理完了・受け渡し待ち ／ " : ""}合計 {order.items.reduce((sum, i) => sum + i.quantity, 0)} 点</span><button disabled={!live.fresh || !online || pending.includes(order.id)} onClick={() => {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CreditCard, Smartphone, Volume2 } from "lucide-react";
-import { playSound, unlockSound, useSoundUnlock } from "@/lib/sound";
+import { CreditCard, Smartphone } from "lucide-react";
+import { playSound, useSoundUnlock } from "@/lib/sound";
 import { useOnline } from "@/hooks/use-live";
 import { useWaitingRelays } from "@/hooks/use-payment-relay";
 import { RELAY_WAIT_MS, SQUARE_RETURN_KEY, squarePlatform } from "@/lib/square/protocol";
@@ -34,16 +34,16 @@ function SupportedPaymentTerminal() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useWakeLock();
-  // 依頼が届いたら音でも知らせる。ブラウザは一度触れるまで音を出させないので、鳴らせない間は案内を出す。
+  // ヘッダーに状態を表示し、通常の画面操作で通知音を有効にする。
   const soundReady = useSoundUnlock();
   // 新しい依頼が届いたら音と振動で知らせる（振動は対応している端末だけ）。
   const seen = useRef<string | null>(null);
   useEffect(() => {
-    if (!relay || seen.current === relay.id) return;
+    if (!soundReady || !relay || seen.current === relay.id) return;
     seen.current = relay.id; setError("");
     playSound("relay");
     navigator.vibrate?.([120, 80, 120]);
-  }, [relay]);
+  }, [relay, soundReady]);
   async function start() {
     if (!relay) return;
     const platform = squarePlatform();
@@ -68,7 +68,6 @@ function SupportedPaymentTerminal() {
     <h2>決済待機中</h2>
     <p>PC の受付・会計で「Squareで決済（スマホへ送る）」を押すと、ここにお会計が表示されます。</p>
     <p className="fine-print">この画面を開いたままにしてください。{relays.error || (!online ? "接続が切れています。" : "")}</p>
-    {!soundReady && <button type="button" className="secondary pay-sound" onClick={() => { unlockSound(); window.setTimeout(() => playSound("relay"), 80); }}><Volume2 size={18}/>タップして音を有効にする</button>}
   </section>;
   return <section className="pay-terminal pay-request" aria-live="assertive">
     <p className="eyebrow">Square 決済の依頼{relay.staffName && `（担当：${relay.staffName}）`}</p>
