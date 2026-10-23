@@ -82,7 +82,6 @@ test("アンケートを送信し、同じ番号札では回答済みを表示�
   await page.route("**/api/surveys", route => { payload = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
   const component = await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
   await page.getByRole("radio", { name: "5", exact: true }).check();
-  await page.getByRole("radio", { name: "利用したい", exact: true }).check();
   await expect(page.getByRole("button", { name: "回答を送信" }), "学科を選ぶまで送信できない").toBeDisabled();
   await page.getByRole("radio", { name: "ゲーム学科", exact: true }).check();
   await page.getByRole("checkbox", { name: "販売商品" }).check();
@@ -92,7 +91,8 @@ test("アンケートを送信し、同じ番号札では回答済みを表示�
   await page.getByLabel("ご意見・ご感想（任意）").fill("また来ます");
   await page.getByRole("button", { name: "回答を送信" }).click();
   await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
-  expect(payload).toMatchObject({ department: "game", rating: 5, reasons: ["products", "other"], reasonOther: "待ち時間が短い", returnVisit: "yes", comment: "また来ます", ticket: "A-01-KRCorder1" });
+  expect(payload).toMatchObject({ department: "game", rating: 5, reasons: ["products", "other"], reasonOther: "待ち時間が短い", comment: "また来ます", ticket: "A-01-KRCorder1" });
+  expect(payload, "「また利用したいか」は聞かない").not.toHaveProperty("returnVisit");
   await component.unmount();
   await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
   await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
@@ -102,25 +102,42 @@ test("アンケートの回答の横に回答ページの見本を出し、見�
   let sent = 0;
   await page.route("**/api/surveys", route => { sent++; return route.fulfill({ json: { ok: true } }); });
   await mount(<Shell tabbed manual="overview" title="アンケート" subtitle="お客様からの回答"><SurveyManager/></Shell>, { hooksConfig: { path: "/surveys", staff, currentStaff: manager,
-    responses: { "/api/surveys": { responses: [{ id: "r1", department: "design", rating: 4, reasons: ["design", "other"], reasonOther: "看板", returnVisit: "yes", comment: "おいしかった", createdAt: 0, callNumber: "A-01" }] } } } satisfies Fixtures });
+    responses: { "/api/surveys": { responses: [{ id: "r1", department: "design", rating: 4, reasons: ["design", "other"], reasonOther: "看板", comment: "おいしかった", createdAt: 0, callNumber: "A-01" }] } } } satisfies Fixtures });
   await expect(page.locator(".survey-response-list")).toContainText("おいしかった");
   await expect(page.locator(".survey-response-list")).toContainText("デザイン学科・4 / 5");
   await expect(page.locator(".survey-response-list")).toContainText("理由：デザイン、その他（看板）");
   for (const label of ["システム", "販売商品", "デザイン", "その他"]) await expect(page.getByRole("region", { name: "回答ページの見本" }).getByRole("checkbox", { name: label })).toBeVisible();
   const preview = page.getByRole("region", { name: "回答ページの見本" });
   await expect(preview.getByText("満足度を教えてください")).toBeVisible();
-  await expect(preview.getByText("また利用したいですか？")).toBeVisible();
+  await expect(preview.getByText("また利用したいですか？")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("survey-preview.png"), fullPage: true });
   for (const label of ["IT学科", "デザイン学科", "ゲーム学科", "建築学科"]) await expect(preview.getByRole("radio", { name: label, exact: true })).toBeVisible();
   await preview.getByRole("radio", { name: "建築学科", exact: true }).check();
   await preview.getByRole("radio", { name: "5", exact: true }).check();
-  await preview.getByRole("radio", { name: "利用したい", exact: true }).check();
   await preview.getByRole("button", { name: "回答を送信" }).click();
   await expect(preview.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
   expect(sent, "見本からは送信しない").toBe(0);
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("krc-survey-completed")))).toEqual([]);
   await preview.getByRole("button", { name: "見本を最初から" }).click();
   await expect(preview.getByRole("radio", { name: "5", exact: true })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("アンケートの集計：回答数・平均・分布・学科別・理由を出す", async ({ mount, page }) => {
+  const summary = { count: 12, average: 3.8, ratings: [1, 1, 2, 3, 5],
+    departments: [{ key: "it", count: 5, average: 4.2 }, { key: "design", count: 3, average: 3.7 }, { key: "game", count: 4, average: 3.3 }, { key: "architecture", count: 0, average: null }],
+    reasons: [{ key: "system", total: 6, byGroup: { satisfied: 5, neutral: 0, dissatisfied: 1 } }, { key: "products", total: 4, byGroup: { satisfied: 3, neutral: 1, dissatisfied: 0 } }, { key: "design", total: 2, byGroup: { satisfied: 1, neutral: 0, dissatisfied: 1 } }, { key: "other", total: 1, byGroup: { satisfied: 0, neutral: 0, dissatisfied: 1 } }] };
+  await mount(<Shell tabbed manual="overview" title="アンケート" subtitle="お客様からの回答"><SurveyManager/></Shell>, { hooksConfig: { path: "/surveys", staff, currentStaff: manager,
+    responses: { "/api/surveys": { summary, responses: [{ id: "r1", department: "it", rating: 5, comment: "", createdAt: 0 }] } } } satisfies Fixtures });
+  const panel = page.getByRole("region", { name: "アンケートの集計" });
+  await expect(panel).toContainText("12件");
+  await expect(panel).toContainText("3.8 / 5");
+  await expect(panel.locator(".survey-bar").first()).toContainText("5（満足）");
+  await expect(panel.locator(".survey-bar").first()).toContainText("5件");
+  await expect(panel.getByRole("row", { name: /IT学科/ })).toContainText("4.2 / 5");
+  await expect(panel.getByRole("row", { name: /建築学科/ })).toContainText("—");
+  await expect(panel.getByRole("row", { name: /システム/ }).locator("td")).toHaveText(["5件", "0件", "1件", "6件"]);
+  await page.screenshot({ path: test.info().outputPath("survey-summary.png"), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 

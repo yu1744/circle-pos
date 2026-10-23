@@ -1540,6 +1540,16 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .survey-preview { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 .survey-preview h3 { margin: 0 0 12px; }
 @media (max-width: 900px) { .survey-layout { grid-template-columns: 1fr; } .survey-preview-panel { position: static; } }
+/* アンケートの集計。棒は1色（件数は右に数字で出す）。 */
+.survey-main { display: grid; gap: 20px; min-width: 0; }
+.survey-main > .management-panel { margin: 0; }
+.survey-summary h3 { margin: 20px 0 8px; font-size: 16px; }
+.survey-bars { display: grid; gap: 6px; }
+.survey-bar { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) 4em; align-items: center; gap: 10px; }
+.survey-bar-label { font-size: 14px; }
+.survey-bar-track { height: 14px; background: var(--paper); border-radius: 0 4px 4px 0; }
+.survey-bar-fill { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.survey-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
 .toast-stack { max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-enter .18s ease-out; } }
 @keyframes toast-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }

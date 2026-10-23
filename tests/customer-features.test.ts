@@ -5,7 +5,7 @@ import { productSchema } from "../src/lib/products/domain";
 import { cartLineFromKey, cartLineKey } from "../src/lib/products/options";
 import { planOrderEdit } from "../src/lib/orders/edit";
 import { DEFAULT_CAMPAIGN, campaignOf, campaignRulesSaveSchema, matchingCampaignRules } from "../src/lib/coupons/campaign";
-import { surveySchema, surveyUrl } from "../src/lib/surveys/domain";
+import { summarizeSurveys, surveySchema, surveyUrl } from "../src/lib/surveys/domain";
 import { customerAlertSchema } from "../src/lib/customer-alerts/domain";
 
 const product = { id: "p", name: "クレープ", price: 400, sortOrder: 0, isAvailable: true, options: [{ id: "choco", name: "チョコレート", price: 0 }, { id: "cream", name: "ホイップ", price: 50 }] };
@@ -40,14 +40,34 @@ test("複数条件はそれぞれの金額・対象商品・上限で判定し�
   assert.equal(matchingCampaignRules(campaignOf({ rules: [{ ...a, limit: 1, issued: 1 }, b] }), [{ productId: "a", quantity: 2 }], 1000).length, 0);
   assert.equal(campaignRulesSaveSchema.safeParse({ staffToken: "a".repeat(64), rules: [{ id: "a", name: "条件", campaign: { enabled: false, minTotal: 0, productIds: [], minQuantity: 2, coupon: DEFAULT_CAMPAIGN.coupon, limit: 0 } }] }).success, true);
 });
-test("アンケートは評価・再来意向・長さを検証し、印刷案内のURLを作る", () => {
-  const input = { requestId: crypto.randomUUID(), department: "it", rating: 5, returnVisit: "yes", comment: "ありがとう" };
+test("アンケートは学科・評価・理由・長さを検証し、印刷案内のURLを作る", () => {
+  const input = { requestId: crypto.randomUUID(), department: "it", rating: 5, comment: "ありがとう" };
+  assert.ok(surveySchema.safeParse({ ...input, returnVisit: "yes" }).success, "質問を外す前に開いた画面からの送信も受け付ける");
   assert.ok(surveySchema.safeParse(input).success);
   assert.deepEqual(surveySchema.parse(input).reasons, [], "理由は任意（送られてこなければ空）");
   assert.deepEqual(surveySchema.parse({ ...input, reasons: ["system", "other"], reasonOther: " 呼出が見やすい " }), { ...input, reasons: ["system", "other"], reasonOther: "呼出が見やすい" });
   for (const change of [{ department: undefined }, { department: "other" }, { reasons: ["other"] }, { reasons: ["system", "system"] }, { reasons: ["price"] }, { reasonOther: "書いたが選んでいない" }, { reasons: ["other"], reasonOther: "a".repeat(201) }, { rating: 0 }, { rating: 6 }, { returnVisit: "unknown" }, { comment: "a".repeat(1001) }, { staffToken: "secret" }]) assert.equal(surveySchema.safeParse({ ...input, ...change }).success, false);
   assert.equal(surveyUrl("https://pos.example.com/"), "https://pos.example.com/survey");
   assert.equal(surveyUrl("javascript:bad"), "");
+});
+test("アンケートの集計：平均・分布・学科別・理由を満足／ふつう／不満に分けて数える", () => {
+  const summary = summarizeSurveys([
+    { department: "it", rating: 5, reasons: ["system", "products"] }, { department: "it", rating: 4, reasons: ["system"] },
+    { department: "game", rating: 2, reasons: ["system", "other"] }, { department: "design", rating: 3 },
+    { rating: 1, reasons: ["design"] }, { department: "it", rating: 0 },
+  ]);
+  assert.equal(summary.count, 5, "満足度が1〜5でない回答は数えない");
+  assert.equal(summary.average, 3);
+  assert.deepEqual(summary.ratings, [1, 1, 1, 1, 1]);
+  assert.deepEqual(summary.departments, [
+    { key: "it", count: 2, average: 4.5 }, { key: "design", count: 1, average: 3 }, { key: "game", count: 1, average: 2 },
+    { key: "architecture", count: 0, average: null }, { key: "unknown", count: 1, average: 1 },
+  ]);
+  assert.deepEqual(summary.reasons.find(row => row.key === "system"), { key: "system", total: 3, byGroup: { satisfied: 2, neutral: 0, dissatisfied: 1 } });
+  assert.deepEqual(summary.reasons.find(row => row.key === "design"), { key: "design", total: 1, byGroup: { satisfied: 0, neutral: 0, dissatisfied: 1 } });
+  const empty = summarizeSurveys([]);
+  assert.equal(empty.average, null);
+  assert.equal(empty.departments.some(row => row.key === "unknown"), false, "学科なしの回答がなければ行を出さない");
 });
 test("お客様端末の通知では、端末識別子・長さ・想定外の項目を検証する", () => {
   const input = { action: "report", source: "kiosk", terminalId: crypto.randomUUID(), eventId: crypto.randomUUID(), message: "番号札を印刷できませんでした", callNumber: "A-01" };
