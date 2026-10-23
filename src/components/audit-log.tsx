@@ -10,6 +10,7 @@ import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { CashierNav } from "./section-nav";
 import { Pager } from "./pager";
+import { Toast } from "./toast";
 
 const ROW_HEIGHT = 60;
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(at);
@@ -62,7 +63,7 @@ export function AuditLog() {
         {entries && <button type="button" className="secondary" onClick={() => downloadCsv(toCsv([["日時（日本時間）", "操作", "担当者", "対象", "内容", "端末アカウント"], ...shown.map(e => [time(e.at), AUDIT_ACTIONS[e.action] ?? e.action, e.staffName ?? "", e.target?.label ?? e.target?.id ?? "", describe(e), e.uid])]), `audit-${from}-${to}.csv`)}>CSV出力</button>}
       </form>
       <div className="audit-groups" role="radiogroup" aria-label="操作の種類">{[{ label: "すべて", prefix: "" }, ...AUDIT_GROUPS].map(g => <button type="button" key={g.prefix} role="radio" aria-checked={group === g.prefix} className={group === g.prefix ? "" : "secondary"} onClick={() => setGroup(g.prefix)}>{g.label}</button>)}</div>
-      {error && <p className="alert" role="alert">{error}</p>}
+      {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
       <section className="management-panel audit-panel">
         <div className="audit-row audit-head"><span>日時</span><span>操作</span><span>担当者</span><span>対象</span><span>内容</span></div>
         <div className="audit-list" ref={paging.ref}>{entries === null ? <p className="empty">期間を選んで「ログを表示」を押してください。</p> : !shown.length ? <p className="empty">この期間の操作ログはありません。</p>

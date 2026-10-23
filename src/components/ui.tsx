@@ -12,6 +12,7 @@ import { KeypadProvider } from "./keypad";
 import { MANUALS, MANUAL_ORDER, manualImage, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
 import { StaffExit } from "./staff-exit";
+import { Toast } from "./toast";
 import { useSession } from "./session";
 
 export const yen = (amount: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(amount);
@@ -95,9 +96,10 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
   </div>;
 }
 export function LiveStatus({ loading, error, fresh, loadingMessage = "注文データを読み込んでいます…" }: { loading: boolean; error: string; fresh: boolean; loadingMessage?: string }) {
-  if (error) return <p className="alert" role="alert">{error}</p>;
+  // 同期のエラー・遅れは右上に出す（一覧の高さを削らない）。
+  if (error) return <Toast tone="error">{error}</Toast>;
   if (loading) return <LoadingIndicator description={loadingMessage}/>;
-  if (!fresh) return <p className="alert" role="status">サーバーとの同期を待っています。表示が最新でない可能性があります。</p>;
+  if (!fresh) return <Toast tone="warning">サーバーとの同期を待っています。表示が最新でない可能性があります。</Toast>;
   return null;
 }
 export function Empty({ title, children }: { title: string; children: ReactNode }) {

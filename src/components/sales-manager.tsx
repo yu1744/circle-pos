@@ -11,6 +11,7 @@ import { HourlySales } from "./hourly-sales";
 import { Printer } from "lucide-react";
 import { printElement } from "@/lib/print";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
+import { Toast } from "./toast";
 
 export function SalesManager() {
   const [from, setFrom] = useState("");
@@ -42,7 +43,7 @@ export function SalesManager() {
       <button disabled={busy || !online}>{busy ? "集計しています…" : "売上を集計・更新"}</button>
       <div className="sales-presets" role="group" aria-label="期間をすぐ集計">{presets.map(p => <button type="button" key={p.label} className="secondary" aria-pressed={from === p.from && to === p.to} disabled={busy || !online} onClick={() => { setFrom(p.from); setTo(p.to); void run(p.from, p.to); }}>{p.label}</button>)}</div>
     </form>
-    {error && <p className="alert" role="alert">{error}</p>}
+    {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
     {current ? <div className="sales-report">
       <div className="section-title"><p>{current.from} 〜 {current.to} ／ 更新 {new Date(current.generatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</p><div className="report-actions"><SalesPrint report={current}/><button className="secondary" onClick={() => downloadCsv(salesCsv(current), `sales-${current.from}-${current.to}.csv`)}>CSV出力</button></div></div>
       <div className="sales-stats">{[["売上（税込）", yen(current.amount)], ["会計件数", `${current.count}件`], ["現金", yen(current.cash)], ["Square", yen(current.square)], ["割引", yen(current.discount)], ...(current.refundCount ? [["会計取消（返金）", `${current.refundCount}件 ${yen(-current.refunds)}`]] : [])].map(([label, value]) => <div className="management-panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>

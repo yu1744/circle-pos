@@ -106,6 +106,15 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .alert, .network-warning { padding: 14px 16px; margin: 12px 0; background: #fff7e5; border-left: 4px solid #c08210; color: #795009; font-size: 13px; overflow-wrap: anywhere; }
 .network-warning { margin: 0; text-align: center; }
 .success-message { padding: 14px 16px; margin: 12px 0; background: #eaf6ee; border-left: 4px solid var(--success); color: var(--success); }
+/* 画面の右上に重ねるお知らせ。本文の上に差し込まないので、下の要素の高さを削らない。ダイアログより手前に出す。 */
+.toast-stack { position: fixed; z-index: 1000; top: 68px; right: 16px; display: grid; gap: 8px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.toast { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 12px 16px; border-left: 4px solid; border-radius: 4px; background: white; box-shadow: 0 8px 24px rgb(22 48 73 / .22); font-size: 14px; line-height: 1.6; pointer-events: auto; }
+.toast.error { border-color: var(--danger); color: #7a2a20; background: #fdf2f0; }
+.toast.warning { border-color: #c08210; color: #795009; background: #fff7e5; }
+.toast.success { border-color: var(--success); color: #1f5d3c; background: #eaf6ee; }
+.toast-body { flex: 1; min-width: 0; }
+.toast-body a { color: inherit; font-weight: 700; }
+.toast-close { flex-shrink: 0; min-height: 32px; min-width: 32px; padding: 4px; background: transparent; color: inherit; border: 0; }
 .empty { min-height: 240px; padding: 56px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--muted); }
 .empty h2 { font-size: 16px; font-weight: 500; }
 .empty p { font-size: 13px; }

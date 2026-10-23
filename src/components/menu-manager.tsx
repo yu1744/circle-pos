@@ -12,6 +12,7 @@ import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { Pager } from "./pager";
 import { usePaging } from "@/hooks/use-paging";
 import { StockEditor } from "./stock-editor";
+import { Toast } from "./toast";
 
 /** テンキーで入力する数字欄。フォームは FormData で読むので、値は hidden の入力にも写す。 */
 function NumericField({ name, label, defaultValue, maxLength = 6, placeholder }: { name: string; label: string; defaultValue: number | null | undefined; maxLength?: number; placeholder?: string }) {
@@ -54,7 +55,7 @@ export function MenuManager() {
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <LiveStatus {...live} loadingMessage="商品データを読み込んでいます…"/>
-    {message && <p className="success-message" role="status">{message}</p>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <div className="segmented menu-mode" role="radiogroup" aria-label="メニュー管理の表示">{([["edit", "商品の編集"], ["stock", "残数（在庫）"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={mode === key} className={mode === key ? "" : "secondary"} onClick={() => { setMode(key); setError(""); setMessage(""); if (key === "stock" && selected && !saved) setSelected(null); }}>{label}</button>)}</div>
     <div className="management-layout"><section className="management-panel">
       <div className="section-title"><h2>登録商品（{live.data.length}件）</h2>{mode === "edit" && <button disabled={busy || !live.fresh || !online} onClick={() => { setSelected(blank()); setError(""); setMessage(""); }}>商品を追加</button>}</div>

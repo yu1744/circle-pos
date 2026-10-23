@@ -11,6 +11,7 @@ import { PAYMENT_BRANDS } from "./payments";
 import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobFromStored, jobXml, storedJobData, logoKeyOf, paperColumns, printRequestXml, toStoreInfo, withStore, type PrintJob, type TicketData } from "./epson";
 import { readStoreSettings } from "@/lib/store/service";
 import { readStoreLogo } from "@/lib/store/logo";
+import { failureLabel, type PrintFailure } from "./failure";
 import { EMPTY_STORE } from "@/lib/store/domain";
 
 /**
@@ -121,14 +122,20 @@ export async function nextPrint(printerId: string) {
     // 店舗の情報（店名・住所・登録番号）は、印刷する直前に今の設定を入れる。読み取りは書き込みより前に、印刷するものがあるときだけ。
     const [store, logo] = candidates.length ? await Promise.all([readStoreSettings(tx), readStoreLogo(tx)]) : [null, null];
     let picked: (typeof candidates)[number] | null = null;
+    // 何度送っても応答がなく諦めた印刷物（受付・会計の画面で知らせる）。
+    let failure: PrintFailure | null = null;
     for (const doc of candidates) {
-      if ((doc.get("attempts") ?? 0) >= PRINT_MAX_ATTEMPTS) { tx.update(doc.ref, { status: "failed", finishedAt: now, code: "no-response" }); continue; }
+      if ((doc.get("attempts") ?? 0) >= PRINT_MAX_ATTEMPTS) {
+        tx.update(doc.ref, { status: "failed", finishedAt: now, code: "no-response" });
+        failure ??= { label: failureLabel({ kind: doc.get("kind"), data: doc.get("data") ?? doc.get("ticket"), orderId: doc.get("orderId") }), orderId: doc.get("orderId") ?? null, code: "no-response", at: now };
+        continue;
+      }
       picked = doc; break;
     }
     if (picked) tx.update(picked.ref, { status: "sent", sentAt: now, attempts: (picked.get("attempts") ?? 0) + 1, printerId });
     const waiting = queued.size + stale.length;
-    if (picked || waiting !== lastWaiting.get(key) || statusThrottle(key, now)) {
-      tx.set(db.collection("printerStatus").doc(key), { lastSeenAt: now, waiting, updatedAt: now }, { merge: true });
+    if (picked || failure || waiting !== lastWaiting.get(key) || statusThrottle(key, now)) {
+      tx.set(db.collection("printerStatus").doc(key), { lastSeenAt: now, waiting, updatedAt: now, ...(failure ? { lastFailure: failure } : {}) }, { merge: true });
       lastWaiting.set(key, waiting);
     }
     // 以前の番号札の予約は、内容を ticket に入れていた。
@@ -142,5 +149,14 @@ export async function recordPrints(printerId: string, results: { jobId: string; 
   const now = Date.now();
   await Promise.all(results.map(r => db.collection("printJobs").doc(r.jobId).update({ status: r.success ? "done" : "failed", finishedAt: now, code: r.code }).catch(() => undefined)));
   const failed = results.filter(r => !r.success);
-  await db.collection("printerStatus").doc(printerId || "default").set({ lastSeenAt: now, ...(failed.length ? { lastError: failed[0].code || "unknown", lastErrorAt: now } : {}), updatedAt: now }, { merge: true });
+  // 何が出なかったか（「A-17 の番号札」など）を残し、受付・会計の画面で知らせる。
+  const failure = failed.length ? await failureOf(failed[0].jobId, failed[0].code || "unknown", now) : null;
+  await db.collection("printerStatus").doc(printerId || "default").set({ lastSeenAt: now, ...(failed.length ? { lastError: failed[0].code || "unknown", lastErrorAt: now, lastFailure: failure } : {}), updatedAt: now }, { merge: true });
+}
+
+/** 失敗した印刷予約から、知らせる内容を作る（予約が読めなければ種類だけ）。 */
+async function failureOf(jobId: string, code: string, at: number): Promise<PrintFailure> {
+  const doc = await firebaseAdmin().db.collection("printJobs").doc(jobId).get().catch(() => null);
+  const job = doc?.exists ? { kind: doc.get("kind"), data: doc.get("data") ?? doc.get("ticket"), orderId: doc.get("orderId") } : {};
+  return { label: failureLabel(job), orderId: (job as { orderId?: string }).orderId ?? null, code, at };
 }
