@@ -1,0 +1,15 @@
+/* 端末メニューの「本日の営業」：左に営業の状態、右に数字を横に並べる。 */
+.today { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; margin-bottom: 18px; }
+.state { display: grid; align-content: center; gap: 4px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 4px; background: #f3f5f7; color: var(--muted); }
+.state span { font-size: 12px; font-weight: 700; }
+.state b { color: var(--ink); font-size: 24px; }
+.state small { font-size: 12px; }
+.state.open { border-color: #9cd3b0; background: #edf8f1; }
+.state.open b { color: #1f7a45; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.tiles > div { display: grid; align-content: center; gap: 2px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: white; }
+.tiles dt { color: var(--muted); font-size: 12px; font-weight: 700; }
+.tiles dd { margin: 0; color: var(--ink); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tiles small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1200px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles dd { font-size: 20px; } }
+@media (max-width: 700px) { .today { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

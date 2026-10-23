@@ -7,6 +7,7 @@ import { useSession } from "@/components/session";
 import { CASHIER_GROUPS, TERMINAL_SCREENS, screensOf, type Screen, type ScreenGroup } from "@/lib/screens";
 import type { TerminalRole } from "@/types/order";
 import styles from "./home.module.css";
+import { TodayStatus } from "@/components/today-status";
 
 /**
  * 受付・会計アカウントの画面は、機能のまとまり（受付・会計／商品・販促／管理／設定）ごとに1枚にし、まとまりの最初の画面を開く。
@@ -50,6 +51,8 @@ export default function Home() {
   };
   return (
     <Shell manual="overview" title="端末メニュー" subtitle="端末の用途を選択" fill>
+      {/* 売上と注文は受付・会計アカウントだけが読めるので、その端末（と管理者）のときだけ出す。 */}
+      {(session.role === "cashier" || session.role === "admin") && <TodayStatus/>}
       <section className={`terminal-group ${styles.section} ${styles.main}`} aria-labelledby="home-cashier">
         <h2 id="home-cashier" className={styles.heading}>受付・会計アカウント<small>開いたあと、画面上部のタブで中の画面を切り替えます</small></h2>
         <div className={`terminal-grid ${styles.groups}`}>{GROUP_ENTRIES.map(screen => card(screen, false))}</div>
