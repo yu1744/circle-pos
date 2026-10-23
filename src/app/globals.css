@@ -688,6 +688,21 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .management-products.paged { height: max(304px, calc(100dvh - 430px)); overflow: hidden; display: flex; flex-direction: column; }
 .management-products.paged .management-product { height: 76px; flex-shrink: 0; padding-top: 8px; padding-bottom: 8px; }
 .management-panel > .pager { margin: 12px -20px -20px; }
+/* メニュー管理の「残数（在庫）」：今の残数を大きく出し、よく使う足し引きはボタン1回で行う。 */
+.menu-mode { max-width: 420px; margin-bottom: 12px; }
+.stock-editor { display: grid; gap: 14px; }
+.stock-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 14px 16px; background: var(--paper); border-left: 4px solid var(--success); }
+.stock-now strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.stock-now strong.unlimited { font-size: 22px; }
+.stock-now small { flex-basis: 100%; color: var(--muted); }
+.stock-now.low { border-color: #c08210; }
+.stock-now.out { border-color: var(--danger); }
+.stock-now.out strong { color: var(--danger); }
+.stock-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stock-quick button { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.stock-row { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.stock-row label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.stock-row button { min-height: 48px; min-width: 140px; }
 /* 精算レポートの印刷・CSV */
 .management-table .report-section th { padding-top: 14px; border-bottom: 2px solid var(--ink); font-weight: 700; }
 .report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
