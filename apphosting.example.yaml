@@ -1,0 +1,24 @@
+# Firebase App Hosting の設定の見本。apphosting.yaml にコピーし、自分の Firebase プロジェクトの値に置き換える。
+# Web 用の値（NEXT_PUBLIC_*）はブラウザに配る公開の値で、秘密情報ではない。秘密情報は Secret Manager に置く。
+# Square を使うときは、APP_ORIGIN と Square の設定を App Hosting のバックエンド（Firebase Console）に入れる。
+runConfig:
+  minInstances: 0
+env:
+  - variable: FIREBASE_ADMIN_AUTH_MODE
+    value: adc
+    availability: [RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: "YOUR_WEB_API_KEY"
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: "YOUR_PROJECT_ID.firebaseapp.com"
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: "YOUR_PROJECT_ID"
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: "YOUR_WEB_APP_ID"
+    availability: [BUILD, RUNTIME]
+  - variable: FIREBASE_PROJECT_ID
+    value: "YOUR_PROJECT_ID"
+    availability: [RUNTIME]
