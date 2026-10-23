@@ -45,16 +45,22 @@ export function DeviceSettingsManager() {
     <div className="management-layout devices-layout">
       <section className="management-panel device-panel">
         <h2><Printer size={20}/>レシートプリンタ</h2>
-        <p className="register-note-line">番号札・領収書・精算レポートを印刷します（セルフ注文のそばのプリンタに出ます）。</p>
+        <p className="device-note">番号札・領収書・精算レポートを印刷します（セルフ注文のそばのプリンタに出ます）。</p>
         <Switch label="レシートプリンタを使う" checked={settings.printer} disabled={!canChange} onChange={value => save({ printer: value }, value ? "レシートプリンタをオンにしました。" : "レシートプリンタをオフにしました。")}/>
         <p className="device-note">{settings.printer ? "オフにすると、番号札は印刷せず、領収書・精算レポートはこの端末の印刷（AirPrint など）で出します。" : "番号札は印刷しません。領収書・精算レポートはこの端末の印刷（AirPrint など）で出します。"}</p>
         <p className={`device-state ${state === "ok" ? "ok" : state === "off" ? "off" : "bad"}`} role="status">状態：{PRINTER_LABEL[state]}{state === "none" && "（プリンタから一度も問い合わせがありません。プリンタの Server Direct Print の設定を確認してください）"}{state === "stale" && "（問い合わせが途絶えています。電源・ネットワークを確認してください）"}{state === "error" && "（用紙・カバーを確認してください）"}</p>
-        {printers.length > 0 && <dl className="info-list">{printers.map(p => <div key={p.id}><dt>{p.id === "default" ? "プリンタ" : p.id}</dt><dd className="device-detail">最終問い合わせ {time(p.lastSeenAt)}・印刷待ち {p.waiting ?? 0}件{p.lastError && p.lastErrorAt ? `・直近のエラー ${p.lastError}（${time(p.lastErrorAt)}）` : ""}</dd></div>)}</dl>}
-        <button type="button" className="secondary" disabled={!online || busy || !settings.printer || !printers.length} onClick={() => request("/api/printer/print", { kind: "test" }, "テスト印刷を予約しました。数秒で紙が出なければ、プリンタを確認してください。")}><Printer size={18}/>テスト印刷</button>
+        {/* 項目ごとに1行にする（1行にまとめると、項目名が折り返して揃わない）。プリンタが複数あるときだけ名前の行を出す。 */}
+        {printers.map(p => <dl className="info-list device-info" key={p.id}>
+          {printers.length > 1 && <div className="device-info-name"><dt>{p.id === "default" ? "プリンタ" : p.id}</dt></div>}
+          <div><dt>最終問い合わせ</dt><dd>{time(p.lastSeenAt)}</dd></div>
+          <div><dt>印刷待ち</dt><dd>{p.waiting ?? 0}件</dd></div>
+          {p.lastError && p.lastErrorAt && <div className="warn"><dt>直近のエラー</dt><dd>{p.lastError}（{time(p.lastErrorAt)}）</dd></div>}
+        </dl>)}
+        <button type="button" className="secondary device-action" disabled={!online || busy || !settings.printer || !printers.length} onClick={() => request("/api/printer/print", { kind: "test" }, "テスト印刷を予約しました。数秒で紙が出なければ、プリンタを確認してください。")}><Printer size={18}/>テスト印刷</button>
       </section>
       <section className="management-panel device-panel">
         <h2><QrCode size={20}/>QRリーダー（レジ）</h2>
-        <p className="register-note-line">番号札の QR を受付・会計の画面で読み取ると、その注文が選ばれます。</p>
+        <p className="device-note">番号札の QR を受付・会計の画面で読み取ると、その注文が選ばれます。</p>
         <Switch label="QRリーダーを使う" checked={settings.qrReader} disabled={!canChange} onChange={value => save({ qrReader: value }, value ? "QRリーダーをオンにしました。" : "QRリーダーをオフにしました。")}/>
         <p className="device-note">{settings.qrReader ? "オフにすると、会計画面で読み取りを受け付けません（番号札の QR はお客様の待ち状況の確認にも使うので、印刷は続けます）。" : "会計画面で読み取りを受け付けません。注文は呼出番号で検索してください。"}</p>
         {settings.qrReader && <ScanTest/>}

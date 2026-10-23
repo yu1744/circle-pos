@@ -543,15 +543,20 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .wait-card.ready h2 { font-size: 28px; }
 .wait-card.done { color: var(--muted); }
 /* 機器設定 */
-.devices-layout { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.device-panel { display: grid; gap: 12px; }
+/* 機器設定：3つの枠の高さをそろえ、中身は上から同じ間隔で積む。操作ボタン（テスト印刷）は枠の下端にそろえる。 */
+.devices-layout { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: stretch; }
+.device-panel { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; }
+.device-panel > * { margin: 0; }
+.device-panel > .device-action { margin-top: auto; }
+.info-list.device-info dt { white-space: nowrap; }
+.info-list.device-info dd { font-size: 14px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.info-list.device-info .device-info-name dt { color: var(--ink); font-weight: 700; }
 .device-panel h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
 .device-note { margin: 0; font-size: 13px; color: var(--muted); }
 .device-state { margin: 0; padding: 8px 12px; border-left: 4px solid; font-weight: 700; }
 .device-state.ok { background: #eaf6ee; border-color: var(--success); color: var(--success); }
 .device-state.bad { background: #fdecea; border-color: #b3261e; color: #8a2b22; }
 .device-state.off { background: #f2f4f6; border-color: #aeb8c3; color: var(--muted); }
-.info-list dd.device-detail { font-size: 13px; font-weight: 400; text-align: right; }
 .scan-test { display: grid; gap: 8px; }
 .scan-test p { margin: 0; }
 
