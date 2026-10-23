@@ -4,6 +4,7 @@ import { Shell } from "../src/components/ui";
 import { MenuManager } from "../src/components/menu-manager";
 import { CouponManager } from "../src/components/coupons";
 import { Cashier } from "../src/components/cashier";
+import { Kiosk } from "../src/components/kiosk";
 import type { Fixtures } from "./mocks/fixtures";
 import { manager, openState, orders, products, staff } from "./data";
 
@@ -47,4 +48,12 @@ test("受付・会計：クーポンの対象外の品目に印を出す", async
   await expect(rows.nth(1).getByText("クーポン対象外")).toBeVisible();
   await expect(rows.nth(0).getByText("クーポン対象外")).toHaveCount(0);
   await page.screenshot({ path: "test-results/coupon-rules-cashier.png" });
+});
+
+test("セルフ注文：クーポンの対象外の商品には「クーポン対象外」と出す", async ({ mount, page }) => {
+  const list = products.map(p => p.id === "p0" ? { ...p, couponExcluded: true } : p);
+  await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: list, registerState: openState } satisfies Fixtures });
+  await expect(page.locator(".product-card").filter({ hasText: products[0].name }).getByText("クーポン対象外")).toBeVisible();
+  await expect(page.locator(".product-card").filter({ hasText: products[1].name }).getByText("クーポン対象外")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/coupon-rules-kiosk.png" });
 });

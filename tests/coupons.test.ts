@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COUPON_ALPHABET, couponCode, couponCodeFromQr, couponCondition, couponDiscount, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
+import { COUPON_ALPHABET, COUPON_EXCLUDED_NOTE, couponCode, couponCodeFromQr, couponCondition, couponDiscount, couponPrintCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
 import { couponsXml } from "../src/lib/printer/epson";
 
 test("クーポンのコードは CPN-XXXX-XXXX-XXXX で、読み間違えやすい文字を使わない", () => {
@@ -69,4 +69,12 @@ test("最大割引額は率のクーポンだけに保存する（金額のク�
   assert.equal(couponIssueSchema.parse({ ...base, type: "amount", maxDiscount: 500 }).maxDiscount, 0);
   assert.equal(couponIssueSchema.parse({ ...base, type: "percent" }).maxDiscount, 0, "指定しなければ上限なし");
   assert.equal(couponIssueSchema.safeParse({ ...base, type: "percent", maxDiscount: -1 }).success, false);
+});
+
+test("クーポン券：対象外の商品があるときは「一部、クーポンの対象外の商品があります」と印刷する", () => {
+  assert.equal(couponPrintCondition({ minSubtotal: 0 }, false), "");
+  assert.equal(couponPrintCondition({ minSubtotal: 0 }, true), COUPON_EXCLUDED_NOTE);
+  assert.equal(couponPrintCondition({ minSubtotal: 1000 }, true), `${couponCondition({ minSubtotal: 1000 })}\n${COUPON_EXCLUDED_NOTE}`);
+  const xml = couponsXml({ label: "10%引き", note: "", validUntil: "2026-10-25", condition: couponPrintCondition({ minSubtotal: 0 }, true), codes: ["CPN-AAAA-BBBB-CCCC"] }, { columns: 48 });
+  assert.ok(xml.includes(COUPON_EXCLUDED_NOTE));
 });

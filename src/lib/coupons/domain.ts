@@ -46,6 +46,10 @@ export function couponCodeFromQr(text: string) {
   const match = text.trim().toUpperCase().match(/CPN-?([A-Z0-9]{4})-?([A-Z0-9]{4})-?([A-Z0-9]{4})$/);
   return match ? `CPN-${match[1]}-${match[2]}-${match[3]}` : null;
 }
+/** クーポンの対象外の商品があるときに、券に添える文。 */
+export const COUPON_EXCLUDED_NOTE = "一部、クーポンの対象外の商品があります";
+/** 券に印刷する条件（最低購入金額・対象外の商品）。何もなければ空。 */
+export const couponPrintCondition = (coupon: Pick<Coupon, "minSubtotal">, hasExcluded: boolean) => [couponCondition(coupon), hasExcluded ? COUPON_EXCLUDED_NOTE : ""].filter(Boolean).join("\n");
 /** 最低購入金額の条件の文。条件がなければ空。 */
 export const couponCondition = (coupon: Pick<Coupon, "minSubtotal">) => coupon.minSubtotal ? `¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます` : "";
 export const couponLabel = (coupon: Pick<Coupon, "type" | "value" | "maxDiscount">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き`
