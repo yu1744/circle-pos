@@ -4,6 +4,7 @@ import { useCurrentStaff } from "@/hooks/use-staff";
 import { useOnline } from "@/hooks/use-live";
 import { useStoreLogo, useStoreSettings } from "@/hooks/use-store";
 import { EMPTY_STORE, type StoreSettings } from "@/lib/store/domain";
+import type { RasterImage } from "@/lib/printer/raster";
 import { CashierNav } from "./section-nav";
 import { ReceiptPreview } from "./receipt-preview";
 import { StoreLogoPanel } from "./store-logo";
@@ -18,7 +19,7 @@ export function StoreManager() {
   const online = useOnline();
   const saved = useStoreSettings(); const logo = useStoreLogo();
   const [draft, setDraft] = useState<StoreSettings | null>(null);
-  const [draftLogo, setDraftLogo] = useState<string | null>(null);
+  const [draftLogo, setDraftLogo] = useState<RasterImage | null>(null);
   const canEdit = online && !!staff && isManager;
   const reason = !staff ? "担当者を設定すると変えられます。" : !isManager ? "店舗の情報とロゴはすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
   return <><CashierNav/>
@@ -29,7 +30,7 @@ export function StoreManager() {
       </div>
       <section className="management-panel store-preview-panel">
         <h2>レシートの見本</h2>
-        <ReceiptPreview store={draft ?? (saved.loading ? EMPTY_STORE : saved)} logo={draftLogo ?? logo.value?.preview ?? null}/>
+        <ReceiptPreview store={draft ?? (saved.loading ? EMPTY_STORE : saved)} logo={draftLogo ?? logo.value} poweredBy={(draft ?? saved).poweredBy}/>
       </section>
     </div>
   </>;

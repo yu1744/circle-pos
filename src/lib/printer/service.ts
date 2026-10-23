@@ -132,7 +132,7 @@ export async function nextPrint(printerId: string) {
       lastWaiting.set(key, waiting);
     }
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml(withStore(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), store ?? EMPTY_STORE), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: logo, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: toStoreInfo(store ?? EMPTY_STORE), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
+    return picked ? printRequestXml(picked.id, jobXml(withStore(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), store ?? EMPTY_STORE), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: logo, poweredBy: store?.poweredBy === false ? null : { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: toStoreInfo(store ?? EMPTY_STORE), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });
 }
 

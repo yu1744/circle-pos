@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EMPTY_STORE, storeFieldsSchema, storeSettingsOf, storeSettingsSchema } from "../src/lib/store/domain";
 import { jobXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
 
-const store = { name: "サンプル店", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", registrationNumber: "T1234567890123" };
+const store = { name: "サンプル店", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", registrationNumber: "T1234567890123", poweredBy: true };
 
 test("店舗の情報の入力：空欄でもよく、URL は https、電話は数字とハイフン、登録番号は T と13桁", () => {
   assert.deepEqual(storeFieldsSchema.parse({ ...store, address: ["", "見本ビル2F", ""] }).address, ["見本ビル2F"], "空の行は詰める");
@@ -34,4 +34,10 @@ test("店舗の情報が何もなければ、末尾の店舗の欄を出さな�
   assert.equal(toStoreInfo(EMPTY_STORE), null);
   assert.deepEqual(toStoreInfo({ ...EMPTY_STORE, name: "サンプル店" }), { name: "サンプル店", address: [], url: "" });
   assert.deepEqual(toStoreInfo(store), { name: "サンプル店", address: store.address, url: "https://example.com", tel: "03-0000-0000" });
+});
+
+test("「Powered by SoLaLabs」は既定で印字し、印字しない設定にできる", () => {
+  assert.equal(storeSettingsOf(undefined).poweredBy, true);
+  assert.equal(storeSettingsOf({ poweredBy: false }).poweredBy, false);
+  assert.equal(storeFieldsSchema.parse({ name: "", address: [], url: "", tel: "", registrationNumber: "" }).poweredBy, true, "項目がなければ印字する");
 });

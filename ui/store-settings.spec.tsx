@@ -52,20 +52,20 @@ test("店舗ロゴ：画像を選ぶと白黒のプレビューと見本に映�
   await page.screenshot({ path: "test-results/store-manager.png" });
   await page.getByRole("button", { name: "このロゴを保存" }).click();
   await expect(page.locator(".logo-panel").getByRole("status")).toHaveText(/店舗ロゴを保存しました/);
-  const body = (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body as { logo: { raster: { width: number; height: number; data: string }; preview: string } };
-  // 黒い四角だけが残るよう余白を切り詰め、幅 256 ドット以内に縮める（200×100 → 200×100）。
-  expect(body.logo.raster.width % 8).toBe(0);
-  expect(body.logo.raster.width).toBeLessThanOrEqual(256);
-  expect(body.logo.raster.height).toBe(100);
-  expect(body.logo.preview).toMatch(/^data:image\/png;base64,/);
+  const body = (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body as { raster: { width: number; height: number; data: string } };
+  // 黒い四角だけが残るよう余白を切り詰め、幅 256 ドット以内に縮める（200×100 → 200×100）。送るのは白黒の点だけ（16KB の上限に収まる）。
+  expect(body.raster.width % 8).toBe(0);
+  expect(body.raster.width).toBeLessThanOrEqual(256);
+  expect(body.raster.height).toBe(100);
+  expect(JSON.stringify(body).length).toBeLessThan(16_384);
 });
 
 test("店舗ロゴ：登録済みのロゴを外せる。責任者でなければ店舗の情報もロゴも変えられない", async ({ mount, page }) => {
-  const logo = { raster: { width: 8, height: 1, data: "/w==" }, preview: "data:image/png;base64,iVBORw0KGgo=" };
+  const logo = { width: 8, height: 1, data: "/w==" };
   const component = await mountStore(mount, { storeLogo: logo });
   await page.getByRole("button", { name: "ロゴを外す" }).click();
   await page.getByRole("button", { name: "外す", exact: true }).click();
-  await expect.poll(async () => (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body).toEqual({ staffToken: manager.token, logo: null });
+  await expect.poll(async () => (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body).toEqual({ staffToken: manager.token, raster: null });
   await (component as { unmount: () => Promise<void> }).unmount();
   await mountStore(mount, { currentStaff: clerk, storeLogo: logo });
   await expect(page.locator(".store-panel").getByLabel("店名")).toBeDisabled();

@@ -6,8 +6,9 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  * 公開できない情報をリポジトリに置かないため、店名・住所などはコードや環境変数ではなく Firestore に持ち、責任者が画面から変える。
  * registrationNumber は適格請求書発行事業者の登録番号（T+13桁）。登録していないときは空にする（領収書に登録番号を印字しない）。
  */
-export type StoreSettings = { name: string; address: string[]; url: string; tel: string; registrationNumber: string };
-export const EMPTY_STORE: StoreSettings = { name: "", address: [], url: "", tel: "", registrationNumber: "" };
+/** poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。 */
+export type StoreSettings = { name: string; address: string[]; url: string; tel: string; registrationNumber: string; poweredBy: boolean };
+export const EMPTY_STORE: StoreSettings = { name: "", address: [], url: "", tel: "", registrationNumber: "", poweredBy: true };
 /** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
 export const STORE_ADDRESS_LINES = 3;
 const line = (max: number) => z.string().trim().max(max);
@@ -18,6 +19,7 @@ export const storeFieldsSchema = z.object({
   url: z.union([z.literal(""), z.url().max(200).refine(value => new URL(value).protocol === "https:", { message: "URL は https:// で始めてください。" })]),
   tel: z.union([z.literal(""), z.string().regex(/^[0-9-]{6,20}$/, "電話番号は数字とハイフンで入力してください。")]),
   registrationNumber: z.union([z.literal(""), z.string().regex(/^T\d{13}$/, "登録番号は T と13桁の数字です。")]),
+  poweredBy: z.boolean().default(true),
 }).strict();
 /** 保存の入力（担当者のトークン付き）。 */
 export const storeSettingsSchema = storeFieldsSchema.extend({ staffToken: staffTokenSchema }).strict();
@@ -29,5 +31,6 @@ export function storeSettingsOf(data: Record<string, unknown> | undefined): Stor
     name: text(data?.name),
     address: Array.isArray(data?.address) ? data.address.filter((value): value is string => typeof value === "string" && value !== "").slice(0, STORE_ADDRESS_LINES) : [],
     url: text(data?.url), tel: text(data?.tel), registrationNumber: text(data?.registrationNumber),
+    poweredBy: data?.poweredBy !== false,
   };
 }

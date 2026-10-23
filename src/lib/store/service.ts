@@ -19,7 +19,7 @@ export async function saveStoreSettings(uid: string, input: unknown) {
   return db.runTransaction(async tx => {
     const current = await readStoreSettings(tx);
     const staff = await requireStaff(tx, staffToken, { manager: true });
-    const show = (key: keyof StoreSettings, value: StoreSettings[keyof StoreSettings]) => key === "address" ? (value as string[]).join(" / ") : String(value);
+    const show = (key: keyof StoreSettings, value: StoreSettings[keyof StoreSettings]) => key === "address" ? (value as string[]).join(" / ") : key === "poweredBy" ? (value ? "印字する" : "印字しない") : String(value);
     const changed = (Object.keys(next) as (keyof StoreSettings)[]).filter(key => show(key, current[key]) !== show(key, next[key]));
     if (!changed.length) return { ok: true };
     tx.set(ref(), { ...next, updatedAt: Date.now(), updatedBy: uid, updatedStaffName: staff.staffName });
