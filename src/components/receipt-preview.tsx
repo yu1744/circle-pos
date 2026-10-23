@@ -25,7 +25,7 @@ export function ReceiptPreview({ store, logo, poweredBy = true }: { store: Store
         {store.contact && <span>担当 {store.contact}</span>}
         {store.registrationNumber && <span>登録番号 {store.registrationNumber}</span>}
       </div>
-      {poweredBy && <div className="receipt-preview-powered"><small>Powered by</small><RasterCanvas className="receipt-preview-powered-logo" image={POWERED_BY.logo} label="SoLaLabs"/>{POWERED_BY.address.map(line => <small key={line}>{line}</small>)}{!store.url.includes(POWERED_BY.url) && <small>{POWERED_BY.url}</small>}</div>}
+      {poweredBy && <div className="receipt-preview-powered"><small>Powered by</small><RasterCanvas className="receipt-preview-powered-logo" image={POWERED_BY.logo} label="SoLaLabs"/>{store.poweredByMessage && <small className="receipt-preview-powered-message">{store.poweredByMessage}</small>}{POWERED_BY.address.map(line => <small key={line}>{line}</small>)}{!store.url.includes(POWERED_BY.url) && <small>{POWERED_BY.url}</small>}</div>}
     </div>
     <figcaption>見本です（品目と金額は例）。ロゴは印字される白黒の点で表示しています。</figcaption>
   </figure>;

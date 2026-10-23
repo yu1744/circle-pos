@@ -448,7 +448,7 @@ firebase deploy --only apphosting
 - **未設定のとき**: 何も入れていなければ、レシート末尾の店舗の欄は出しません。領収書の画面には「店舗名が未設定です」と警告を出します。
 - **店舗ロゴ**: 「店舗情報」で画像（PNG・JPEG など）を選ぶと、端末の中で余白を切り詰め、幅256ドット（高さ256ドットまで）に縮めて、印刷する白黒の点（誤差拡散。`src/lib/printer/raster.ts`）にします。大きな写真でも、送るのはこの点だけなので小さく（最大約11KB）、画面のプレビューもこの点をそのまま描きます。責任者が保存すると `/api/settings/store-logo` が形と大きさを確かめて `settings/storeLogo` に保存し、操作ログ「店舗ロゴの変更」を残します。レシートプリンタは印刷する直前にこのロゴを読み、先頭に印刷します（ロゴがなければ店名を印字）。
 - **上部バーの店名**: 上部バーの左上に、店舗情報の店名を出します（`src/components/store-brand.tsx`。入れていなければ出さない）。セルフ注文・調理管理の端末でも出すため、`settings/store` はそれらの役割も読めるようにしています（Firestore のルール。`firebase deploy --only firestore:rules` が必要）。
-- **Powered by**: 「店舗情報」の「レシートの末尾に「Powered by SoLaLabs」を印字する」で、印字するかを切り替えます（既定は印字する。`settings/store.poweredBy`）。ロゴの下に SoLaLabs の住所とホームページ（solalabs.jp に載せている公開の情報）を小さく入れます（`src/lib/printer/powered-by.ts`）。
+- **Powered by**: 「店舗情報」の「レシートの末尾に「Powered by SoLaLabs」を印字する」で、印字するかを切り替えます（既定は印字する。`settings/store.poweredBy`）。ロゴの下に SoLaLabs の住所とホームページ（solalabs.jp に載せている公開の情報）を小さく入れます（`src/lib/printer/powered-by.ts`）。「Powered by のメッセージ」（`settings/store.poweredByMessage`、200文字・4行まで、改行可）に入れた文は、SoLaLabs のロゴのすぐ下に入れます（Powered by を印字しないときは入れない）。店舗の「下部のメッセージ」は販売者のことば、こちらは開発元の枠の中の文として分けています。
 - 以前の環境変数 `NEXT_PUBLIC_STORE_NAME`・`NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER`・`STORE_ADDRESS`・`STORE_URL`・`STORE_TEL` は使いません。
 
 ## クーポン
