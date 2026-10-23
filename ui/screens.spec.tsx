@@ -330,6 +330,10 @@ test("注文完了（プリンタがオンなのにつながっていない）",
   await page.getByRole("button", { name: "操作を選ぶ" }).click();
   await expect(page.getByText(/プリンタからの問い合わせがありません/)).toBeVisible();
   await page.getByRole("button", { name: "番号を伝えて注文画面に戻る" }).click();
+  // お客様が控えられるよう、呼出番号を大きく見せてから戻る。
+  const notice = page.getByRole("dialog", { name: "この番号でお呼びします" });
+  await expect(notice).toContainText("A-07");
+  await notice.getByRole("button", { name: "注文画面に戻る" }).click();
   await expect(page.locator(".product-grid")).toBeVisible();
 });
 
@@ -369,7 +373,7 @@ test("調理管理（品目の合計と遅れている伝票）", async ({ mount
 test("受付・会計（一覧の絞り込み）", async ({ mount, page }) => {
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
   const filter = page.getByRole("radiogroup", { name: "一覧の絞り込み" });
-  await expect(filter.getByRole("radio", { name: /すべて/ })).toHaveAttribute("aria-checked", "true");
+  await expect(filter.getByRole("radio", { name: /受け渡し前/ })).toHaveAttribute("aria-checked", "true");
   // 調理完了は4の倍数の番号（A-04, A-08, …）。
   await filter.getByRole("radio", { name: /受取待ち/ }).click();
   await expect(filter.getByRole("radio", { name: /受取待ち/ })).toContainText("6");
@@ -458,7 +462,11 @@ test("受付・会計（今の営業の注文だけを出す）", async ({ mount
     ...orders.slice(0, 3).map(o => ({ ...o, sessionId: "r1", fulfillmentStatus: "completed" as const, paymentStatus: "paid" as const })),
   ];
   await mount(<Shell tabbed title="受付・会計" subtitle="商品受取時のお会計" fill manual="cashier"><Cashier/></Shell>, { hooksConfig: { path: "/cashier", orders: mixed, staff, currentStaff: clerk, registerState: openState } satisfies Fixtures });
-  await expect(page.locator(".order-row")).toHaveCount(3);
+  // 受け渡しの済んだ注文は「アーカイブ」に出る。前の営業の分はそこにも出さない。
+  const archive = page.getByRole("radiogroup", { name: "一覧の絞り込み" }).getByRole("radio", { name: /アーカイブ/ });
+  await expect(archive).toContainText("3");
+  await archive.click();
+  await expect(page.locator(".order-row").first()).toBeVisible();
   await expect(page.locator(".order-row", { hasText: "A-91" })).toHaveCount(0);
 });
 test("レジ開け（前の営業の受け渡し前の注文が残っているとレジ開けできない）", async ({ mount, page }) => {
@@ -586,6 +594,8 @@ test("点検（過不足があると確認してから記録し、点検レポ�
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "点検を記録" }).click();
   await page.getByRole("button", { name: "このまま記録する" }).click();
+  // 過不足があるときは、記録する内容の確認と合わせて2回確かめる。
+  await page.getByRole("dialog", { name: "この内容で点検を記録しますか？" }).getByRole("button", { name: "これで確定する" }).click();
   const report = page.getByRole("dialog", { name: "点検レポート" });
   await expect(report.getByText("レシートプリンタで印刷しました。")).toBeVisible();
   await expect(report.locator("th", { hasText: "過不足" })).toBeVisible();

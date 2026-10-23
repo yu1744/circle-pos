@@ -10,6 +10,12 @@ import { manager, products, staff } from "./data";
 const posts = (page: Page) => page.evaluate(() => (window as unknown as { __posts?: { path: string; body: Record<string, unknown> }[] }).__posts ?? []);
 const mountMenu = (mount: (jsx: React.JSX.Element, options: { hooksConfig: Fixtures }) => Promise<unknown>, list = products, responses: Record<string, unknown> = {}) =>
   mount(<Shell tabbed fill title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products: list, staff, currentStaff: manager, responses } });
+/** 一覧はページ送りなので（スマートフォンでは1ページの件数が少ない）、その商品が出るまで「次へ」で送る。 */
+async function showProduct(page: Page, name: string) {
+  const row = page.locator(".management-product").filter({ hasText: name });
+  for (let i = 0; i < 10 && !(await row.count()); i++) await page.getByRole("button", { name: "次のページ" }).click();
+  return row;
+}
 /** 大きな写真の代わりに、細かい模様の大きな PNG をブラウザで作る（そのままでは上限を大きく超える）。 */
 const bigPng = (page: Page) => page.evaluate(async () => {
   const canvas = document.createElement("canvas"); canvas.width = 3000; canvas.height = 2000;
@@ -51,7 +57,7 @@ test("画像を選ぶと、端末で 640px 以内・上限以下に縮めて保�
 test("画像を外すときは確かめてから送る。保存前の新しい商品には画像を付けられない", async ({ mount, page }) => {
   const list = products.map(p => p.id === "p1" ? { ...p, imageUrl: "/api/product-images/p1?v=1" } : p);
   await mountMenu(mount, list, { "/api/products/p1/image": { ok: true, imageUrl: "", revision: 2 } });
-  await page.locator(".management-product").filter({ hasText: products[1].name }).click();
+  await (await showProduct(page, products[1].name)).click();
   await page.getByRole("button", { name: "画像を外す" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "外す" }).click();
   await expect(page.getByRole("status").filter({ hasText: "画像を外しました。" })).toBeVisible();
@@ -65,7 +71,7 @@ test("画像を外すときは確かめてから送る。保存前の新しい�
 test("セール価格：一覧に元の価格（斜線）とセール価格を並べ、元の価格より安い値だけを保存する", async ({ mount, page }) => {
   const list = products.map(p => p.id === "p1" ? { ...p, salePrice: 400 } : p);
   await mountMenu(mount, list);
-  const row = page.locator(".management-product").filter({ hasText: products[1].name });
+  const row = (await showProduct(page, products[1].name));
   await expect(row.locator("s")).toHaveText("元の価格 ￥500");
   await expect(row.locator("strong").last()).toContainText("￥400");
   await row.click();
@@ -79,7 +85,7 @@ test("セール価格：一覧に元の価格（斜線）とセール価格を�
   await page.getByRole("button", { name: "商品を保存" }).click();
   expect((await posts(page)).at(-1)?.body).toMatchObject({ price: 500, salePrice: 350 });
   // 空欄にするとセールをやめる（null を送って外す）。
-  await page.locator(".management-product").filter({ hasText: products[1].name }).click();
+  await (await showProduct(page, products[1].name)).click();
   await page.getByLabel("セール価格（円・空欄でなし）", { exact: true }).first().fill("");
   await page.getByRole("button", { name: "商品を保存" }).click();
   expect((await posts(page)).at(-1)?.body).toMatchObject({ price: 500, salePrice: null });
