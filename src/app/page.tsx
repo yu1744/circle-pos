@@ -29,7 +29,7 @@ export default function Home() {
             const Icon = ICONS[screen.href];
             // 端末（アカウント）はまとまりの見出しに出すので、カードには名前と内容だけを置く。
             const body = <>
-              <span className="terminal-card-head"><span className="terminal-card-icon"><Icon size={24} strokeWidth={1.7}/></span><h2>{screen.label}</h2></span>
+              <span className="terminal-card-head"><span className="terminal-card-icon"><Icon size={34} strokeWidth={1.6}/></span><h2>{screen.label}</h2></span>
               <p>{screen.text}</p>
               <small className="terminal-card-device">{screen.device}</small>
             </>;
