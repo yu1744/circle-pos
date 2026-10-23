@@ -8,6 +8,8 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  */
 export type Coupon = {
   id: string; type: "amount" | "percent"; value: number; note: string;
+  /** 率のクーポンの最大割引額（円）。0 またはなしは上限なし。金額のクーポンには使わない。 */
+  maxDiscount?: number;
   /** 最低購入金額（割引前の小計がこの額以上のときだけ使える）。0 またはなしは条件なし。 */
   minSubtotal?: number;
   /** 有効期限（日本時間の日付。その日の終わりまで使える）。 */
@@ -29,7 +31,10 @@ export const couponIssueSchema = z.object({
   validUntil: z.iso.date(),
   note: z.string().trim().max(40),
   minSubtotal: z.number().int().min(0).max(1_000_000).default(0),
-}).refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" });
+  maxDiscount: z.number().int().min(0).max(1_000_000).default(0),
+}).refine(v => v.type === "amount" || v.value <= 100, { message: "割引率は100%以下で入力してください。" })
+  // 最大割引額は率のクーポンだけに使う（金額のクーポンは額そのものが上限）。
+  .transform(v => v.type === "amount" ? { ...v, maxDiscount: 0 } : v);
 
 /** ランダムなバイト列からコードを作る（CPN-XXXX-XXXX-XXXX）。 */
 export function couponCode(bytes: Uint8Array) {
@@ -43,7 +48,18 @@ export function couponCodeFromQr(text: string) {
 }
 /** 最低購入金額の条件の文。条件がなければ空。 */
 export const couponCondition = (coupon: Pick<Coupon, "minSubtotal">) => coupon.minSubtotal ? `¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます` : "";
-export const couponLabel = (coupon: Pick<Coupon, "type" | "value">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き` : `${coupon.value}%引き`;
+export const couponLabel = (coupon: Pick<Coupon, "type" | "value" | "maxDiscount">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き`
+  : `${coupon.value}%引き${coupon.maxDiscount ? `（最大¥${coupon.maxDiscount.toLocaleString("ja-JP")}）` : ""}`;
+/**
+ * クーポンの割引額。eligible はクーポンの対象の品目の合計（対象外の商品を除いた割引前の金額）。
+ * 金額は対象の合計まで、率は1円未満を切り捨て、最大割引額があればそこまで。
+ */
+export function couponDiscount(eligible: number, coupon: Pick<Coupon, "type" | "value" | "maxDiscount">) {
+  if (eligible <= 0) return 0;
+  if (coupon.type === "amount") return Math.min(coupon.value, eligible);
+  const amount = Math.floor(eligible * coupon.value / 100);
+  return coupon.maxDiscount ? Math.min(amount, coupon.maxDiscount) : amount;
+}
 /** 有効期限の日の終わり（日本時間）。 */
 export const couponDeadline = (validUntil: string) => Date.parse(`${validUntil}T00:00:00+09:00`) + 86_400_000;
 export function couponState(coupon: Pick<Coupon, "status" | "validUntil">, now: number): "active" | "used" | "expired" {

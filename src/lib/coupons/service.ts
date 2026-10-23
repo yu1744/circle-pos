@@ -6,15 +6,15 @@ import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
-import { discountAmount, subtotalOf } from "@/lib/orders/tax";
-import { couponCode, couponCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
-import type { Order } from "@/types/order";
+import { subtotalOf } from "@/lib/orders/tax";
+import { couponCode, couponCondition, couponDiscount, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
+import type { Order, OrderItem } from "@/types/order";
 
 const coupons = () => firebaseAdmin().db.collection("coupons");
 
 /** クーポンを発行する（責任者のみ）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
 export async function issueCoupons(uid: string, input: unknown) {
-  const { staffToken, type, value, count, validUntil, note, minSubtotal } = couponIssueSchema.parse(input);
+  const { staffToken, type, value, count, validUntil, note, minSubtotal, maxDiscount } = couponIssueSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
     const staff = await requireStaff(tx, staffToken, { manager: true });
@@ -23,10 +23,10 @@ export async function issueCoupons(uid: string, input: unknown) {
     const now = Date.now();
     // 12文字・31種類（約 5×10^17 通り）なので重なることはまずないが、重なったら create が失敗して発行全体をやり直せる。
     const codes = Array.from({ length: count }, () => couponCode(randomBytes(12)));
-    for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, minSubtotal, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
-    const label = couponLabel({ type, value });
+    for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, minSubtotal, maxDiscount, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
+    const label = couponLabel({ type, value, maxDiscount });
     enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, condition: couponCondition({ minSubtotal }), codes } });
-    audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note, minSubtotal } });
+    audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note, minSubtotal, maxDiscount } });
     return { codes, printed: true };
   });
 }
@@ -72,15 +72,22 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     if (order.fulfillmentStatus !== "pending" || order.paymentStatus !== "unpaid") throw new HttpError(409, "クーポンは未会計の注文だけに使えます。");
     if ((order.discountAmount ?? 0) > 0) throw new HttpError(409, "この注文にはすでに割引があります。クーポンはほかの割引と重ねて使えません。");
     const staff = await requireStaff(tx, input.staffToken);
+    // クーポンの対象外の商品（メニュー管理で指定）は割り引かない。今の商品の設定で判断する（削除した商品は対象にする）。
+    const productIds = [...new Set(order.items.map(i => i.productId))];
+    const products = productIds.length ? await tx.getAll(...productIds.map(id => db.collection("products").doc(id))) : [];
+    const excluded = new Set(products.filter(p => p.exists && p.get("couponExcluded") === true).map(p => p.id));
     const subtotal = order.subtotal ?? subtotalOf(order.items);
     if (coupon.minSubtotal && subtotal < coupon.minSubtotal) throw new HttpError(409, `このクーポンは ¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます（この注文は ¥${subtotal.toLocaleString("ja-JP")}）。`);
-    const amount = discountAmount(subtotal, coupon);
+    const items: OrderItem[] = order.items.map(({ discountExcluded: _, ...item }) => excluded.has(item.productId) ? { ...item, discountExcluded: true } : item);
+    const eligible = subtotalOf(items.filter(i => !excluded.has(i.productId)));
+    if (eligible === 0) throw new HttpError(409, "この注文には、クーポンの対象の商品がありません（すべてクーポン対象外の商品です）。");
+    const amount = couponDiscount(eligible, coupon);
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になるため、このクーポンは使えません。");
     const now = Date.now(), label = couponLabel(coupon);
-    tx.update(orderRef, { subtotal, discountAmount: amount, discountReason: `クーポン ${label}`, discountStaffName: staff.staffName, discountedAt: now, discountedBy: uid, totalAmount: subtotal - amount, couponCode: coupon.id });
+    tx.update(orderRef, { items, subtotal, discountAmount: amount, discountReason: `クーポン ${label}`, discountStaffName: staff.staffName, discountedAt: now, discountedBy: uid, totalAmount: subtotal - amount, couponCode: coupon.id });
     tx.update(couponRef, { status: "used", usedAt: now, orderId, callNumber: order.callNumber, usedStaffName: staff.staffName, expireAt: couponExpireAt(coupon, now) });
-    audit(tx, "coupon.apply", { uid, ...staff, target: { type: "order", id: orderId, label: order.callNumber }, details: { coupon: coupon.id, discount: amount, subtotal, total: subtotal - amount } });
-    return { ok: true, label, discount: amount, totalAmount: subtotal - amount };
+    audit(tx, "coupon.apply", { uid, ...staff, target: { type: "order", id: orderId, label: order.callNumber }, details: { coupon: coupon.id, discount: amount, subtotal, eligible, total: subtotal - amount } });
+    return { ok: true, label, discount: amount, totalAmount: subtotal - amount, excluded: items.filter(i => i.discountExcluded).map(i => i.name) };
   });
 }
 

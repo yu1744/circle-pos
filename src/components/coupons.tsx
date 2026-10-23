@@ -83,18 +83,21 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
   const [validUntil, setValidUntil] = useState("");
   const [note, setNote] = useState("");
   const [minimum, setMinimum] = useState("");
+  // 率のクーポンの最大割引額（空欄は上限なし）。
+  const [maximum, setMaximum] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<number | null>(null);
   useEffect(() => setValidUntil(businessDate(new Date())), []);
   const amount = Number(value), sheets = Number(count);
-  const label = value ? couponLabel({ type, value: amount }) : "";
+  const maxDiscount = type === "percent" ? Number(maximum || 0) : 0;
+  const label = value ? couponLabel({ type, value: amount, maxDiscount }) : "";
   const valid = amount >= 1 && (type === "amount" || amount <= 100) && sheets >= 1 && sheets <= COUPON_MAX_COUNT && !!validUntil && validUntil >= businessDate(new Date());
   async function issue() {
     setConfirming(false); setBusy(true); setError(""); setResult(null);
     try {
-      const r = await post<{ codes: string[]; printed: boolean }>("/api/coupons", { action: "issue", type, value: amount, count: sheets, validUntil, note: note.trim(), minSubtotal: Number(minimum || 0), staffToken });
+      const r = await post<{ codes: string[]; printed: boolean }>("/api/coupons", { action: "issue", type, value: amount, count: sheets, validUntil, note: note.trim(), minSubtotal: Number(minimum || 0), maxDiscount, staffToken });
       setResult(r.codes.length); setValue(""); onIssued();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -105,6 +108,7 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
       <div className="segmented" role="radiogroup" aria-label="割引の種類">{(["amount", "percent"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => { setType(t); setValue(""); }}>{t === "amount" ? "金額（円）" : "率（%）"}</button>)}</div>
       <label>{type === "amount" ? "割引額（円）" : "割引率（%）"}<NumericInput label={type === "amount" ? "割引額（円）" : "割引率（%）"} value={value} onChange={setValue} maxLength={type === "amount" ? 6 : 3} autoFocus/></label>
       <label>枚数（{COUPON_MAX_COUNT}枚まで）<NumericInput label="枚数" value={count} onChange={setCount} maxLength={3}/></label>
+      {type === "percent" && <label>最大割引額（円・任意）<NumericInput label="最大割引額（円）" value={maximum} onChange={setMaximum} maxLength={7} placeholder="上限なし"/></label>}
       <label>最低購入金額（円・任意）<NumericInput label="最低購入金額（円）" value={minimum} onChange={setMinimum} maxLength={7} placeholder="条件なし"/></label>
       <label>有効期限（この日まで使える）<input type="date" value={validUntil} min={businessDate(new Date())} onChange={e => setValidUntil(e.target.value)} required/></label>
       <label>メモ（任意）<input value={note} maxLength={40} placeholder="例：2日目来場特典" onChange={e => setNote(e.target.value)}/></label>
@@ -119,6 +123,8 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
     <ConfirmDialog open={confirming} title={`${label} × ${sheets}枚を発行しますか？`} confirmLabel="発行する" busy={busy} compact onCancel={() => setConfirming(false)} onConfirm={() => void issue()}>
       <p>有効期限 {validUntil.replace(/-/g, "/")} まで{note && `（${note}）`}。1枚ごとに1回だけ使えます。</p>
       {Number(minimum) > 0 && <p>{couponCondition({ minSubtotal: Number(minimum) })}（割引前の合計で判定）。</p>}
+      {maxDiscount > 0 && <p>割引は1回につき最大 ¥{maxDiscount.toLocaleString("ja-JP")} までです。</p>}
+      <p>メニュー管理で「クーポンの対象外」にした商品は割り引きません。</p>
       <p>発行は操作ログに残ります。</p>
     </ConfirmDialog>
   </form>;
