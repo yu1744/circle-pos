@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = {
   "payment.square-no-charge": "Square決済なしで未会計に戻す",
   "payment.square-manual": "Square決済を手動で確定（アプリで直接決済）",
   "order.discount": "割引",
+  "order.edit": "注文の編集",
   "order.refund": "会計取消（現金返金）",
   "order.cancel": "注文キャンセル",
   "order.undo-ready": "調理待ちに戻す",
