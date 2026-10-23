@@ -15,7 +15,7 @@ import { DeviceSettingsManager } from "../src/components/devices";
 import { WaitStatusView } from "../src/components/wait-status";
 import { CouponManager } from "../src/components/coupons";
 import { PaymentTerminal } from "../src/components/payment-terminal";
-import { CASHIER_SCREENS } from "../src/lib/screens";
+import { CASHIER_SCREENS, TERMINAL_SCREENS } from "../src/lib/screens";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { businessDate } from "../src/lib/orders/domain";
@@ -295,10 +295,11 @@ test("注文完了（番号札を印刷できなかった）", async ({ mount, p
   await page.getByRole("button", { name: "キャンセルする" }).click();
   await expect(page.locator(".product-grid")).toBeVisible();
 });
-test("端末メニューとタブは同じ画面を同じ順番で並べる", async ({ mount, page }) => {
+test("端末メニューは端末ごとに1枚（受付・会計の画面はタブで切り替えるので1枚にまとめる）", async ({ mount, page }) => {
   await mount(<Home/>, { hooksConfig: { role: "cashier" } satisfies Fixtures });
-  const labels = await page.locator(".terminal-group").first().locator(".terminal-card h2").allTextContents();
-  expect(labels).toEqual(CASHIER_SCREENS.map(s => s.label));
+  const labels = await page.locator(".terminal-card h2").allTextContents();
+  expect(labels).toEqual(["受付・会計", ...TERMINAL_SCREENS.map(s => s.label)]);
+  for (const screen of CASHIER_SCREENS.slice(1)) await expect(page.locator(".terminal-card").first()).toContainText(screen.label);
 });
 test("使い方（画面の画像付き）", async ({ mount, page }) => {
   // 画面テストのサーバーは public を配信しないので、作った画像をそのまま返す。

@@ -11,26 +11,27 @@ const ICONS: Record<string, typeof CreditCard> = {
   "/cashier": CreditCard, "/receipts": ReceiptText, "/register": Calculator, "/menu": SlidersHorizontal, "/sales": TrendingUp, "/staff": UsersRound, "/audit": ClipboardList, "/coupons": Ticket, "/devices": Printer,
   "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/monitor": Monitor,
 };
-/** 端末ごとにまとめる。受付・会計の端末は、画面上部のタブと同じ画面を同じ順番で並べ、毎日の営業で使う画面を目立たせる。 */
-const GROUPS: { title: string; note: string; screens: Screen[] }[] = [
-  { title: "受付・会計の端末", note: "受付・会計アカウント。画面上部のタブと同じ並びです（管理の画面の変更は、多くが責任者のみ）", screens: CASHIER_SCREENS },
-  { title: "そのほかの端末", note: TERMINAL_SCREENS.map(s => `${s.label}：${s.device}`).join("／"), screens: TERMINAL_SCREENS },
-];
+/**
+ * 端末ごとに1枚。受付・会計の画面（領収書・レジ点検・精算・メニュー管理など）は、開いたあと画面上部のタブで切り替えるので、
+ * ここでは「受付・会計」の1枚にまとめる（同じものを2か所に並べない）。
+ */
+const CASHIER_ENTRY: Screen = { ...CASHIER_SCREENS[0], text: `会計と、${CASHIER_SCREENS.slice(1).map(s => s.label).join("・")}。開いたあと画面上部のタブで切り替えます`, group: "daily" };
+const SCREENS: Screen[] = [CASHIER_ENTRY, ...TERMINAL_SCREENS];
 export default function Home() {
   const session = useSession();
   // 未ログインの間はどの画面からでもログインできるため、ログイン済みのときだけ権限で絞る。
   const allowed = (role: TerminalRole) => !session.user || session.role === "admin" || session.role === role;
   return (
     <Shell manual="overview" title="端末メニュー" subtitle="端末の用途を選択">
-      {GROUPS.map(group => <section className="terminal-group" key={group.title}>
-        <h2 className="terminal-group-title">{group.title}<small>{group.note}</small></h2>
+      <section className="terminal-group">
         <div className="terminal-grid">
-          {group.screens.map(screen => {
+          {SCREENS.map(screen => {
             const Icon = ICONS[screen.href];
             // 端末（アカウント）はまとまりの見出しに出すので、カードには名前と内容だけを置く。
             const body = <>
               <span className="terminal-card-head"><span className="terminal-card-icon"><Icon size={24} strokeWidth={1.7}/></span><h2>{screen.label}</h2></span>
               <p>{screen.text}</p>
+              <small className="terminal-card-device">{screen.device}</small>
             </>;
             if (!allowed(screen.role)) return (
               <div className="terminal-card disabled" key={screen.href} aria-disabled="true">
@@ -46,7 +47,7 @@ export default function Home() {
             );
           })}
         </div>
-      </section>)}
+      </section>
       <p className="terminal-help">各画面の利用には、端末の用途に応じたスタッフログインが必要です。各画面の上部「使い方」、または<Link href="/manual">操作マニュアル</Link>で操作手順を確認できます。</p>
     </Shell>
   );

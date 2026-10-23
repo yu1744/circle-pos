@@ -93,6 +93,7 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .terminal-card.disabled .terminal-card-icon, .terminal-card.disabled p, .terminal-card.disabled .terminal-card-foot { color: #9aa4ae; }
 .terminal-card h2 { font-size: 17px; }
 .terminal-card p { color: var(--muted); font-size: 13px; }
+.terminal-card-device { margin-top: auto; color: var(--muted); font-size: 12px; }
 .terminal-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid #e4e8ed; color: var(--muted); }
 .terminal-help { margin-top: 20px; color: var(--muted); font-size: 12px; }
 
