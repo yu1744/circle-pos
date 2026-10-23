@@ -722,6 +722,12 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .coupon-excluded { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+/* Square アプリで直接決済したときの手動の確定。ふだんは畳んでおく。 */
+.square-manual { display: grid; gap: 10px; margin-top: 8px; }
+.square-manual[open] { padding: 12px; background: #fff7e5; border-left: 4px solid #c08210; }
+.square-manual summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.square-manual label:not(.checkbox) { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.square-manual p { margin: 0; font-size: 13px; }
 /* レシートと領収書のボタンを横に並べる（印刷したときの知らせは下の行に出す）。 */
 .paper-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .paper-buttons > p { flex-basis: 100%; margin: 0; }
