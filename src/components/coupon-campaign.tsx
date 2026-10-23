@@ -9,6 +9,8 @@ import { NumericInput } from "./keypad";
 import { post } from "./session";
 import { Toast } from "./toast";
 import { InfoButton } from "./manual-dialog";
+import { ConfirmDialog } from "./ui";
+import styles from "./coupon-campaign.module.css";
 
 type Draft = { enabled: boolean; minTotal: string; productIds: string[]; minQuantity: string; type: "amount" | "percent"; value: string; maxDiscount: string; minSubtotal: string; validDays: string; note: string; limit: string };
 const toDraft = (c: CouponCampaign): Draft => ({
@@ -36,15 +38,33 @@ export function CampaignPanel(props: { staffToken: string | null; allowed: boole
   const [selected, setSelected] = useState(rules[0]?.id ?? "legacy");
   const [created, setCreated] = useState<CampaignRule | null>(null);
   const campaign = created ?? rules.find(rule => rule.id === selected) ?? rules[0] ?? { ...DEFAULT_CAMPAIGN, id: "legacy", name: "条件1" };
+  const [deleting, setDeleting] = useState(false), [removing, setRemoving] = useState(false), [removeError, setRemoveError] = useState("");
+  const canEdit = props.online && props.allowed && !!props.staffToken;
+  const saveRules = (next: CampaignRule[], resetIssuedIds: string[] = []) => post("/api/coupons/campaign", { staffToken: props.staffToken, rules: next.map(rule => ({ id: rule.id, name: rule.name, campaign: campaignSettingsSchema.parse({ enabled: rule.enabled, minTotal: rule.minTotal, productIds: rule.productIds, minQuantity: rule.minQuantity, coupon: rule.coupon, limit: rule.limit }) })), resetIssuedIds });
   const save = async (settings: CampaignSettings, resetIssued: boolean, name: string) => {
     const next = rules.some(rule => rule.id === campaign.id) ? rules.map(rule => rule.id === campaign.id ? { ...settings, id: rule.id, name, issued: rule.issued } : rule) : [...rules, { ...settings, id: campaign.id, name, issued: campaign.issued }];
-    await post("/api/coupons/campaign", { staffToken: props.staffToken, rules: next.map(rule => ({ id: rule.id, name: rule.name, campaign: campaignSettingsSchema.parse({ enabled: rule.enabled, minTotal: rule.minTotal, productIds: rule.productIds, minQuantity: rule.minQuantity, coupon: rule.coupon, limit: rule.limit }) })), resetIssuedIds: resetIssued ? [campaign.id] : [] });
+    await saveRules(next, resetIssued ? [campaign.id] : []);
     setOptimistic(next); setCreated(null); setSelected(campaign.id);
   };
-  return <div className="campaign-editor"><div className="campaign-rule-toolbar">
+  // 保存済みの条件を消す（その条件では発券しなくなる。発券済みのクーポンは別に保存しているので、そのまま使える）。
+  const remove = async () => {
+    const next = rules.filter(rule => rule.id !== campaign.id);
+    setRemoving(true); setRemoveError("");
+    try { await saveRules(next); setOptimistic(next); setSelected(next[0]?.id ?? "legacy"); setDeleting(false); }
+    catch (e) { setRemoveError((e as Error).message); }
+    finally { setRemoving(false); }
+  };
+  const isSaved = rules.some(rule => rule.id === campaign.id);
+  return <div className={`campaign-editor ${styles.editor}`}><div className="campaign-rule-toolbar">
     <label>編集する発券条件<select value={campaign.id} onChange={event => { setCreated(null); setSelected(event.target.value); }}>{rules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}{created && <option value={created.id}>{created.name}（未保存）</option>}</select></label>
     <button type="button" className="secondary" disabled={!props.online || !props.allowed || !props.staffToken || rules.length >= 10 || !!created} onClick={() => setCreated({ ...DEFAULT_CAMPAIGN, id: crypto.randomUUID(), name: `条件${rules.length + 1}` })}>条件を追加</button>
-  </div><p className="fine-print">条件ごとに別のクーポンを設定できます。複数の条件を満たす注文には、該当する券をそれぞれ1枚ずつ発券します（最大10条件）。</p><CampaignRuleForm key={campaign.id} {...props} campaign={campaign} onSave={save}/></div>;
+    {created ? <button type="button" className="secondary" onClick={() => setCreated(null)}>追加をやめる</button>
+      : isSaved && <button type="button" className="secondary" disabled={!canEdit} onClick={() => { setRemoveError(""); setDeleting(true); }}>この条件を削除</button>}
+  </div><p className={`fine-print ${styles.note}`}>条件ごとに別のクーポンを設定できます。複数の条件を満たす注文には、該当する券をそれぞれ1枚ずつ発券します（最大10条件）。</p><CampaignRuleForm key={campaign.id} {...props} campaign={campaign} onSave={save}/>
+    <ConfirmDialog open={deleting} title={`「${campaign.name}」を削除しますか？`} confirmLabel="削除する" busy={removing} compact onConfirm={() => void remove()} onCancel={() => setDeleting(false)}>
+      <p>この条件ではクーポンを発券しなくなります。すでに発券したクーポンは、そのまま使えます。</p>
+      {removeError && <p className="alert" role="alert">{removeError}</p>}
+    </ConfirmDialog></div>;
 }
 
 function CampaignRuleForm({ staffToken, allowed, online, campaign, onSave }: { staffToken: string | null; allowed: boolean; online: boolean; campaign: CampaignRule; onSave: (settings: CampaignSettings, reset: boolean, name: string) => Promise<void> }) {

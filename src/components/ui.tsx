@@ -2,7 +2,7 @@
 import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
-import { CircleHelp, LayoutGrid, LogOut, Printer, QrCode, WifiOff, X } from "lucide-react";
+import { CircleHelp, LayoutGrid, LogIn, LogOut, Printer, QrCode, WifiOff, X } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
@@ -11,7 +11,7 @@ import { printerState } from "@/lib/printer/epson";
 import { KeypadProvider } from "./keypad";
 import type { ManualKey } from "@/lib/manual";
 import { ManualDialog, ManualProvider, type ManualTarget } from "./manual-dialog";
-import { firebaseClient } from "@/lib/firebase/client";
+import { firebaseClient, firebaseConfigured } from "@/lib/firebase/client";
 import { StaffExit } from "./staff-exit";
 import { StoreBrand } from "./store-brand";
 import { Toast } from "./toast";
@@ -19,7 +19,7 @@ import { EnvironmentBadge } from "./environment-badge";
 import { CustomerAlertNotices } from "./customer-alert-notices";
 import { SoundStatus } from "./sound-status";
 import { ReloadButton } from "./reload-button";
-import { useSession } from "./session";
+import { LoginForm, useSession } from "./session";
 
 export const yen = (amount: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(amount);
 export function Clock() {
@@ -68,11 +68,22 @@ function DeviceStatusBadges() {
     <span className={`device-badge ${settings.qrReader ? "info" : "off"}`}><QrCode size={15}/><span>QR </span>{!settings.qrReader ? "オフ" : scan ? `${clockTime(scan.at)} 読取` : "未読取"}</span>
   </a>;
 }
-/** 誤操作を防ぐため、ログアウトは必ず確認をはさむ。未ログインの画面には出さない。 */
+/**
+ * 誤操作を防ぐため、ログアウトは必ず確認をはさむ。ログインしていないときは代わりに「ログイン」を出し、
+ * 端末メニューのままその場でログインできるようにする（ログインすると、この部品がログアウトのボタンに変わって画面が閉じる）。
+ */
 function SignOut() {
   const session = useSession();
   const [confirming, setConfirming] = useState(false);
-  if (!session.user) return null;
+  const [signingIn, setSigningIn] = useState(false);
+  if (session.loading || !firebaseConfigured) return null;
+  if (!session.user) return <>
+    <button type="button" className="topbar-action" aria-label="ログイン" onClick={() => setSigningIn(true)}><LogIn size={18}/><span>ログイン</span></button>
+    <Dialog open={signingIn} title="スタッフログイン" onClose={() => setSigningIn(false)}>
+      <p>運営スタッフが、この端末で使うアカウントでログインしてください。</p>
+      <LoginForm/>
+    </Dialog>
+  </>;
   return <>
     <button type="button" className="topbar-action" aria-label="ログアウト" onClick={() => setConfirming(true)}><LogOut size={18}/><span>ログアウト</span></button>
     <ConfirmDialog open={confirming} title="ログアウトしますか？" confirmLabel="ログアウト" compact

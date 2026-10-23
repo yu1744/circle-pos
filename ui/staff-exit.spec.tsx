@@ -74,3 +74,13 @@ test("ダイアログの入力欄のフォーカスの枠が、左右の端で�
   // 枠は太さ3px・3px 外側に描くので、両側に 6px 以上の余白が要る。
   expect(room.left).toBeGreaterThanOrEqual(6);
 });
+
+test("ログアウトしたスタッフの画面（端末メニューなど）は、ログアウトの代わりに「ログイン」を出し、その場でログインできる", async ({ mount, page }) => {
+  await mount(<Shell title="端末メニュー" subtitle=""><p>画面内容</p></Shell>, { hooksConfig: { role: null } satisfies Fixtures });
+  await expect(page.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
+  await page.getByRole("button", { name: "ログイン" }).click();
+  const dialog = page.getByRole("dialog", { name: "スタッフログイン" });
+  await expect(dialog.getByLabel("メールアドレス")).toBeVisible();
+  await expect(dialog.getByLabel("パスワード")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "この端末で利用する" })).toBeVisible();
+});

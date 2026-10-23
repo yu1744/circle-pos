@@ -17,3 +17,11 @@ export async function post<T>(path: string, body?: unknown): Promise<T> {
   return (response ?? { ok: true }) as T;
 }
 export function RoleGate({ children }: { children: ReactNode }) { return <>{children}</>; }
+/** ログインの入力欄（UI テストでは送らない）。 */
+export function LoginForm() {
+  return <form onSubmit={event => event.preventDefault()}>
+    <label>メールアドレス<input name="email" type="email" required/></label>
+    <label>パスワード<input name="password" type="password" required/></label>
+    <button type="submit">この端末で利用する</button>
+  </form>;
+}

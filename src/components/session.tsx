@@ -46,10 +46,17 @@ export function RoleGate({ role, children }: { role: TerminalRole; children: Rea
   return <>{children}</>;
 }
 function Login({ role }: { role: Role }) {
+  return <div className="setup-card"><div className="brand-icon"><LogIn/></div><p className="eyebrow">端末ログイン / {role}</p><h1>スタッフログイン</h1><p>運営スタッフが端末の利用を開始してください。</p>
+    <LoginForm/>
+    {/* お客様向け画面は端末メニューへのリンクを出さないため、ログアウト後の戻り口をここに置く。 */}
+    <a href="/">画面一覧へ</a>
+  </div>;
+}
+/** 端末アカウントのメールアドレスとパスワードでログインする。どの役割かはアカウントの設定で決まる。 */
+export function LoginForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  return <div className="setup-card"><div className="brand-icon"><LogIn/></div><p className="eyebrow">端末ログイン / {role}</p><h1>スタッフログイン</h1><p>運営スタッフが端末の利用を開始してください。</p>
-    <form onSubmit={async event => {
+  return <form onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError("");
       const data = new FormData(event.currentTarget);
       try { await signInWithEmailAndPassword(firebaseClient().auth, String(data.get("email")), String(data.get("password"))); }
@@ -60,8 +67,5 @@ function Login({ role }: { role: Role }) {
       <label>パスワード<input name="password" type="password" autoComplete="current-password" required/></label>
       {error && <p className="alert" role="alert">{error}</p>}
       <button disabled={busy} type="submit">{busy ? "ログイン中…" : "この端末で利用する"}</button>
-    </form>
-    {/* お客様向け画面は端末メニューへのリンクを出さないため、ログアウト後の戻り口をここに置く。 */}
-    <a href="/">画面一覧へ</a>
-  </div>;
+    </form>;
 }

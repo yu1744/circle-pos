@@ -5,6 +5,7 @@ import { MenuManager } from "../src/components/menu-manager";
 import { StaffExit } from "../src/components/staff-exit";
 import { TicketTrouble } from "../src/components/kiosk-ticket";
 import { CampaignPanel } from "../src/components/coupon-campaign";
+import { DEFAULT_CAMPAIGN } from "../src/lib/coupons/campaign";
 import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
 import { SurveyForm } from "../src/components/survey";
 import { SurveyInvitation } from "../src/components/survey";
@@ -76,6 +77,25 @@ test("発券条件を追加して別のクーポンを設定できる", async ({
   await page.getByRole("button", { name: "購入時の発券の設定を保存" }).click();
   const posts = await page.evaluate(() => (window as unknown as { __posts: { path: string; body: { rules?: { name: string; campaign: { coupon: { value: number } } }[] } }[] }).__posts);
   expect(posts.find(post => post.path === "/api/coupons/campaign")?.body.rules?.at(-1)).toMatchObject({ name: "クレープ2個で次回200円引き", campaign: { coupon: { value: 200 } } });
+});
+test("発券条件を削除でき、追加して保存していない条件は取り消せる。条件の行は設定のフォームと同じ幅", async ({ mount, page }) => {
+  const rule = (id: string, name: string) => ({ ...DEFAULT_CAMPAIGN, enabled: true, minQuantity: 2, productIds: [product.id], id, name, issued: 0 });
+  await mount(<Shell title="クーポン" subtitle=""><CampaignPanel staffToken={manager.token} allowed online/></Shell>, { hooksConfig: { products: [product], campaign: { rules: [rule("r1", "条件1"), rule("r2", "条件2")] } } satisfies Fixtures });
+  await page.getByRole("button", { name: "条件を追加" }).click();
+  await expect(page.getByRole("button", { name: "この条件を削除" })).toHaveCount(0);
+  await page.getByRole("button", { name: "追加をやめる" }).click();
+  await expect(page.getByLabel("編集する発券条件")).toHaveValue("r1");
+  await page.getByLabel("編集する発券条件").selectOption("r2");
+  await page.getByRole("button", { name: "この条件を削除" }).click();
+  const dialog = page.getByRole("dialog", { name: "「条件2」を削除しますか？" });
+  await expect(dialog).toContainText("すでに発券したクーポンは、そのまま使えます");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog).toBeHidden();
+  const posts = await page.evaluate(() => (window as unknown as { __posts: { path: string; body: { rules?: { id: string }[] } }[] }).__posts);
+  expect(posts.filter(post => post.path === "/api/coupons/campaign").at(-1)?.body.rules?.map(r => r.id)).toEqual(["r1"]);
+  await expect(page.getByLabel("編集する発券条件").locator("option")).toHaveCount(1);
+  const [toolbar, form] = await Promise.all([page.locator(".campaign-rule-toolbar").boundingBox(), page.locator(".campaign-panel").boundingBox()]);
+  if (page.viewportSize()!.width > 1000) expect(Math.abs(toolbar!.width - form!.width), "条件の行と設定のフォームの幅がそろう").toBeLessThan(2);
 });
 test("アンケートを送信し、同じ番号札では回答済みを表示する", async ({ mount, page }) => {
   let payload: Record<string, unknown> | null = null;
