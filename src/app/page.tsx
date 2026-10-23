@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, Printer, ReceiptText, ShoppingBag, SlidersHorizontal, Smartphone, Store, Ticket, TrendingUp, UsersRound } from "lucide-react";
+import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, MonitorSmartphone, Printer, ReceiptText, ShoppingBag, SlidersHorizontal, Smartphone, Store, Ticket, TrendingUp, UsersRound } from "lucide-react";
 import { Shell } from "@/components/ui";
 import { useSession } from "@/components/session";
 import { CASHIER_SCREENS, TERMINAL_SCREENS, type Screen } from "@/lib/screens";
@@ -9,7 +9,7 @@ import type { TerminalRole } from "@/types/order";
 
 const ICONS: Record<string, typeof CreditCard> = {
   "/cashier": CreditCard, "/receipts": ReceiptText, "/register": Calculator, "/menu": SlidersHorizontal, "/sales": TrendingUp, "/staff": UsersRound, "/audit": ClipboardList, "/coupons": Ticket, "/store": Store, "/devices": Printer,
-  "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/monitor": Monitor,
+  "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/customer-display": MonitorSmartphone, "/monitor": Monitor,
 };
 /**
  * 端末ごとに1枚。受付・会計の画面（領収書・レジ点検・精算・メニュー管理など）は、開いたあと画面上部のタブで切り替えるので、

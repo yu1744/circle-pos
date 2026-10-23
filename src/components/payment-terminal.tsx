@@ -72,7 +72,7 @@ export function PaymentTerminal() {
 }
 
 /** 待機中に画面が消えないようにする。画面を開き直したら取り直す。 */
-function useWakeLock() {
+export function useWakeLock() {
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
     const request = async () => {

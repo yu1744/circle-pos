@@ -61,6 +61,12 @@ service cloud.firestore {
       allow read: if roleIn(['cashier']);
       allow write: if false;
     }
+    // お客様表示に出す、受付・会計で選んでいる注文（呼出番号・品目・金額・お預かり・お釣りだけ）。
+    // 表示の端末は受付・会計アカウントでログインする（決済待機と同じ）。書き込みはサーバー経由。
+    match /customerDisplays/{id} {
+      allow read: if roleIn(['cashier']);
+      allow write: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
