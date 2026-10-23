@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
-import { soldOut } from "@/lib/products/domain";
+import { soldOut, unitPrice } from "@/lib/products/domain";
 import { MAX_QUANTITY } from "@/lib/orders/edit";
 import type { Order } from "@/types/order";
 import { post } from "./session";
@@ -47,8 +47,8 @@ export function OrderEditDialog({ order, open, staffToken, enabled, onClose, onS
       <b className={styles.amount}>{yen(l.price * l.quantity)}</b>
       <button type="button" className={`secondary ${styles.remove}`} aria-label={`${l.name}を消す`} disabled={lines.length <= 1} onClick={() => remove(l.productId)}><Trash2 size={18}/></button>
     </li>)}</ul>
-    {addable.length > 0 && <label className={styles.add}>商品を足す<select value="" onChange={e => { const p = products.data.find(x => x.id === e.target.value); if (p) setLines(list => [...list, { productId: p.id, name: p.name, price: p.price, quantity: 1 }]); }}>
-      <option value="">選んでください</option>{addable.map(p => <option key={p.id} value={p.id}>{p.name}（{yen(p.price)}）</option>)}
+    {addable.length > 0 && <label className={styles.add}>商品を足す<select value="" onChange={e => { const p = products.data.find(x => x.id === e.target.value); if (p) setLines(list => [...list, { productId: p.id, name: p.name, price: unitPrice(p), quantity: 1 }]); }}>
+      <option value="">選んでください</option>{addable.map(p => <option key={p.id} value={p.id}>{p.name}（{yen(unitPrice(p))}）</option>)}
     </select></label>}
     <p className={styles.total}>変更後の合計 <b>{yen(total)}</b>{total !== order.totalAmount && <small>（いま {yen(order.totalAmount)}）</small>}</p>
     {(order.discountAmount ?? 0) > 0 && <p className="button-reason">変更すると、割引・クーポン（{order.discountReason || "割引"}）は外れます。クーポンの券は未使用に戻ります。必要なら、もう一度付けてください。</p>}
