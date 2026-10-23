@@ -26,3 +26,17 @@ test("データ取得完了で消え、取得失敗はエラー表示になる",
   await expect(page.getByRole("alert")).toContainText("通信できません");
   await expect(page.locator('[aria-hidden="true"]')).toHaveCount(0);
 });
+
+
+test("オーバーレイが親の変形に影響されず画面を覆い、元の配置を動かさない", async ({ mount, page }) => {
+  const component = await mount(<div style={{ transform: "translateY(20px)", height: 300, overflow: "hidden" }}><div data-testid="content" style={{ height: 200 }}>注文一覧</div></div>);
+  const before = await page.getByTestId("content").boundingBox();
+  await component.update(<div style={{ transform: "translateY(20px)", height: 300, overflow: "hidden" }}><LoadingIndicator description="注文データを読み込んでいます…"/><div data-testid="content" style={{ height: 200 }}>注文一覧</div></div>);
+  const status = page.getByRole("status");
+  await expect(status).toBeVisible();
+  expect(await page.getByTestId("content").boundingBox()).toEqual(before);
+  const bounds = await status.boundingBox();
+  expect(bounds).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
+  await expect(status).toHaveCSS("position", "fixed");
+  await page.screenshot({ path: test.info().outputPath("loading-overlay.png") });
+});
