@@ -595,6 +595,12 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .receipt-preview-store { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .receipt-preview-store b { font-size: 14px; }
 .receipt-preview-powered { display: grid; justify-items: center; gap: 2px; color: var(--muted); }
+.receipt-preview-powered-message { color: var(--ink); text-align: center; white-space: pre-line; }
+/* 店舗情報の Powered by のメッセージ：横幅いっぱい、改行できる入力欄。 */
+.store-fields .store-powered-by-message { grid-column: 1 / -1; }
+.store-powered-by-message textarea { width: 100%; min-height: 72px; padding: 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); background: white; font: inherit; resize: vertical; }
+.store-powered-by-message textarea:disabled { background: #f3f5f7; color: var(--muted); }
+.store-powered-by-message small { color: var(--muted); font-weight: 400; }
 .receipt-preview-powered-logo { width: 39%; image-rendering: pixelated; }
 @media (max-width: 900px) { .store-layout { grid-template-columns: 1fr; } .store-preview-panel { position: static; } }
 .store-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }

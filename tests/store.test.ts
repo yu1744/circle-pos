@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { POWERED_BY } from "../src/lib/printer/powered-by";
 import { EMPTY_STORE, storeFieldsSchema, storeSettingsOf, storeSettingsSchema } from "../src/lib/store/domain";
 import { jobXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
 
-const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", poweredBy: true };
+const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", poweredBy: true, poweredByMessage: "" };
 
 test("店舗の情報の入力：空欄でもよく、URL は https、電話は数字とハイフン、登録番号は T と13桁", () => {
   assert.deepEqual(storeFieldsSchema.parse({ ...store, address: ["", "見本ビル2F", ""] }).address, ["見本ビル2F"], "空の行は詰める");
@@ -16,7 +17,7 @@ test("店舗の情報の入力：空欄でもよく、URL は https、電話は�
 
 test("Firestore の値の読み取り：ないときは空、形の違う値は捨てる", () => {
   assert.deepEqual(storeSettingsOf(undefined), EMPTY_STORE);
-  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true });
+  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true, poweredByMessage: "" });
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {
@@ -48,4 +49,13 @@ test("「Powered by SoLaLabs」は既定で印字し、印字しない設定に�
   assert.equal(old.email, "", "担当・メールを足す前の形でも保存できる");
   assert.equal(old.contact, "");
   assert.equal(old.seller, "", "販売者名を足す前の形でも保存できる");
+  assert.equal(old.poweredByMessage, "", "Powered by のメッセージを足す前の形でも保存できる");
+});
+
+test("Powered by のメッセージは、改行を残して4行・200文字まで。SoLaLabs のロゴのすぐ下に印字する", () => {
+  assert.equal(storeFieldsSchema.parse({ ...store, poweredByMessage: "  開発のご依頼は\r\n想空Labsへ  " }).poweredByMessage, "開発のご依頼は\n想空Labsへ");
+  for (const bad of ["あ".repeat(201), "1\n2\n3\n4\n5", "ベル\x07"]) assert.equal(storeFieldsSchema.safeParse({ ...store, poweredByMessage: bad }).success, false, JSON.stringify(bad));
+  const xml = jobXml({ kind: "test", data: { storeName: "", requestedAt: 0 } }, { columns: 48, poweredBy: { ...POWERED_BY, message: "開発のご依頼は想空Labsへ" } });
+  assert.ok(xml.indexOf("Powered by") < xml.indexOf("開発のご依頼は想空Labsへ") && xml.indexOf("開発のご依頼は想空Labsへ") < xml.indexOf(POWERED_BY.address[0]), "ロゴの下・住所の上");
+  assert.ok(!jobXml({ kind: "test", data: { storeName: "", requestedAt: 0 } }, { columns: 48, poweredBy: POWERED_BY }).includes("開発のご依頼"), "空なら何も足さない");
 });

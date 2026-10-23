@@ -8,9 +8,12 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  * name は店舗の名前（模擬店の名前など）、seller は販売者の名前（運営する団体・会社の名前。任意）。
  * contact は問い合わせの担当（名前・係など）、email は問い合わせ先のメールアドレス。どちらも任意。
  */
-/** poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。 */
-export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean };
-export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true };
+/**
+ * poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。
+ * poweredByMessage は、その Powered by の枠の中（SoLaLabs のロゴの下）に入れる自由な文（任意）。Powered by を印字しないときは出さない。
+ */
+export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean; poweredByMessage: string };
+export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true, poweredByMessage: "" };
 /** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
 export const STORE_ADDRESS_LINES = 3;
 const line = (max: number) => z.string().trim().max(max);
@@ -27,6 +30,10 @@ export const storeFieldsSchema = z.object({
   contact: line(40).default(""),
   registrationNumber: z.union([z.literal(""), z.string().regex(/^T\d{13}$/, "登録番号は T と13桁の数字です。")]),
   poweredBy: z.boolean().default(true),
+  // 改行はそのまま印字する。紙の末尾に小さく入れるので、長さと行数を抑え、印字できない制御文字は断る。
+  poweredByMessage: z.string().transform(value => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(200, "Powered by のメッセージは200文字以内で入力してください。")
+    .refine(value => value.split("\n").length <= 4, "Powered by のメッセージは4行以内で入力してください。")
+    .refine(value => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value), "印字できない制御文字が含まれています。")).default(""),
 }).strict();
 /** 保存の入力（担当者のトークン付き）。 */
 export const storeSettingsSchema = storeFieldsSchema.extend({ staffToken: staffTokenSchema }).strict();
@@ -38,6 +45,6 @@ export function storeSettingsOf(data: Record<string, unknown> | undefined): Stor
     name: text(data?.name), seller: text(data?.seller),
     address: Array.isArray(data?.address) ? data.address.filter((value): value is string => typeof value === "string" && value !== "").slice(0, STORE_ADDRESS_LINES) : [],
     url: text(data?.url), tel: text(data?.tel), email: text(data?.email), contact: text(data?.contact), registrationNumber: text(data?.registrationNumber),
-    poweredBy: data?.poweredBy !== false,
+    poweredBy: data?.poweredBy !== false, poweredByMessage: text(data?.poweredByMessage),
   };
 }

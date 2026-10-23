@@ -5,7 +5,7 @@ import { useStoreSettings } from "@/hooks/use-store";
 import { STORE_ADDRESS_LINES, storeFieldsSchema } from "@/lib/store/domain";
 import { post } from "./session";
 
-type Form = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean };
+type Form = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean; poweredByMessage: string };
 const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LINES }, (_, i) => lines[i] ?? "");
 
 /**
@@ -16,13 +16,13 @@ export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { 
   const store = useStoreSettings();
   const canEdit = online && !!staffToken && allowed && !store.loading;
   const reason = !staffToken ? "担当者を設定すると変えられます。" : !allowed ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
-  const [form, setForm] = useState<Form>({ name: "", seller: "", address: blankAddress([]), url: "", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true });
+  const [form, setForm] = useState<Form>({ name: "", seller: "", address: blankAddress([]), url: "", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true, poweredByMessage: "" });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const guard = useRef(false);
   // 入力していない間は、ほかの端末で変えた内容に追従する。
-  useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, seller: store.seller, address: blankAddress(store.address), url: store.url, tel: store.tel, email: store.email, contact: store.contact, registrationNumber: store.registrationNumber, poweredBy: store.poweredBy }); },
-    [store.loading, store.name, store.seller, store.address, store.url, store.tel, store.email, store.contact, store.registrationNumber, store.poweredBy, dirty]);
+  useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, seller: store.seller, address: blankAddress(store.address), url: store.url, tel: store.tel, email: store.email, contact: store.contact, registrationNumber: store.registrationNumber, poweredBy: store.poweredBy, poweredByMessage: store.poweredByMessage }); },
+    [store.loading, store.name, store.seller, store.address, store.url, store.tel, store.email, store.contact, store.registrationNumber, store.poweredBy, store.poweredByMessage, dirty]);
   // 入力中の内容を、レシートの見本に映す。
   useEffect(() => { onChange?.(form); }, [form, onChange]);
   const set = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setDirty(true); setMessage(""); };
@@ -49,6 +49,7 @@ export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { 
       <label>担当（任意）<input value={form.contact} maxLength={40} onChange={e => set({ contact: e.target.value })} placeholder="例：模擬店係 山田"/></label>
       <label>登録番号（登録事業者のみ・任意）<input value={form.registrationNumber} maxLength={14} onChange={e => set({ registrationNumber: e.target.value.trim().toUpperCase() })} placeholder="T と13桁の数字"/></label>
       <label className="checkbox store-powered-by"><input type="checkbox" checked={form.poweredBy} onChange={e => set({ poweredBy: e.target.checked })}/>レシートの末尾に「Powered by SoLaLabs」を印字する</label>
+      <label className="store-powered-by-message">Powered by のメッセージ（任意・SoLaLabs のロゴの下に印字）<textarea value={form.poweredByMessage} maxLength={200} rows={3} disabled={!form.poweredBy} onChange={e => set({ poweredByMessage: e.target.value })} placeholder={"例：システム開発のご依頼は想空Labsへ"}/><small>200文字・4行まで。「Powered by SoLaLabs」を印字するときだけ入ります。</small></label>
     </fieldset>
     {problem && dirty && <p className="button-reason">{problem}</p>}
     {!canEdit && reason && <p className="button-reason">{reason}</p>}

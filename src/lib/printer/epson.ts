@@ -84,7 +84,7 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
  * poweredBy は末尾に小さく入れる「Powered by」とシステムの提供元（SoLaLabs）のロゴ・URL。
  * payments は番号札に出すお支払い方法のロゴ（Square で使えるカード・電子マネー）。80mm 紙の幅いっぱいの画像なので、58mm の設定では出さない。
  */
-export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; address: string[]; url: string } | null; store?: StoreInfo | null };
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; address: string[]; url: string; message?: string } | null; store?: StoreInfo | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
 export function logoKeyOf(value: string | undefined): [number, number] | null {
@@ -156,6 +156,8 @@ function writer(options: PrintOptions = {}) {
       feed(); align("center");
       raw('<text font="font_b"/>'); text("Powered by");
       image(options.poweredBy.logo);
+      // 店舗情報で入れた Powered by のメッセージは、ロゴのすぐ下に入れる（SoLaLabs の枠の中の文として）。
+      if (options.poweredBy.message) text(options.poweredBy.message);
       for (const line of options.poweredBy.address) text(line);
       // 店舗の URL と同じなら、すぐ上に出ているので省く。
       if (!options.store?.url.includes(options.poweredBy.url)) text(options.poweredBy.url);
