@@ -18,5 +18,12 @@ export type Fixtures = {
   responses?: Record<string, unknown>;
 };
 let current: Fixtures = {};
+let version = 0;
+const listeners = new Set<() => void>();
 export const setFixtures = (value: Fixtures) => { current = value; };
 export const fixtures = () => current;
+/** 表示中にデータを変える（リアルタイム更新の代わり）。テストからは window.__updateFixtures({ calls }) で呼ぶ。 */
+export function updateFixtures(patch: Partial<Fixtures>) { current = { ...current, ...patch }; version++; listeners.forEach(listener => listener()); }
+export const subscribeFixtures = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const fixturesVersion = () => version;
+if (typeof window !== "undefined") (window as unknown as { __updateFixtures: typeof updateFixtures }).__updateFixtures = updateFixtures;

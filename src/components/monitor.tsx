@@ -7,7 +7,8 @@ import { LiveStatus } from "./ui";
 import type { Call } from "@/types/order";
 
 const PAGE_INTERVAL = 8_000;
-// 点滅そのものはCSSが8回で止まる。この時間は強調の状態を片付けるためのもの。
+// 点滅（カードと画面の外周）はCSSが1.2秒×8回（9.6秒）で止まる。この時間は強調の状態を片付けるためのもので、
+// 強調している間はその番号のページから切り替えない（点滅の途中で番号が画面から消えないように）。
 const HIGHLIGHT_INTERVAL = 12_000;
 const CARD_GAP = 12;
 // 調理中は件数を見せたいので小さく詰め、お呼び出し中は遠くから読めるように大きく取る。
@@ -30,6 +31,8 @@ export function PickupMonitor() {
   const timers = useRef<number[]>([]);
   const [announced, setAnnounced] = useState("");
   const [highlighted, setHighlighted] = useState<string[]>([]);
+  // 画面の外周の点滅。番号が出るたびに数え直し、点滅を最初からやり直す。
+  const [alerts, setAlerts] = useState(0);
   useEffect(() => () => timers.current.forEach(window.clearTimeout), []);
   const waiting = useMemo(() => live.data.filter(call => call.status !== "ready"), [live.data]);
   const ready = useMemo(() => live.data.filter(call => call.status === "ready").sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0)), [live.data]);
@@ -46,6 +49,7 @@ export function PickupMonitor() {
     if (sound) playSound("chime");
     const ids = added.map(call => call.id);
     setHighlighted(current => [...current, ...ids]);
+    setAlerts(value => value + 1);
     const timer = window.setTimeout(() => {
       setHighlighted(current => current.filter(id => !ids.includes(id)));
       timers.current = timers.current.filter(pending => pending !== timer);
@@ -64,6 +68,8 @@ export function PickupMonitor() {
       <CallSection tone="waiting" title="ただいま調理中" note="できあがり次第お呼び出しします" blank="ただいま調理待ちの番号はありません。" calls={waiting}/>
       <CallSection tone="ready" title="お呼び出し中" note="お受け取りください" blank="できあがりましたら、こちらに番号を表示します。" calls={ready} highlighted={highlighted}/>
     </div>
+    {/* カードの反転だけでは気づきにくいので、新しい番号が出ている間は画面の外周も黄色で点滅させる。 */}
+    {highlighted.length > 0 && <div className="monitor-alert" key={alerts} aria-hidden="true"/>}
     <p className="visually-hidden" role="status">{announced && `お呼出番号 ${announced} のお客様、窓口までお越しください。`}</p>
   </>;
 }
@@ -96,11 +102,14 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
   const rows = pageCount > 1 ? fit.rows : Math.max(1, Math.ceil(Math.max(1, calls.length) / columns));
   const current = Math.min(page, pageCount - 1);
   const visible = calls.slice(current * capacity, current * capacity + capacity);
+  // 新しい番号を強調している間は、そのページに留める（強調が終わってから、また自動で切り替える）。
+  const holding = highlighted.some(id => calls.some(call => call.id === id));
   useEffect(() => {
     if (pageCount < 2) { setPage(0); return; }
+    if (holding) return;
     const timer = setInterval(() => setPage(value => (value + 1) % pageCount), PAGE_INTERVAL);
     return () => clearInterval(timer);
-  }, [pageCount]);
+  }, [pageCount, holding]);
   // 増えた番号が必ず画面に出ているよう、その番号のあるページへ移す。
   useEffect(() => {
     const previous = known.current;
@@ -112,7 +121,7 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
   return <section className={`call-section ${tone}`}>
     <header className="call-section-head">
       <h2>{title}<span className="call-count">{calls.length}</span></h2>
-      {pageCount > 1 ? <span className="monitor-paging">{current + 1} / {pageCount} ページ<small>自動で切り替わります</small></span> : <span className="call-section-note">{note}</span>}
+      {pageCount > 1 ? <span className="monitor-paging">{current + 1} / {pageCount} ページ<small>{holding ? "新しい番号を表示中" : "自動で切り替わります"}</small></span> : <span className="call-section-note">{note}</span>}
     </header>
     <div className="call-area" ref={area}>
       {calls.length
