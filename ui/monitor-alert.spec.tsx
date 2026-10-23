@@ -40,6 +40,9 @@ test("新しい番号が出たら外周を黄色で点滅させ、点滅が終�
   await expect(page.locator(".monitor-alert")).toHaveCount(0);
   await expect(paging(page)).toContainText("自動で切り替わります");
   await page.clock.runFor(8_500);
+  // 次のページへ連続スクロールし、完了してから前ページを片付ける。
+  await expect(page.locator(".call-section.ready .call-page-outgoing")).toHaveCount(1);
+  await page.locator(".call-section.ready .call-grid").evaluateAll(grids => grids.forEach(grid => grid.getAnimations().forEach(animation => animation.finish())));
   await expect(page.locator(".call-card", { hasText: "A-61" })).toHaveCount(0);
 });
 

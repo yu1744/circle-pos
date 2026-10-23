@@ -1,8 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "../src/lib/orders/domain";
+import { assertAction, businessDate, callNumber, cartSchema, initialKitchenState, priceCart } from "../src/lib/orders/domain";
 
 const products = [{ id: "yakisoba", name: "焼きそば", price: 400, isAvailable: true, sortOrder: 1 }];
+test("調理なしだけの注文は受け渡し可能にし、混在・未設定の商品は調理待ちにする", () => {
+  const now = 123456;
+  assert.deepEqual(initialKitchenState([{ requiresCooking: false }, { requiresCooking: false }], now), { kitchenStatus: "ready", readyAt: now });
+  for (const products of [[{ requiresCooking: true }], [{}], [{ requiresCooking: false }, { requiresCooking: true }], [{ requiresCooking: false }, {}], []]) {
+    assert.deepEqual(initialKitchenState(products, now), { kitchenStatus: "queued", readyAt: null });
+  }
+  const ready = { ...initialKitchenState([{ requiresCooking: false }], now), paymentStatus: "unpaid", fulfillmentStatus: "pending" } as const;
+  assert.throws(() => assertAction(ready, "complete"), /会計完了後/);
+  assert.doesNotThrow(() => assertAction({ ...ready, paymentStatus: "paid" }, "complete"));
+});
 test("注文時の価格をサーバーの商品マスターから確定する", () => {
   const items = priceCart([{ productId: "yakisoba", quantity: 2 }], products);
   assert.deepEqual(items, [{ productId: "yakisoba", name: "焼きそば", price: 400, quantity: 2, taxRate: 8 }], "税率未設定の商品は8%で確定");

@@ -16,6 +16,12 @@ type Gray = { width: number; height: number; light: Float64Array };
 type Part = { name: string; source: string; crop?: { x: number; y: number; width: number; height: number }; width: number; mode: "threshold" | "dither"; group?: string; gamma?: number };
 type Output = { file: string; comment: string; parts: Part[]; exportName: string; single: boolean };
 
+/** 元画像を幅2048として見たときの各マークの領域。印字用データを個別に作り、選択できるようにする。 */
+const paymentPart = (name: string, x: number, y: number, width: number, height: number): Part => ({
+  name, source: "assets/square-payments.png", width: 80, mode: "dither", group: "payments",
+  crop: { x: Math.round(x * 12160 / 2048), y: Math.round(y * 12160 / 2048), width: Math.round(width * 12160 / 2048), height: Math.round(height * 12160 / 2048) },
+});
+
 const OUTPUTS: Output[] = [
   {
     file: "src/lib/printer/logo.ts", exportName: "RECEIPT_LOGOS", single: false,
@@ -26,10 +32,17 @@ const OUTPUTS: Output[] = [
   },
   {
     file: "src/lib/printer/payments.ts", exportName: "PAYMENT_BRANDS", single: false,
-    comment: "番号札に印刷する、Square で使えるお支払い方法のロゴ。元の画像を横1列のまま 80mm 紙の幅（576 ドット）に縮める。右下の注意書きは外す。",
+    comment: "番号札に印刷するお支払い方法のマーク。店舗情報で選んだものだけを並べるため、個別に切り出す。",
     parts: [
-      // 横1列のまま紙の幅に縮める（段に分けると番号札が長くなるため）。右下の注意書きは縮めると読めないので外す。
-      { name: "banner", source: "assets/square-payments.png", crop: { x: 0, y: 0, width: 12160, height: 1610 }, width: 576, mode: "dither" },
+      paymentPart("visa", 360, 0, 155, 120), paymentPart("mastercard", 540, 0, 140, 120),
+      paymentPart("amex", 700, 0, 125, 120), paymentPart("jcb", 850, 0, 135, 120),
+      paymentPart("diners", 1000, 0, 135, 120), paymentPart("discover", 1170, 0, 125, 120),
+      paymentPart("quicpay", 1320, 0, 145, 120), paymentPart("id", 1490, 0, 135, 120),
+      paymentPart("applepay", 1785, 0, 135, 120), paymentPart("suica", 360, 145, 155, 125),
+      paymentPart("pasmo", 545, 145, 140, 125), paymentPart("kitaca", 725, 145, 140, 125),
+      paymentPart("toica", 900, 145, 150, 125), paymentPart("manaca", 1090, 145, 155, 125),
+      paymentPart("icoca", 1290, 145, 145, 125), paymentPart("sugoca", 1470, 145, 155, 125),
+      paymentPart("nimoca", 1665, 145, 170, 125), paymentPart("hayakaken", 1870, 145, 175, 125),
     ],
   },
 ];

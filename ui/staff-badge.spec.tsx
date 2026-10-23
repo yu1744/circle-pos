@@ -13,7 +13,8 @@ const BADGE = "KRCSTAFF-ABCDEFGHJKMNPQRSTUVWXYZ2";
 async function scan(page: Page, text: string) {
   await page.evaluate(value => { for (const key of [...value, "Enter"]) window.dispatchEvent(new KeyboardEvent("keydown", { key, code: key === "Enter" ? "Enter" : "", bubbles: true, cancelable: true })); }, text);
 }
-const posts = (page: Page) => page.evaluate(() => (window as unknown as { __posts?: { path: string; body: unknown }[] }).__posts ?? []);
+// 通知の定期取得と分け、担当者操作で送信したリクエストだけを検証する。
+const posts = (page: Page) => page.evaluate(() => ((window as unknown as { __posts?: { path: string; body: unknown }[] }).__posts ?? []).filter(post => post.path.startsWith("/api/staff/")));
 const signedIn = { ...clerk, token: "c".repeat(64) };
 /** 一覧はページ送りなので（スマホは1ページに1人）、その担当者の行が出るまで「次へ」を押す。 */
 async function staffRow(page: Page, name: string) {

@@ -19,6 +19,9 @@ export const productSchema = z.object({
   taxRate: z.union([z.literal(8), z.literal(10)]).optional(),
   /** クーポンの割引の対象外。 */
   couponExcluded: z.boolean().optional(),
+  requiresCooking: z.boolean().optional(),
+  options: z.array(z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/), name: z.string().trim().min(1).max(40), price: z.number().int().min(0).max(100_000) }).strict()).max(10)
+    .refine(options => new Set(options.map(option => option.id)).size === options.length, "オプションが重複しています。").optional(),
   /** セール価格（税込）。元の価格（price）は変えずに、この価格で売る。null はセールなし。 */
   salePrice: z.number().int().min(1).max(100_000).nullable().optional(),
   /** 残数。null は数の制限なし。 */

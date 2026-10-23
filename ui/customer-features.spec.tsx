@@ -1,0 +1,109 @@
+import { test, expect } from "@playwright/experimental-ct-react";
+import { Shell } from "../src/components/ui";
+import { Kiosk } from "../src/components/kiosk";
+import { MenuManager } from "../src/components/menu-manager";
+import { StaffExit } from "../src/components/staff-exit";
+import { TicketTrouble } from "../src/components/kiosk-ticket";
+import { CampaignPanel } from "../src/components/coupon-campaign";
+import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
+import { SurveyForm } from "../src/components/survey";
+import { SurveyInvitation } from "../src/components/survey";
+import { manager, products, staff, openState } from "./data";
+import type { Fixtures } from "./mocks/fixtures";
+
+const product = { ...products[0], name: "クレープ", price: 400, options: [{ id: "choco", name: "チョコレート", price: 0 }, { id: "cream", name: "ホイップ", price: 50 }] };
+test("無料・有料を1つ選び、オプション別にカートへ追加して注文できる", async ({ mount, page }) => {
+  await mount(<Shell fill customerFacing manual="kiosk" title="セルフ注文" subtitle=""><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: [product], registerState: openState, responses: { "/api/orders": { id: "o", callNumber: "A-01", printing: false } } } satisfies Fixtures });
+  for (const label of [/チョコレート/, /ホイップ/]) {
+    await page.locator(".product-card").first().click();
+    await page.getByLabel(label).check();
+    await page.getByRole("button", { name: "この内容で追加" }).click();
+  }
+  await expect(page.locator(".cart-lines")).toContainText("チョコレート");
+  await expect(page.locator(".cart-total")).toContainText("850");
+  await page.getByRole("button", { name: "注文内容を確認する" }).click();
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  const posts = await page.evaluate(() => (window as unknown as { __posts: { path: string; body: unknown }[] }).__posts);
+  expect(posts.find(post => post.path === "/api/orders")?.body).toMatchObject({ items: [{ productId: product.id, optionId: "choco", quantity: 1 }, { productId: product.id, optionId: "cream", quantity: 1 }] });
+});
+test("商品設定のオプションを保存できる", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill manual="menu" title="メニュー管理" subtitle=""><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products: [product], staff, currentStaff: manager } satisfies Fixtures });
+  await page.locator(".management-product").first().click();
+  await expect(page.getByLabel("オプション名", { exact: true }).first()).toHaveValue("チョコレート");
+  await page.getByLabel("ホイップの追加料金").fill("70");
+  await page.getByRole("button", { name: "商品を保存", exact: true }).click();
+  const posts = await page.evaluate(() => (window as unknown as { __posts: { path: string; body: unknown }[] }).__posts);
+  expect(posts.find(post => post.path === `/api/products/${product.id}`)?.body).toMatchObject({ options: [{ id: "choco", price: 0 }, { id: "cream", price: 70 }] });
+});
+test("スタッフ確認後にプリンタ状態が見え、確認前には問い合わせない", async ({ mount, page }) => {
+  await mount(<TicketTrouble order={{ id: "o", callNumber: "A-01" }} problem="offline" onFinished={() => {}} onReprinted={() => {}}/>, { hooksConfig: { role: "kiosk", responses: {
+    "/api/staff/sign-in": { token: "a".repeat(64), staffName: "相澤" }, "/api/printer/status": { enabled: true, printers: [{ id: "default", lastSeenAt: Date.now() - 60000, waiting: 2, lastError: "EPTR_REC_EMPTY", lastErrorAt: Date.now() - 60000 }] },
+  } } satisfies Fixtures });
+  await expect(page.getByLabel("プリンタの状態", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /スタッフ用/ }).click();
+  await page.getByRole("textbox", { name: "ID", exact: true }).fill("0001");
+  await page.getByRole("textbox", { name: "パス", exact: true }).fill("2468");
+  await page.getByRole("button", { name: "操作を選ぶ" }).click();
+  await expect(page.getByLabel("プリンタの状態", { exact: true })).toContainText("最終問い合わせ");
+  await expect(page.getByLabel("プリンタの状態", { exact: true })).toContainText("用紙がありません");
+  await expect(page.getByLabel("プリンタの状態", { exact: true })).toContainText("2件");
+});
+test("お客様画面のエラー通知を表示し、閉じると同じ通知は再表示しない", async ({ mount, page }) => {
+  await page.clock.install();
+  await mount(<CustomerAlertNotices/>, { hooksConfig: { role: "cashier", responses: { "/api/customer-alerts": { alerts: [{ id: "t", eventId: "event-1", source: "kiosk", message: "番号札を印刷できませんでした", callNumber: "A-01", updatedAt: Date.now() }] } } } satisfies Fixtures });
+  await expect(page.getByRole("alert")).toContainText("A-01");
+  await page.getByRole("button", { name: "お知らせを閉じる" }).click();
+  await page.clock.runFor(5500);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+test("発券条件を追加して別のクーポンを設定できる", async ({ mount, page }) => {
+  await mount(<Shell title="クーポン" subtitle=""><CampaignPanel staffToken={manager.token} allowed online/></Shell>, { hooksConfig: { products: [product] } satisfies Fixtures });
+  await page.getByRole("button", { name: "条件を追加" }).click();
+  await page.getByLabel("条件名", { exact: true }).fill("クレープ2個で次回200円引き");
+  await page.getByRole("radio", { name: "発券する", exact: true }).click();
+  await page.getByRole("checkbox", { name: product.name, exact: true }).check();
+  await page.getByRole("textbox", { name: "発券する割引の値", exact: true }).fill("200");
+  await page.getByRole("button", { name: "購入時の発券の設定を保存" }).click();
+  const posts = await page.evaluate(() => (window as unknown as { __posts: { path: string; body: { rules?: { name: string; campaign: { coupon: { value: number } } }[] } }[] }).__posts);
+  expect(posts.find(post => post.path === "/api/coupons/campaign")?.body.rules?.at(-1)).toMatchObject({ name: "クレープ2個で次回200円引き", campaign: { coupon: { value: 200 } } });
+});
+test("アンケートを送信し、同じ番号札では回答済みを表示する", async ({ mount, page }) => {
+  let payload: Record<string, unknown> | null = null;
+  await page.route("**/api/surveys", route => { payload = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
+  const component = await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
+  await page.getByRole("radio", { name: "5", exact: true }).check();
+  await page.getByRole("radio", { name: "利用したい", exact: true }).check();
+  await page.getByLabel("ご意見・ご感想（任意）").fill("また来ます");
+  await page.getByRole("button", { name: "回答を送信" }).click();
+  await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
+  expect(payload).toMatchObject({ rating: 5, returnVisit: "yes", comment: "また来ます", ticket: "A-01-KRCorder1" });
+  await component.unmount();
+  await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
+  await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
+});
+
+test("アンケートの案内は閉じられ、同じセッションでは繰り返し開かない", async ({ mount, page }) => {
+  await page.clock.install();
+  const component = await mount(<SurveyInvitation ticket="A-01-KRCinvitation"/>);
+  await page.clock.runFor(1100);
+  await expect(page.getByRole("heading", { name: "アンケートにご協力ください" })).toBeVisible();
+  await page.getByRole("button", { name: "今は回答しない" }).click();
+  await component.unmount();
+  await mount(<SurveyInvitation ticket="A-01-KRCinvitation"/>);
+  await page.clock.runFor(1100);
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: "アンケートに協力する" }).click();
+  await expect(page.getByRole("button", { name: "回答を送信" })).toBeVisible();
+});
+
+test("セール価格はカード・カート・確認画面で一致し、対象外表示を強調する", async ({ mount, page }) => {
+  await mount(<Shell fill customerFacing manual="kiosk" title="セルフ注文" subtitle=""><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: [{ ...products[0], price: 500, salePrice: 100, couponExcluded: true }], registerState: openState } satisfies Fixtures });
+  const card = page.locator(".product-card").first();
+  await expect(card.locator(".product-price strong")).toContainText("100");
+  await expect(card.locator(".product-price s")).toContainText("500");
+  expect(await card.locator(".coupon-excluded").evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
+  await card.click();
+  await expect(page.locator(".cart-total strong")).toContainText("100");
+  await page.getByRole("button", { name: "注文内容を確認する" }).click();
+  await expect(page.locator(".cart-total strong")).toContainText("100");
+});

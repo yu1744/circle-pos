@@ -1,4 +1,5 @@
 "use client";
+import { Toast } from "./toast";
 import { useEffect, useRef, useState } from "react";
 import { Printer, Search } from "lucide-react";
 import { useCurrentStaff } from "@/hooks/use-staff";
@@ -117,7 +118,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
       </fieldset>
       <StoreNameMissing/>
       {error && <p className="alert" role="alert">{error}</p>}
-      {message && <p className="success-message" role="status">{message}</p>}
+      {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
       <button type="submit" disabled={!online || busy || !staffToken || total <= 0}><Printer size={18}/>{busy ? "記録中…" : `${total > 0 ? `${yen(total)}の` : ""}領収書を${toPrinter ? "レシートプリンタで印刷" : "印刷"}`}</button>
     </form>
     <section className="management-panel">

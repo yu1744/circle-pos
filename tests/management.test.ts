@@ -16,6 +16,10 @@ test("商品入力は空名・不正金額・画像URL・不正な版番号を�
 test("販売停止商品は古いカートからも注文できない", () => {
   assert.throws(() => priceCart([{ productId: "food", quantity: 1 }], [{ ...product, id: "food", isHidden: true }]));
 });
+test("調理の有無は省略・true・falseを受け付け、文字列・数値を拒否する", () => {
+  for (const requiresCooking of [undefined, true, false]) assert.equal(productSchema.safeParse({ ...product, requiresCooking }).success, true);
+  for (const requiresCooking of ["false", 0, null]) assert.equal(productSchema.safeParse({ ...product, requiresCooking }).success, false);
+});
 const bounds = salesBounds({ from: "2026-09-16", to: "2026-09-16" });
 function order(changes: Partial<Order> = {}): Order {
   return { id: "order", callNumber: "A-01", businessDate: "2026-09-15", items: [{ productId: "food", name: "旧商品名", price: 400, quantity: 2 }], totalAmount: 800, kitchenStatus: "ready", paymentStatus: "paid", paymentMethod: "cash", fulfillmentStatus: "completed", createdAt: bounds.start - 1000, readyAt: bounds.start, paidAt: bounds.start, completedAt: bounds.start, activeAttemptId: null, ...changes };

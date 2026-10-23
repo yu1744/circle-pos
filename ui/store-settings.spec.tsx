@@ -51,7 +51,7 @@ test("店舗情報：入力した内容がレシートの見本に映り、責�
   await expect(preview.locator(".receipt-preview-powered")).toContainText("solalabs.jp");
   await page.screenshot({ path: "test-results/store-settings-contact.png" });
   await save.click();
-  await expect(panel.getByRole("status")).toHaveText(/店舗の情報を保存しました/);
+  await expect(page.getByRole("status").filter({ hasText: "店舗の情報を保存しました" })).toHaveText(/店舗の情報を保存しました/);
   expect((await posts(page)).find(p => p.path === "/api/settings/store")?.body).toMatchObject({ name: "そらカフェ", registrationNumber: "T1234567890123", email: "shop@example.com", contact: "模擬店係 山田", staffToken: manager.token });
 });
 
@@ -63,13 +63,48 @@ test("店舗ロゴ：画像を選ぶと白黒のプレビューと見本に映�
   await expect(page.locator(".receipt-preview-logo")).toBeVisible();
   await page.screenshot({ path: "test-results/store-manager.png" });
   await page.getByRole("button", { name: "このロゴを保存" }).click();
-  await expect(page.locator(".logo-panel").getByRole("status")).toHaveText(/店舗ロゴを保存しました/);
+  await expect(page.getByRole("status").filter({ hasText: "店舗ロゴを保存しました" })).toHaveText(/店舗ロゴを保存しました/);
   const body = (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body as { raster: { width: number; height: number; data: string } };
   // 黒い四角だけが残るよう余白を切り詰め、幅 256 ドット以内に縮める（200×100 → 200×100）。送るのは白黒の点だけ（16KB の上限に収まる）。
   expect(body.raster.width % 8).toBe(0);
   expect(body.raster.width).toBeLessThanOrEqual(256);
   expect(body.raster.height).toBe(100);
   expect(JSON.stringify(body).length).toBeLessThan(16_384);
+});
+
+test("下部メッセージは保存でき、番号札・領収書・クーポンの見本にも反映する", async ({ mount, page }) => {
+  await mountStore(mount, {});
+  const message = "ご来店ありがとうございます。\nまたのお越しをお待ちしております。";
+  await page.getByLabel("下部のメッセージ（任意）").fill(message);
+  const preview = page.locator(".receipt-preview-paper");
+  await expect(preview.locator(".receipt-message")).toHaveText(message);
+  for (const [kind, title] of [["ticket", "番号札"], ["receipt", "領収書"], ["coupon", "クーポン"], ["sale", "レシート"]]) {
+    await page.getByLabel("見本の種類").selectOption(kind);
+    await expect(preview).toHaveAttribute("aria-label", `${title}の見本`);
+    await expect(preview.locator(".receipt-message")).toHaveText(message);
+    if (kind === "ticket") await expect(preview).toContainText("A-01");
+    await page.screenshot({ path: test.info().outputPath(`preview-${kind}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: "店舗の情報を保存" }).click();
+  expect((await posts(page)).find(post => post.path === "/api/settings/store")?.body).toMatchObject({ receiptMessage: message });
+});
+
+test("決済マークはチェックしたものだけ番号札の見本と保存内容に反映し、全解除もできる", async ({ mount, page }) => {
+  await mountStore(mount, { store: { ...store, paymentMethods: ["visa", "jcb"] } });
+  await page.getByLabel("見本の種類").selectOption("ticket");
+  await expect(page.getByRole("checkbox", { name: "Visa", exact: true })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Suica", exact: true })).not.toBeChecked();
+  const first = await page.locator(".receipt-preview-payment-row").evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
+  await page.getByRole("checkbox", { name: "Visa", exact: true }).uncheck();
+  await expect.poll(() => page.locator(".receipt-preview-payment-row").evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL())).not.toBe(first);
+  // 実際の保存後の購読更新を再現する（モックのpostはFirestoreを書き換えない）。
+  await page.evaluate(store => (window as unknown as { __updateFixtures: (patch: unknown) => void }).__updateFixtures({ store: { ...store, paymentMethods: ["jcb"] } }), store);
+  await page.getByRole("button", { name: "店舗の情報を保存" }).click();
+  expect((await posts(page)).find(post => post.path === "/api/settings/store")?.body).toMatchObject({ paymentMethods: ["jcb"] });
+  await page.getByRole("checkbox", { name: "JCB", exact: true }).uncheck();
+  await expect(page.locator(".receipt-preview-payment-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "店舗の情報を保存" }).click();
+  expect((await posts(page)).filter(post => post.path === "/api/settings/store").at(-1)?.body).toMatchObject({ paymentMethods: [] });
 });
 
 test("店舗ロゴ：登録済みのロゴを外せる。責任者でなければ店舗の情報もロゴも変えられない", async ({ mount, page }) => {

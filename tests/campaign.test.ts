@@ -17,13 +17,13 @@ test("購入時の発券：合計が条件以上、または対象の商品を�
 test("発券の上限：上限に達したら発券せず、商品カードの案内も出さない。上限なしは残りを出さない", () => {
   const limited = { ...base, limit: 10, issued: 9 };
   assert.equal(campaignRemaining(limited), 1);
-  assert.equal(campaignProductBadge(limited, "p1"), "2個で¥100引きクーポン（残り1枚）");
+  assert.equal(campaignProductBadge(limited, "p1"), "2個で次回使える¥100引きクーポン（残り1枚）");
   assert.equal(campaignQualifies(limited, items([["p1", 2]]), 0), true);
   const full = { ...limited, issued: 10 };
   assert.equal(campaignQualifies(full, items([["p1", 2]]), 99999), false);
   assert.equal(campaignProductBadge(full, "p1"), "");
   assert.equal(campaignRemaining(base), null);
-  assert.equal(campaignProductBadge(base, "p1"), "2個で¥100引きクーポン");
+  assert.equal(campaignProductBadge(base, "p1"), "2個で次回使える¥100引きクーポン");
   assert.equal(campaignProductBadge(base, "p9"), "", "対象でない商品");
 });
 

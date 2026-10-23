@@ -11,7 +11,8 @@ export function SquareCallback() {
   const [message, setMessage] = useState("Squareの決済結果を照合しています…");
   const [status, setStatus] = useState<"loading" | "paid" | "error">("loading");
   const [orderId, setOrderId] = useState("");
-  // スマホの決済待機画面から始めた決済は、終わったら待機画面に戻る。
+  // スマホの決済待機画面から始めた決済は、終わったら待機画面に戻る。決済待機から始めたかは、サーバーの照合結果（relayed）と、
+  // 端末に残した印（同じブラウザで戻ってきたとき）の両方で判断する。
   const [returnTo, setReturnTo] = useState<string | null>(null);
   // 戻り先は1回だけ使う（残すと、同じ端末で受付・会計から始めた決済まで待機画面に戻ってしまう）。
   useEffect(() => { try { setReturnTo(localStorage.getItem(SQUARE_RETURN_KEY)); localStorage.removeItem(SQUARE_RETURN_KEY); } catch { setReturnTo(null); } }, []);
@@ -31,8 +32,9 @@ export function SquareCallback() {
         sessionStorage.setItem("krc-square-callback", JSON.stringify(payload.current));
         window.history.replaceState(null, "", "/cashier/callback");
       }
-      const result = await post<{ orderId: string; status: string; message?: string }>("/api/square/callback", payload.current);
+      const result = await post<{ orderId: string; status: string; message?: string; relayed?: boolean }>("/api/square/callback", payload.current);
       setOrderId(result.orderId);
+      if (result.relayed) setReturnTo("/pay");
       setStatus(result.status === "paid" ? "paid" : "error");
       setMessage(result.status === "paid" ? "お会計が完了しました。商品をお渡ししてください。" : result.message || "決済結果を確認してください。");
       if (result.status === "paid") sessionStorage.removeItem("krc-square-callback");
@@ -45,5 +47,9 @@ export function SquareCallback() {
     }
     void verify();
   }, [verify]);
-  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><>{status === "loading" ? <LoadingIndicator description="Squareの決済結果を照合しています…"/> : <p role="status">{message}</p>}</>{status === "error" && <button onClick={verify}>もう一度確認する</button>}{returnTo === "/pay" ? <Link className="button secondary" href="/pay">決済待機に戻る</Link> : <Link className="button secondary" href={`/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`}>受付・お渡しへ戻る</Link>}</section>;
+  const cashierHref = `/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`;
+  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><>{status === "loading" ? <LoadingIndicator description="Squareの決済結果を照合しています…"/> : <p role="status">{message}</p>}</>{status === "error" && <button onClick={verify}>もう一度確認する</button>}{/* 戻り先は両方出す。決済待機から始めた決済なら決済待機を先に（分からないときも迷わず戻れるように）。 */}
+    <div className="callback-links">{returnTo === "/pay"
+      ? <><Link className="button" href="/pay">決済待機に戻る</Link><Link className="button secondary" href={cashierHref}>受付・お渡しへ</Link></>
+      : <><Link className="button secondary" href={cashierHref}>受付・お渡しへ戻る</Link><Link className="button secondary" href="/pay">決済待機へ</Link></>}</div></section>;
 }

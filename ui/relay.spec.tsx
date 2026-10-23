@@ -8,6 +8,7 @@ import { clerk, openState, orders, staff } from "./data";
 const relay = (changes: object = {}) => ({ id: "relay1", orderId: "o2", callNumber: "A-02", amount: 400, items: [{ name: "焼きそば", quantity: 1 }], status: "waiting" as const, createdAt: Date.now(), staffName: "佐藤", ...changes });
 
 test("決済待機：スマホからも依頼を取り消せる（PC で別の注文に切り替えたときなど）", async ({ mount, page }) => {
+  await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" }));
   await mount(<Shell manual="cashier" title="決済待機" subtitle="PCから送られたSquare決済" fill><PaymentTerminal/></Shell>, { hooksConfig: { role: "cashier", relays: [relay()], responses: { "/api/payment-relays/relay1/cancel": { ok: true, status: "cancelled" } } } satisfies Fixtures });
   const cancel = page.getByRole("button", { name: "この依頼を取り消す" });
   await expect(cancel).toBeVisible();

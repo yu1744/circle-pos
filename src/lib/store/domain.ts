@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { staffTokenSchema } from "@/lib/staff/domain";
 import { taxModeOf, type TaxMode } from "@/lib/orders/tax";
+import { DEFAULT_PAYMENT_METHODS, type PaymentMethod } from "./payment-methods";
 
 /**
  * 店舗の情報（settings/store に置く）。レシート・領収書の発行者として印字する。
@@ -14,8 +15,8 @@ import { taxModeOf, type TaxMode } from "@/lib/orders/tax";
  * poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。
  * poweredByMessage は、その Powered by の枠の中（SoLaLabs のロゴの下）に入れる自由な文（任意）。Powered by を印字しないときは出さない。
  */
-export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string };
-export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "" };
+export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string; receiptMessage?: string; paymentMethods?: PaymentMethod[] };
+export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: [...DEFAULT_PAYMENT_METHODS] };
 /** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
 export const STORE_ADDRESS_LINES = 3;
 const line = (max: number) => z.string().trim().max(max);
@@ -38,6 +39,11 @@ export const storeFieldsSchema = z.object({
   poweredByMessage: z.string().transform(value => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(200, "Powered by のメッセージは200文字以内で入力してください。")
     .refine(value => value.split("\n").length <= 4, "Powered by のメッセージは4行以内で入力してください。")
     .refine(value => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value), "印字できない制御文字が含まれています。")).default(""),
+  paymentMethods: z.array(z.enum(DEFAULT_PAYMENT_METHODS as [PaymentMethod, ...PaymentMethod[]])).max(DEFAULT_PAYMENT_METHODS.length)
+    .refine(methods => new Set(methods).size === methods.length, "同じ決済方法を重複して選択できません。").default(() => [...DEFAULT_PAYMENT_METHODS]),
+  receiptMessage: z.string().transform(value => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(300, "下部のメッセージは300文字以内で入力してください。")
+    .refine(value => value.split("\n").length <= 6, "下部のメッセージは6行以内で入力してください。")
+    .refine(value => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value), "印字できない制御文字が含まれています。")).default(""),
 }).strict();
 /** 保存の入力（担当者のトークン付き）。 */
 export const storeSettingsSchema = storeFieldsSchema.extend({ staffToken: staffTokenSchema }).strict();
@@ -51,5 +57,8 @@ export function storeSettingsOf(data: Record<string, unknown> | undefined): Stor
     url: text(data?.url), tel: text(data?.tel), email: text(data?.email), contact: text(data?.contact), registrationNumber: text(data?.registrationNumber),
     taxMode: taxModeOf(data?.taxMode),
     poweredBy: data?.poweredBy !== false, poweredByMessage: text(data?.poweredByMessage),
+    receiptMessage: text(data?.receiptMessage),
+    paymentMethods: Array.isArray(data?.paymentMethods)
+      ? DEFAULT_PAYMENT_METHODS.filter(id => (data.paymentMethods as unknown[]).includes(id)) : [...DEFAULT_PAYMENT_METHODS],
   };
 }

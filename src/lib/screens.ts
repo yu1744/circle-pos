@@ -28,6 +28,7 @@ export const CASHIER_SCREENS: Screen[] = [
   { href: "/staff", label: "担当者管理", text: "会計・レジ操作を記録する担当者の登録", role: "cashier", group: "admin", device: "受付・会計アカウント" },
   { href: "/permissions", label: "権限", text: "責任者だけの操作と、担当者ならだれでもできる操作の切り替え（責任者）", role: "cashier", group: "admin", device: "受付・会計アカウント" },
   { href: "/audit", label: "操作ログ", text: "会計・取消・レジ・担当者・設定の重要な操作の記録（責任者）", role: "cashier", group: "admin", device: "受付・会計アカウント" },
+  { href: "/surveys", label: "アンケート", text: "お客様のアンケート回答と満足度を確認（責任者）", role: "cashier", group: "admin", device: "受付・会計アカウント" },
   { href: "/store", label: "店舗情報", text: "レシートに印字する店名・住所・ロゴの登録と、レシートの見本", role: "cashier", group: "settings", device: "受付・会計アカウント" },
   { href: "/devices", label: "機器設定", text: "レシートプリンタ・QRリーダーの接続確認とオン／オフ", role: "cashier", group: "settings", device: "受付・会計アカウント" },
 ];

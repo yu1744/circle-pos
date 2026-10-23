@@ -13,6 +13,7 @@ import { Pager } from "./pager";
 import { usePaging } from "@/hooks/use-paging";
 import { StockEditor } from "./stock-editor";
 import { Toast } from "./toast";
+import { ProductOptionsEditor } from "./product-options";
 import { ProductImage } from "./product-image";
 import { ProductPrice } from "./product-price";
 import { InfoButton } from "./manual-dialog";
@@ -57,7 +58,7 @@ export function MenuManager() {
     if (guard.current) return;
     guard.current = true; setBusy(true); setError(""); setMessage("");
     try {
-      const data = productSchema.parse({ name: p.name, price: p.price, category: p.category ?? "", imageUrl: p.imageUrl ?? "", sortOrder: p.sortOrder, isAvailable: !p.isAvailable, isHidden: p.isHidden, revision: p.revision ?? 0, taxRate: p.taxRate ?? DEFAULT_TAX_RATE, couponExcluded: p.couponExcluded ?? false });
+      const data = productSchema.parse({ name: p.name, price: p.price, category: p.category ?? "", imageUrl: p.imageUrl ?? "", sortOrder: p.sortOrder, isAvailable: !p.isAvailable, isHidden: p.isHidden, revision: p.revision ?? 0, taxRate: p.taxRate ?? DEFAULT_TAX_RATE, couponExcluded: p.couponExcluded ?? false, requiresCooking: p.requiresCooking !== false, options: p.options ?? [] });
       await post(`/api/products/${p.id}`, { ...data, staffToken: staff?.token });
       setSelected(null); setMessage(`「${p.name}」を${p.isAvailable ? "売り切れ" : "販売中"}にしました。`);
     } catch (e) { setError((e as Error).message); }
@@ -71,7 +72,7 @@ export function MenuManager() {
     <div className="management-layout"><section className="management-panel">
       <div className="section-title"><h2>登録商品（{live.data.length}件）</h2>{mode === "edit" && <button disabled={busy || !live.fresh || !online} onClick={() => open(blank())}>商品を追加</button>}</div>
       <label>商品名・カテゴリで検索<input value={filter} onChange={e => setFilter(e.target.value)}/></label>
-      <div className="management-products paged" ref={paging.ref}>{paging.visible.map(p => <button className={`management-product ${selected?.id === p.id ? "selected" : ""}`} key={p.id} disabled={busy} onClick={() => open({ ...p })}><span><strong>{p.name}</strong><small>{p.category || "未分類"} · 税率{p.taxRate ?? DEFAULT_TAX_RATE}% · 表示順 {p.sortOrder} · {stockLabel(p)}{p.couponExcluded && " · クーポン対象外"}</small></span><span>{salePriceOf(p) === null ? yen(p.price) : <ProductPrice product={p}/>}<small>{p.isHidden ? "販売停止（非表示）" : soldOut(p) ? "売り切れ" : "販売中"}</small></span></button>)}</div>
+      <div className="management-products paged" ref={paging.ref}>{paging.visible.map(p => <button className={`management-product ${selected?.id === p.id ? "selected" : ""}`} key={p.id} disabled={busy} onClick={() => open({ ...p })}><span><strong>{p.name}</strong><small>{p.category || "未分類"} · 税率{p.taxRate ?? DEFAULT_TAX_RATE}% · 表示順 {p.sortOrder} · {stockLabel(p)} · {p.requiresCooking === false ? "調理なし" : "調理あり"}{p.couponExcluded && " · クーポン対象外"}</small></span><span>{salePriceOf(p) === null ? yen(p.price) : <ProductPrice product={p}/>}<small>{p.isHidden ? "販売停止（非表示）" : soldOut(p) ? "売り切れ" : "販売中"}</small></span></button>)}</div>
       {products.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
       {!live.loading && !live.data.length && <p className="empty">「商品を追加」からメニューを登録してください。</p>}
     </section><section className="management-panel">
@@ -81,6 +82,8 @@ export function MenuManager() {
         const form = new FormData(e.currentTarget);
         const parsed = productSchema.safeParse({ name: form.get("name"), price: Number(form.get("price")), category: form.get("category"), imageUrl: selected.imageUrl ?? "", sortOrder: Number(form.get("sortOrder")), isAvailable: form.get("availability") === "available", isHidden: form.get("availability") === "hidden", revision: selected.revision ?? 0, taxRate: Number(form.get("taxRate")) === 10 ? 10 : 8,
           couponExcluded: form.get("couponExcluded") === "on",
+          requiresCooking: form.get("requiresCooking") !== "false",
+          options: JSON.parse(String(form.get("options") || "[]")),
           // セール価格は、空欄で前もセールでなければ送らない（セールを使わない商品に項目を増やさない）。空欄で前にセールがあれば null で外す。
           salePrice: String(form.get("salePrice") ?? "").trim() === "" ? (selected.salePrice == null ? undefined : null) : Number(form.get("salePrice")),
           stock: String(form.get("stock") ?? "").trim() === "" ? null : Number(form.get("stock")), stockBase: selected.stock ?? null });
@@ -100,6 +103,9 @@ export function MenuManager() {
           <NumericField name="stock" label="残数（空欄で制限なし）" defaultValue={selected.stock} placeholder="制限なし"/>
           <NumericField name="sortOrder" label="表示順（小さい順）" defaultValue={selected.sortOrder}/>
           <label>消費税率<select name="taxRate" defaultValue={String(selected.taxRate ?? DEFAULT_TAX_RATE)}><option value="8">8%（軽減税率）</option><option value="10">10%（標準税率）</option></select></label>
+          <label>調理の有無<select name="requiresCooking" defaultValue={selected.requiresCooking === false ? "false" : "true"}><option value="true">調理あり</option><option value="false">調理なし（飲料など・レジで受け渡し）</option></select></label>
+          <ProductOptionsEditor initial={selected.options}/>
+          <p className="info-note">調理なしの商品だけの注文は、注文後すぐに呼び出します。</p>
           <label>販売状態<select name="availability" defaultValue={selected.isHidden ? "hidden" : selected.isAvailable ? "available" : "soldout"}><option value="available">販売中</option><option value="soldout">売り切れ（注文画面に表示）</option><option value="hidden">販売停止（注文画面から非表示）</option></select></label>
           <label className="checkbox"><input type="checkbox" name="couponExcluded" defaultChecked={!!selected.couponExcluded}/>クーポンの対象外（クーポンを使っても、この商品の分は割り引かない）</label>
         </fieldset>

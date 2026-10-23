@@ -9,6 +9,7 @@ const RECEIPT_LOGO = { width: 16, height: 2, data: "//8AAA==" };
 import { checkRows, closeReceiptRows } from "../src/lib/register/domain";
 import { salesRows, summarizeSales } from "../src/lib/sales/domain";
 import { PAYMENT_BRANDS } from "../src/lib/printer/payments";
+import { paymentRows } from "../src/lib/printer/payment-layout";
 
 const ticket = { callNumber: "A-25", createdAt: Date.parse("2026-10-19T12:00:00+09:00"), items: [{ name: "焼きそば", quantity: 2 }, { name: "ラムネ", quantity: 1 }], waitMinutes: 12, storeName: "模擬店<A&B>" };
 test("番号札には呼出番号を大きく、品目・待ち時間・注意書きを入れて最後にカットする", () => {
@@ -183,8 +184,8 @@ test("58mm の設定（35文字）では、区切り線・左右の行・帯を�
   assert.ok(wrapped.length === 2 && wrapped.every(line => [...line].length >= 8), `1文字だけ次の行に残さず、行の長さをそろえる（${wrapped.join("／")}）`);
   assert.deepEqual(wrapText("お会計のときに、番号札と一緒にスタッフへお渡しください。", 35).every(line => !/^[、。]/.test(line)), true, "句読点を行の先頭にしない");
 });
-test("番号札に、Square で使えるお支払い方法のロゴを入れる（80mm 紙だけ）", () => {
-  const payments = Object.values(PAYMENT_BRANDS);
+test("番号札に、選択したお支払い方法のマークを用紙幅に合わせて入れる", () => {
+  const payments = paymentRows();
   for (const image of payments) {
     assert.ok(image.width <= 576 && image.width % 8 === 0, "80mm 紙の幅（576ドット）に収まり、8の倍数");
     assert.equal(Buffer.from(image.data, "base64").length, image.width / 8 * image.height);
@@ -193,8 +194,22 @@ test("番号札に、Square で使えるお支払い方法のロゴを入れる�
   assert.equal(xml.match(/<image /g)?.length, payments.length);
   assert.ok(!xml.includes("PiTaPa"), "PiTaPa の注意書きは出さない");
   assert.ok(xml.indexOf("お会計は商品のお受け取り時です") < xml.indexOf("<image "), "お会計の案内のあとに出す");
-  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 35, payments }).includes("<image "), "58mm の設定では出さない");
+  assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 35, payments }).includes("<image "), "紙幅を超える画像は出さない");
+  const narrow = paymentRows(["visa", "jcb", "suica"], 420);
+  assert.ok(ticketXml(ticket, { columns: 35, payments: narrow }).includes("<image "), "58mm 紙も紙幅に合わせれば印字できる");
   assert.ok(!ticketXml({ ...ticket, total: 950 }, { columns: 48 }).includes("<image "), "渡さなければ出さない");
+});
+
+test("アクセプタンスマークの全解除・選択・順序・画像サイズ", () => {
+  assert.deepEqual(paymentRows([]), []);
+  assert.notDeepEqual(paymentRows(["visa"]), paymentRows(["jcb"]));
+  assert.deepEqual(paymentRows(["suica", "visa"]), paymentRows(["visa", "suica"]));
+  for (const image of Object.values(PAYMENT_BRANDS)) assert.equal(Buffer.from(image.data, "base64").length, image.width / 8 * image.height);
+  for (const width of [420, 576]) for (const row of paymentRows(undefined, width)) {
+    assert.equal(row.width, Math.floor(width / 8) * 8);
+    assert.equal(Buffer.from(row.data, "base64").length, row.width / 8 * row.height);
+    assert.ok(Buffer.from(row.data, "base64").some(byte => byte !== 0), "空白画像ではない");
+  }
 });
 test("プリンタの問い合わせは、プリンタごとに間隔をあけて通す（データベースの読み書きを間引く）", () => {
   const allow = createThrottle(3_000);

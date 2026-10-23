@@ -10,9 +10,9 @@ export type { RasterImage } from "./raster";
  * 番号札。price は単価（以前の印刷予約にはないので省略できる）。total を渡すと、品目の金額と合計（お受け取り時に払う額）を印字する。
  * discount は割引額（再印刷で割引を設定していたとき）。reference は問い合わせ用の注文番号、taxes は税率ごとの対象額と内消費税。
  */
-export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[]; exclusive?: boolean; subtotal?: number };
+export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; ready?: boolean; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[]; exclusive?: boolean; subtotal?: number };
 /** お客様に渡す紙（番号札・領収書・クーポン券）の末尾に入れる店舗の情報。 */
-export type StoreInfo = { name: string; seller?: string; address: string[]; url: string; tel?: string; email?: string; contact?: string };
+export type StoreInfo = { name: string; seller?: string; address: string[]; url: string; tel?: string; email?: string; contact?: string; receiptMessage?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
   /** landscape は横向きの領収書（レシート紙に90度回して印字する）。なしはふつうのレシートの形。 */
@@ -85,7 +85,7 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
  * どのレシートも先頭にロゴを出す。優先はプリンタに登録したロゴ（送る量が少ない）→ ロゴ画像 → 店名。
  * store はお客様に渡す紙の末尾に入れる店舗の名前・住所・URL・電話。
  * poweredBy は末尾に小さく入れる「Powered by」とシステムの提供元（SoLaLabs）のロゴ・URL。
- * payments は番号札に出すお支払い方法のロゴ（Square で使えるカード・電子マネー）。80mm 紙の幅いっぱいの画像なので、58mm の設定では出さない。
+ * payments は番号札に出すお支払い方法のマーク。選択したものを用紙幅に合わせた画像列で渡す。
  */
 export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; address: string[]; url: string; message?: string } | null; store?: StoreInfo | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
@@ -166,6 +166,7 @@ function writer(options: PrintOptions = {}) {
     },
     /** 末尾に小さく「Powered by」と提供元のロゴ・住所・URL を入れる（フォントBの小さな字）。 */
     poweredBy() {
+      if (options.store?.receiptMessage) { feed(); align("center"); text(options.store.receiptMessage); }
       if (!options.poweredBy) return;
       feed(); align("center");
       raw('<text font="font_b"/>'); text("Powered by");
@@ -205,17 +206,17 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
   }
   w.rule("=");
   w.align("center");
-  if (ticket.waitMinutes !== null) w.text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
-  w.text("番号が呼ばれたら受付へお越しください");
+  if (!ticket.ready && ticket.waitMinutes !== null) w.text(`調理完了まで 約${ticket.waitMinutes}分（目安）`);
+  w.text(ticket.ready ? "商品をお渡しできます。レジへお越しください" : "番号が呼ばれたら受付へお越しください");
   w.text("お会計は商品のお受け取り時です", ' em="true"');
   w.reset();
   // 待っている間にお支払い方法を確かめられるよう、使えるカード・電子マネーを出す。
-  if (options.payments?.length && (options.columns ?? LINE_WIDTH) >= LINE_WIDTH) {
+  if (options.payments?.length && options.payments.every(image => image.width <= (options.columns ?? LINE_WIDTH) * 12)) {
     w.feed();
     for (const image of options.payments) w.image(image);
   }
   // お客様のスマートフォンで読むと待ち状況のページが開き、受付の QR リーダーで読むとその注文が選ばれる。
-  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況を確認できます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
+  if (ticket.qr) { w.feed(); w.text("スマートフォンで読み取ると待ち状況の確認・アンケートへの回答ができます"); w.raw(`<symbol type="qrcode_model_2" level="level_m" width="5">${escape(ticket.qr)}</symbol>`); }
   w.storeInfo();
   w.poweredBy();
   return w.end();
@@ -266,14 +267,18 @@ const LANDSCAPE_HEIGHT = 576;
  * 座標は回したあとの向き（x：紙の長さの方向 0〜1199、y：紙の幅の方向 0〜575。文字の y は文字の下端）。80mm 紙だけで使う。
  */
 export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) {
-  const W = LANDSCAPE_LENGTH, H = LANDSCAPE_HEIGHT, M = 40;
+  const M = 40, H = LANDSCAPE_HEIGHT;
+  // 用紙の幅は変えず、メッセージがある場合だけ送り方向に欄を追加する。
+  const footerMessage = options.store?.receiptMessage ?? "";
+  const message = footerMessage.split("\n").flatMap(line => wrapText(line, 48));
+  const W = LANDSCAPE_LENGTH + (footerMessage ? 660 * Math.ceil(message.length / 20) : 0);
   const out: string[] = [];
   const dots = (value: string, scale = 1) => widthOf(value) * 12 * scale;
   const put = (x: number, y: number, value: string, attrs = "") => {
     out.push(`<position x="${Math.max(0, Math.round(x))}" y="${Math.round(y)}"/><text lang="ja" smooth="true"${attrs}>${escape(value)}</text>`);
     if (attrs) out.push('<text width="1" height="1" em="false" ul="false"/>');
   };
-  const right = (y: number, value: string, attrs = "", scale = 1) => put(W - M - dots(value, scale), y, value, attrs);
+  const right = (y: number, value: string, attrs = "", scale = 1) => put(LANDSCAPE_LENGTH - M - dots(value, scale), y, value, attrs);
   const box = (x1: number, y1: number, x2: number, y2: number, style = "thin") => out.push(`<rectangle x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="${style}"/>`);
   out.push(`<page><area x="0" y="0" width="${H}" height="${W}"/><direction dir="bottom_to_top"/>`);
   box(8, 8, W - 9, H - 9, "medium");
@@ -305,7 +310,8 @@ export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) 
   if (r.method) { y += 28; put(left, y, `お支払い ${r.method}`); }
   const store = options.store;
   const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.seller ? [store.seller] : []), ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffCode ? [`担当 ${r.staffCode}`] : [])];
-  issuer.forEach((line, index) => right(H - 24 - (issuer.length - 1 - index) * 28, line, index === 0 ? ' em="true"' : ""));
+  issuer.forEach((line, index) => right(LANDSCAPE_HEIGHT - 24 - (issuer.length - 1 - index) * 28, line, index === 0 ? ' em="true"' : ""));
+  if (footerMessage) message.forEach((line, index) => put(LANDSCAPE_LENGTH + 24 + Math.floor(index / 20) * 660, 48 + (index % 20) * 24, line));
   out.push("</page>", '<feed line="2"/>', '<cut type="feed"/>');
   return document(out);
 }
@@ -456,8 +462,8 @@ export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unkno
 
 /** 店舗の情報（settings/store）を、レシートの末尾に入れる形にする。何も設定していなければ null（末尾の店舗の欄を出さない）。 */
 export function toStoreInfo(store: StoreSettings): StoreInfo | null {
-  if (!store.name && !store.seller && !store.address.length && !store.url && !store.tel && !store.email && !store.contact) return null;
-  return { name: store.name, ...(store.seller ? { seller: store.seller } : {}), address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}), ...(store.email ? { email: store.email } : {}), ...(store.contact ? { contact: store.contact } : {}) };
+  if (!store.name && !store.seller && !store.address.length && !store.url && !store.tel && !store.email && !store.contact && !store.receiptMessage) return null;
+  return { name: store.name, ...(store.seller ? { seller: store.seller } : {}), address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}), ...(store.email ? { email: store.email } : {}), ...(store.contact ? { contact: store.contact } : {}), ...(store.receiptMessage ? { receiptMessage: store.receiptMessage } : {}) };
 }
 /**
  * 印刷する直前に、店名と登録番号を今の店舗の情報で入れる（予約したときの値は使わない。店舗の情報を直したら、待っている分にも効く）。

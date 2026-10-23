@@ -1,4 +1,5 @@
 "use client";
+import { Toast } from "./toast";
 import { useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { useStoreLogo } from "@/hooks/use-store";
@@ -83,7 +84,7 @@ export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staff
     </div>
     {!canEdit && reason && <p className="button-reason">{reason}</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <ConfirmDialog open={removing} title="店舗ロゴを外しますか？" confirmLabel="外す" compact busy={busy} onCancel={() => setRemoving(false)} onConfirm={() => void save(null)}>
       <p>外すと、レシートの先頭には店名を印字します。あとでもう一度アップロードできます。</p>
     </ConfirmDialog>

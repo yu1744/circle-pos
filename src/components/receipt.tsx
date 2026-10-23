@@ -1,4 +1,5 @@
 "use client";
+import { SuccessToast } from "./toast";
 import { useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { rateOf, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
@@ -36,7 +37,8 @@ export function Issuer({ staffCode = "" }: { staffCode?: string }) {
     {store.address.map(line => <span key={line}><br/>{line}</span>)}
     {store.tel && <><br/>TEL {store.tel}</>}
     {store.registrationNumber && <><br/>登録番号 {store.registrationNumber}</>}
-    {staffCode && <><br/>担当 {staffCode}</>}</p>;
+    {staffCode && <><br/>担当 {staffCode}</>}
+    {store.receiptMessage && <span className="receipt-message"><br/>{store.receiptMessage}</span>}</p>;
 }
 /** 宛名を空けたときは「上様」にせず、お客様が手で書けるよう空けておく。 */
 export const RECEIPT_TO_PLACEHOLDER = "空欄なら宛名を空けて印刷（手書き用）";
@@ -146,7 +148,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
       method={order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : ""}
       reference={`${order.callNumber}／${order.id.slice(0, 10)}`} staffCode={paidStaffCode(order, staffList)}/>
     {error && <p className="alert" role="alert">{error}</p>}
-    {sent && <p className="success-message" role="status">レシートプリンタに送りました。セルフ注文のそばのプリンタから出ます。</p>}
+    {sent && <SuccessToast>レシートプリンタに送りました。セルフ注文のそばのプリンタから出ます。</SuccessToast>}
     <div className="modal-actions">
       <button type="button" className="secondary" onClick={onClose}>閉じる</button>
       <button type="button" disabled={busy || !staffToken} onClick={print}><Printer size={18}/>{busy ? "記録中…" : `${count > 1 ? "再発行して" : ""}${toPrinter ? "レシートプリンタで印刷" : "印刷"}`}</button>

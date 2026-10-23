@@ -10,17 +10,17 @@ export type SoundKind = "chime" | "complete" | "scan" | "coupon" | "error" | "re
 /** [周波数(Hz), 鳴り始め(秒), 長さ(秒)] の並び。 */
 const TONES: Record<SoundKind, { wave: OscillatorType; volume: number; notes: [number, number, number][] }> = {
   // 呼出表示：「ピンポーン」（ミ→ド）。遠くでも気づけるよう長めに響かせる。
-  chime: { wave: "sine", volume: 0.5, notes: [[659.25, 0, 1.1], [523.25, 0.5, 1.6]] },
+  chime: { wave: "sine", volume: 0.7, notes: [[659.25, 0, 1.1], [523.25, 0.5, 1.6]] },
   // 注文完了：明るい3音（ド→ミ→ソ）。
-  complete: { wave: "sine", volume: 0.35, notes: [[523.25, 0, 0.22], [659.25, 0.12, 0.22], [783.99, 0.24, 0.6]] },
+  complete: { wave: "sine", volume: 0.55, notes: [[523.25, 0, 0.22], [659.25, 0.12, 0.22], [783.99, 0.24, 0.6]] },
   // QR の読み取り：はっきりした「ピッ」。QR リーダー本体の電子音は小さくて聞こえないので、端末からも同じ役目の音を出す。
-  scan: { wave: "square", volume: 0.3, notes: [[2093, 0, 0.16]] },
+  scan: { wave: "square", volume: 0.8, notes: [[2093, 0, 0.22]] },
   // クーポンが使えた：高めの2音。
-  coupon: { wave: "sine", volume: 0.35, notes: [[1046.5, 0, 0.12], [1567.98, 0.11, 0.35]] },
+  coupon: { wave: "sine", volume: 0.6, notes: [[1046.5, 0, 0.12], [1567.98, 0.11, 0.35]] },
   // 読めない・使えない：低い2音。
-  error: { wave: "triangle", volume: 0.4, notes: [[311.13, 0, 0.18], [233.08, 0.17, 0.32]] },
+  error: { wave: "triangle", volume: 0.75, notes: [[311.13, 0, 0.18], [233.08, 0.17, 0.32]] },
   // スマホの決済待機に依頼が届いた：上がっていく3音。
-  relay: { wave: "sine", volume: 0.45, notes: [[880, 0, 0.16], [1174.66, 0.15, 0.16], [1567.98, 0.3, 0.45]] },
+  relay: { wave: "sine", volume: 0.7, notes: [[880, 0, 0.16], [1174.66, 0.15, 0.16], [1567.98, 0.3, 0.45]] },
 };
 
 let audio: AudioContext | null = null;
@@ -51,6 +51,19 @@ export function playSound(kind: SoundKind) {
   void value.resume().then(() => { if (value.state === "running") schedule(value, kind); }).catch(() => undefined);
   return true;
 }
+const outputs = new WeakMap<AudioContext, DynamicsCompressorNode>();
+function output(value: AudioContext) {
+  let compressor = outputs.get(value);
+  if (!compressor) {
+    compressor = value.createDynamicsCompressor();
+    compressor.threshold.value = -6; compressor.knee.value = 8; compressor.ratio.value = 8;
+    compressor.attack.value = 0.003; compressor.release.value = 0.15;
+    const gain = value.createGain(); gain.gain.value = 1.4;
+    compressor.connect(gain).connect(value.destination);
+    outputs.set(value, compressor);
+  }
+  return compressor;
+}
 function schedule(value: AudioContext, kind: SoundKind) {
   const tone = TONES[kind], start = value.currentTime + 0.02;
   for (const [frequency, at, length] of tone.notes) {
@@ -59,8 +72,9 @@ function schedule(value: AudioContext, kind: SoundKind) {
     // すぐ立ち上げて、なめらかに消す（プツッという音を出さない）。
     gain.gain.setValueAtTime(0.0001, start + at);
     gain.gain.exponentialRampToValueAtTime(tone.volume, start + at + 0.012);
+    gain.gain.setValueAtTime(tone.volume, start + at + Math.min(0.24, length * 0.55));
     gain.gain.exponentialRampToValueAtTime(0.0001, start + at + length);
-    oscillator.connect(gain).connect(value.destination);
+    oscillator.connect(gain).connect(output(value));
     oscillator.start(start + at); oscillator.stop(start + at + length + 0.05);
   }
 }

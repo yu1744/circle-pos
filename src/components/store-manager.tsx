@@ -30,7 +30,7 @@ export function StoreManager() {
         <StoreLogoPanel staffToken={staff?.token ?? null} canEdit={canEdit} reason={reason} onDraft={setDraftLogo}/>
       </div>
       <section className="management-panel store-preview-panel">
-        <h2>レシートの見本</h2>
+        <h2>印刷の見本</h2>
         <ReceiptPreview store={draft ?? (saved.loading ? EMPTY_STORE : saved)} logo={draftLogo ?? logo.value} poweredBy={(draft ?? saved).poweredBy}/>
       </section>
     </div>

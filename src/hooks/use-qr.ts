@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { scannedChar } from "@/lib/devices/domain";
+import { playSound, unlockSound } from "@/lib/sound";
 
 /**
  * QRリーダー（キーボードとして文字を送ってくる機器）の読み取り。カーソルがどこにあっても読む。
@@ -30,7 +31,7 @@ function snapshotOf(element: Element | null): Snapshot {
   return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? { element, value: element.value } : null;
 }
 
-export function useQrScanner(onScan: (text: string) => void, enabled = true) {
+export function useQrScanner(onScan: (text: string) => void, enabled = true, feedback = false) {
   const latest = useRef(onScan);
   latest.current = onScan;
   useEffect(() => {
@@ -41,6 +42,7 @@ export function useQrScanner(onScan: (text: string) => void, enabled = true) {
       const text = buffer, before = snapshot;
       reset();
       restore(before);
+      if (feedback) { unlockSound(); playSound("scan"); }
       recordScan(text); latest.current(text);
     };
     const listener = (event: KeyboardEvent) => {
@@ -72,7 +74,7 @@ export function useQrScanner(onScan: (text: string) => void, enabled = true) {
     };
     window.addEventListener("keydown", listener, true);
     return () => { window.removeEventListener("keydown", listener, true); clearTimeout(idle); };
-  }, [enabled]);
+  }, [enabled, feedback]);
 }
 
 function recordScan(text: string) {
