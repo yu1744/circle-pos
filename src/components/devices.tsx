@@ -11,7 +11,6 @@ import { printerState } from "@/lib/printer/epson";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { PRINTER_LABEL } from "./ui";
-import { StoreSettingsPanel } from "./store-settings";
 
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(at);
 
@@ -70,7 +69,6 @@ export function DeviceSettingsManager() {
         <h2>Square</h2>
         <p className="device-note">決済のたびに Square アプリへ切り替わるため、この画面からは接続を確かめられません。カードリーダーの接続は Square アプリで確認してください。</p>
       </section>
-      <StoreSettingsPanel staffToken={staff?.token ?? null} isManager={isManager} online={online}/>
     </div>
     {reason && <p className="button-reason">{reason}</p>}
   </>;

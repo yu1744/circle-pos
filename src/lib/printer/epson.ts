@@ -4,6 +4,8 @@
  * ここはサーバー・テストの両方から使う純粋な関数だけを置く。
  */
 import type { StoreSettings } from "@/lib/store/domain";
+import type { RasterImage } from "./raster";
+export type { RasterImage } from "./raster";
 /**
  * 番号札。price は単価（以前の印刷予約にはないので省略できる）。total を渡すと、品目の金額と合計（お受け取り時に払う額）を印字する。
  * discount は割引額（再印刷で割引を設定していたとき）。reference は問い合わせ用の注文番号、taxes は税率ごとの対象額と内消費税。
@@ -83,7 +85,6 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
  */
 export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; url: string } | null; store?: StoreInfo | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
-export type RasterImage = { width: number; height: number; data: string };
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
 export function logoKeyOf(value: string | undefined): [number, number] | null {
   const match = value?.trim().match(/^(\d{2,3})\s*,\s*(\d{2,3})$/);

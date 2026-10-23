@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, Printer, ReceiptText, ShoppingBag, SlidersHorizontal, Smartphone, Ticket, TrendingUp, UsersRound } from "lucide-react";
+import { Calculator, ChevronRight, ChefHat, ClipboardList, CreditCard, Monitor, Printer, ReceiptText, ShoppingBag, SlidersHorizontal, Smartphone, Store, Ticket, TrendingUp, UsersRound } from "lucide-react";
 import { Shell } from "@/components/ui";
 import { useSession } from "@/components/session";
 import { CASHIER_SCREENS, TERMINAL_SCREENS, type Screen } from "@/lib/screens";
 import type { TerminalRole } from "@/types/order";
 
 const ICONS: Record<string, typeof CreditCard> = {
-  "/cashier": CreditCard, "/receipts": ReceiptText, "/register": Calculator, "/menu": SlidersHorizontal, "/sales": TrendingUp, "/staff": UsersRound, "/audit": ClipboardList, "/coupons": Ticket, "/devices": Printer,
+  "/cashier": CreditCard, "/receipts": ReceiptText, "/register": Calculator, "/menu": SlidersHorizontal, "/sales": TrendingUp, "/staff": UsersRound, "/audit": ClipboardList, "/coupons": Ticket, "/store": Store, "/devices": Printer,
   "/kiosk": ShoppingBag, "/kitchen": ChefHat, "/pay": Smartphone, "/monitor": Monitor,
 };
 /**
