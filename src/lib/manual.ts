@@ -2,6 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
+import { CASHIER_SCREENS, TERMINAL_SCREENS } from "./screens";
 export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts" | "store" | "customerDisplay";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 /**
@@ -138,7 +139,7 @@ export const MANUALS: Record<ManualKey, Manual> = {
     title: "受付・会計", account: "受付・会計アカウント",
     sections: [
       { heading: "画面の移動", steps: [
-        "画面上部のタブで、受付・会計／レジ点検・精算／メニュー管理／売上管理／担当者管理／操作ログ／機器設定を切り替える。担当者欄はタブの右端にある。",
+        "画面上部のタブは2段になっている。左の「営業」「商品・販促」「管理」「設定」で機能のまとまりを選ぶと、右にそのまとまりの画面が並ぶ（スマートフォンでは、まとまりは左の選択欄で選ぶ）。営業は受付・会計／領収書／レジ点検・精算、商品・販促はメニュー管理／クーポン、管理は売上管理／担当者管理／操作ログ、設定は店舗情報／機器設定。担当者欄はタブの右端にある。",
         "注文一覧は「前へ」「次へ」でページを切り替える。検索欄に呼出番号の数字（A-12なら12）を入れると、その注文が開く（「1」のように続きの番号 A-10〜 もあるときは、入力が止まってから開く）。一覧に出るのは今の営業（レジ開け〜精算）の注文だけで、精算すると空になる。",
         "検索欄の下の「受け渡し前」「受取待ち」「未会計」「アーカイブ」で一覧を絞り込める。呼ばれて来たお客様は「受取待ち」から探すと早い。受け渡し・キャンセルの済んだ注文は「アーカイブ」に移る（領収書の再発行などに使う）。",
         "PC・タブレットでは、数字は画面右のテンキーで入力する。テンキーの上には受付の状況が出る。",
@@ -372,5 +373,8 @@ export const MANUALS: Record<ManualKey, Manual> = {
     ],
   },
 };
-/** 端末メニュー・タブと同じ順番（受付・会計の画面 → ほかの端末）。 */
-export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "store", "devices", "kiosk", "kitchen", "customerDisplay", "monitor"];
+/**
+ * 端末メニュー・タブと同じ順番（1日の流れ → 受付・会計の画面をまとまりの順に → ほかの端末）。
+ * 並びは lib/screens から作るので、タブの並びを変えればマニュアルも同じ順番になる（画面のパス /menu → menu、/customer-display → customerDisplay のマニュアル）。
+ */
+export const MANUAL_ORDER: ManualKey[] = ["overview", ...[...CASHIER_SCREENS, ...TERMINAL_SCREENS].map(s => s.href.slice(1).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())).filter((key): key is ManualKey => key in MANUALS)];
