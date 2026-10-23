@@ -266,8 +266,19 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .monitor-description { color: var(--muted); font-size: clamp(16px, 1.7vw, 25px); }
 .monitor-description strong { color: var(--ink); }
 .monitor-controls { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
-.monitor-paging { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.monitor-paging small { font-size: 11px; }
+/* ページ案内は常に同じ高さを確保し、ページ数の増減で番号の収容枚数が変わらないようにする。 */
+.monitor-page-banner { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; height: 96px; padding: 10px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: #e7ebef; color: var(--ink); }
+.monitor-page-banner.has-pages { background: #fff2c2; border-color: #d6b95e; color: #39321c; }
+.monitor-paging { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monitor-paging strong { font-size: clamp(30px, 3vw, 48px); line-height: 1.1; }
+.monitor-paging strong > span { font-size: .5em; }
+.monitor-paging small { font-size: clamp(14px, 1.35vw, 20px); font-weight: 600; }
+.monitor-page-guidance { font-size: clamp(14px, 1.4vw, 21px); font-weight: 600; line-height: 1.4; }
+@media (max-width: 700px) {
+  .monitor-page-banner { height: 76px; padding: 8px 10px; margin-bottom: 8px; gap: 8px; }
+  .monitor-paging strong { font-size: 30px; }
+  .monitor-paging small, .monitor-page-guidance { font-size: 13px; }
+}
 .speech-toggle { min-height: 44px; padding: 8px 14px; gap: 8px; font-size: 13px; font-weight: 600; background: white; color: var(--ink); border-color: #aeb8c3; }
 .speech-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 /* 左「調理中」／右「お呼び出し中」の2分割。番号は左から右へ移る。 */

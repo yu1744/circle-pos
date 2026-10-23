@@ -19,12 +19,20 @@ for (const [label, waiting, ready] of [["少ない", 1, 1], ["5件と10件", 5, 
         return ratios.length > 0 && ratios.every(ratio => Math.abs(ratio - expected) < 0.05);
       }, { message: tone }).toBe(true);
     }
+    if (waiting === 40) {
+      await expect(page.locator(".monitor-page-banner.has-pages")).toHaveCount(2);
+      await expect(page.locator(".monitor-page-guidance").first()).toContainText("ほかのページにも");
+      const sizes = await page.locator(".monitor-paging strong").evaluateAll(labels => labels.map(el => parseFloat(getComputedStyle(el).fontSize)));
+      expect(sizes.every(size => size >= 30)).toBe(true);
+    }
+    const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    expect(horizontalOverflow).toBe(false);
     // 番号は1行で出す（3けたの番号でも折り返さない）。
     const lines = await page.locator(".call-card strong").evaluateAll(numbers => numbers.map(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))));
     expect(lines.every(count => count <= 1)).toBe(true);
     // カードは枠からはみ出さない。
     const overflow = await page.locator(".call-area").evaluateAll(areas => areas.some(area => area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1));
     expect(overflow).toBe(false);
-    await page.screenshot({ path: `test-results/monitor-layout-${test.info().project.name}-${waiting}.png` });
+    await page.screenshot({ path: test.info().outputPath(`monitor-layout-${waiting}.png`) });
   });
 }
