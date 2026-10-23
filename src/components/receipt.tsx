@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { rateOf, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
 import { printElement } from "@/lib/print";
+import { useStoreSettings } from "@/hooks/use-store";
 import { STAMP_THRESHOLD } from "@/lib/printer/epson";
 import { post } from "./session";
 import { yen } from "./ui";
@@ -10,15 +11,27 @@ import type { Order } from "@/types/order";
 
 /**
  * 領収書（適格簡易請求書の記載事項：発行者名・登録番号・取引日・品目・税率ごとの対象額と税額）。
- * 発行者名と登録番号は環境変数で設定する。登録番号は適格請求書発行事業者として登録しているときだけ設定し、未設定なら印字しない（ふつうの領収書になる）。
- * 店舗名が未設定のまま印刷しないよう、画面に目立つ形で出す。
+ * 発行者（店名・住所・電話・登録番号）は店舗の情報（settings/store。機器設定で責任者が入れる）から出す。
+ * 登録番号は適格請求書発行事業者として登録しているときだけ入れ、空なら印字しない（ふつうの領収書になる）。店舗名が未設定のまま印刷しないよう、画面に目立つ形で出す。
  * printer のときはレシートプリンタに印刷予約を送り、そうでなければこの端末の印刷で画面の領収書を出す。
  */
-export const STORE_NAME = process.env.NEXT_PUBLIC_STORE_NAME ?? "";
-export const REGISTRATION_NUMBER = process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "";
 const date = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
 
-export const STORE_NAME_MISSING = "店舗名が未設定です。発行者の分からない領収書にならないよう、管理者に設定を依頼してください。";
+/** 店舗名が未設定のときの警告（設定を読み込んでいる間は出さない）。 */
+export function StoreNameMissing() {
+  const store = useStoreSettings();
+  if (store.loading || store.name) return null;
+  return <p className="alert" role="status">店舗名が未設定です。発行者の分からない領収書にならないよう、責任者が「機器設定」の「店舗の情報」で入れてください。</p>;
+}
+/** 発行者の欄（店名・住所・電話・登録番号。登録番号は登録しているときだけ）。 */
+function Issuer({ staffName = "" }: { staffName?: string }) {
+  const store = useStoreSettings();
+  return <p className="receipt-issuer"><b>{store.name || "（店舗名未設定）"}</b>
+    {store.address.map(line => <span key={line}><br/>{line}</span>)}
+    {store.tel && <><br/>TEL {store.tel}</>}
+    {store.registrationNumber && <><br/>登録番号 {store.registrationNumber}</>}
+    {staffName && <><br/>担当 {staffName}</>}</p>;
+}
 /** 宛名を空けたときは「上様」にせず、お客様が手で書けるよう空けておく。 */
 export const RECEIPT_TO_PLACEHOLDER = "空欄なら宛名を空けて印刷（手書き用）";
 const BLANK_TO = "\u3000".repeat(12);
@@ -57,7 +70,7 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
           {method && <tr><th>お支払い</th><td colSpan={2}>{method}</td></tr>}
         </tbody></table>
         {stamp && <div className="receipt-stamp" aria-label="収入印紙を貼る枠">収入<br/>印紙</div>}
-        <p className="receipt-issuer"><b>{STORE_NAME || "（店舗名未設定）"}</b>{REGISTRATION_NUMBER && <><br/>登録番号 {REGISTRATION_NUMBER}</>}{staffName && <><br/>担当 {staffName}</>}</p>
+        <Issuer staffName={staffName}/>
       </footer>
     </div>;
   }
@@ -78,7 +91,7 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
       <div><dt>番号</dt><dd>{reference}</dd></div>
       {staffName && <div><dt>担当</dt><dd>{staffName}</dd></div>}
     </dl>
-    <p className="receipt-issuer"><b>{STORE_NAME || "（店舗名未設定）"}</b>{REGISTRATION_NUMBER && <><br/>登録番号 {REGISTRATION_NUMBER}</>}</p>
+    <Issuer/>
   </div>;
 }
 
@@ -113,7 +126,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
       <label>宛名<input value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder={RECEIPT_TO_PLACEHOLDER}/></label>
       <label>但し書き<input value={note} maxLength={40} onChange={e => setNote(e.target.value)}/></label>
     </div>
-    {!STORE_NAME && <p className="alert" role="status">{STORE_NAME_MISSING}</p>}
+    <StoreNameMissing/>
     <ReceiptPaper ref={ref} format={format} reissue={count > 1} to={name} note={note} total={order.totalAmount}
       lines={<>
         {order.items.map(item => <tr key={item.productId}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}

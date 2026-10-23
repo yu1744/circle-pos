@@ -6,7 +6,7 @@ import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffBadgeCode, st
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 import { audit } from "@/lib/audit/service";
 import { randomBytes } from "node:crypto";
-import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
+import { enqueue, printerAvailable } from "@/lib/printer/service";
 
 /**
  * staff        … 名前・ID・有効/無効。cashierが読める。
@@ -192,7 +192,7 @@ export async function issueStaffBadge(staffId: string, uid: string, staffToken: 
     tx.create(badge(hash), { staffId, issuedAt: now });
     tx.set(secret(staffId), { badgeHash: hash }, { merge: true });
     tx.update(staff(staffId), { badgeIssuedAt: now, updatedAt: now, updatedBy: uid });
-    enqueue(tx, { kind: "staffBadge", data: { storeName: storeName(), name: doc.get("name"), code: doc.get("code") ?? "", badge: value, issuedAt: now, reissue: Boolean(previous) } });
+    enqueue(tx, { kind: "staffBadge", data: { name: doc.get("name"), code: doc.get("code") ?? "", badge: value, issuedAt: now, reissue: Boolean(previous) } });
     audit(tx, "staff.badge-issue", { uid, ...actor, target: { type: "staff", id: staffId, label: doc.get("name") }, details: { reissue: Boolean(previous) } });
     return { ok: true, printed: true, reissue: Boolean(previous) };
   });

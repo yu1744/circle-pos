@@ -30,11 +30,11 @@ test("領収書の宛名：空けたときは「上様」にせず、下線を�
 });
 
 test("横型の領収書：レシート紙に90度回して印字し（ページモード）、宛名・金額・内訳・発行者を入れる", () => {
-  const store = { name: "想空Labs", address: ["〒150-0043 東京都渋谷区道玄坂1丁目10番8号"], url: "https://solalabs.jp" };
+  const store = { name: "サンプル店", address: ["〒000-0000 東京都架空区見本町1-2-3"], url: "https://example.com" };
   const xml = receiptLandscapeXml({ ...base, layout: "landscape", to: "" }, { columns: 48, store });
   assert.match(xml, /^<epos-print[^>]*><page><area x="0" y="0" width="576" height="1200"\/><direction dir="bottom_to_top"\/>/);
   assert.match(xml, /<\/page><feed line="2"\/><cut type="feed"\/><\/epos-print>$/);
-  for (const text of ["領 収 書", "No. M-abcd1234", "様", "¥1,100-", "但し お品代として", "上記正に領収いたしました", "10%対象 ¥1,100  消費税 ¥100", "お支払い 現金", "想空Labs", "〒150-0043 東京都渋谷区道玄坂1丁目10番8号", "登録番号 T1234567890123"]) assert.ok(xml.includes(`>${text}</text>`), text);
+  for (const text of ["領 収 書", "No. M-abcd1234", "様", "¥1,100-", "但し お品代として", "上記正に領収いたしました", "10%対象 ¥1,100  消費税 ¥100", "お支払い 現金", "サンプル店", "〒000-0000 東京都架空区見本町1-2-3", "登録番号 T1234567890123"]) assert.ok(xml.includes(`>${text}</text>`), text);
   assert.ok(!xml.includes("上様"), "宛名を空けたときは上様にしない");
   assert.ok(!xml.includes("印紙"), "税抜5万円未満は印紙の枠を出さない");
   for (const match of xml.matchAll(/<position x="(\d+)" y="(\d+)"\/>/g)) { assert.ok(Number(match[1]) < 1200 && Number(match[2]) < 576, match[0]); }

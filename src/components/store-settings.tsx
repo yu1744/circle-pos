@@ -1,0 +1,53 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Store } from "lucide-react";
+import { useStoreSettings } from "@/hooks/use-store";
+import { STORE_ADDRESS_LINES, storeFieldsSchema } from "@/lib/store/domain";
+import { post } from "./session";
+
+type Form = { name: string; address: string[]; url: string; tel: string; registrationNumber: string };
+const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LINES }, (_, i) => lines[i] ?? "");
+
+/**
+ * 店舗の情報（レシート・領収書の発行者）。店名・住所などはリポジトリに置かず Firestore（settings/store）に持つ。
+ * すべてのレシートに効くので、保存は責任者だけができる（サーバーで確かめ、操作ログに残す）。
+ */
+export function StoreSettingsPanel({ staffToken, isManager, online }: { staffToken: string | null; isManager: boolean; online: boolean }) {
+  const store = useStoreSettings();
+  const canEdit = online && !!staffToken && isManager && !store.loading;
+  const reason = !staffToken ? "担当者を設定すると変えられます。" : !isManager ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
+  const [form, setForm] = useState<Form>({ name: "", address: blankAddress([]), url: "", tel: "", registrationNumber: "" });
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
+  const guard = useRef(false);
+  // 入力していない間は、ほかの端末で変えた内容に追従する。
+  useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, address: blankAddress(store.address), url: store.url, tel: store.tel, registrationNumber: store.registrationNumber }); },
+    [store.loading, store.name, store.address, store.url, store.tel, store.registrationNumber, dirty]);
+  const set = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setDirty(true); setMessage(""); };
+  const parsed = storeFieldsSchema.safeParse(form);
+  const problem = parsed.success ? "" : parsed.error.issues[0]?.message ?? "入力を確かめてください。";
+  async function save() {
+    if (guard.current || !parsed.success || !staffToken) return;
+    guard.current = true; setBusy(true); setError(""); setMessage("");
+    try { await post("/api/settings/store", { ...form, staffToken }); setDirty(false); setMessage("店舗の情報を保存しました。次に印刷するレシートから使います。"); }
+    catch (e) { setError((e as Error).message); }
+    finally { guard.current = false; setBusy(false); }
+  }
+  return <form className="management-panel device-panel store-panel" onSubmit={e => { e.preventDefault(); void save(); }}>
+    <h2><Store size={20}/>店舗の情報</h2>
+    <p className="device-note">レシート・領収書の発行者として、末尾に印字します（画面から印刷する領収書にも使います）。登録番号は適格請求書発行事業者として登録しているときだけ入れてください。</p>
+    <fieldset disabled={!canEdit || busy} className="store-fields">
+      {/* 3列：店名・電話・ホームページ／住所の3行／登録番号。 */}
+      <label>店名<input value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} placeholder="例：模擬店 そらカフェ"/></label>
+      <label>電話（任意）<input value={form.tel} maxLength={20} inputMode="tel" onChange={e => set({ tel: e.target.value.trim() })} placeholder="例：03-0000-0000"/></label>
+      <label>ホームページ（任意・https）<input type="url" value={form.url} maxLength={200} onChange={e => set({ url: e.target.value.trim() })} placeholder="https://"/></label>
+      {form.address.map((line, i) => <label key={i}>住所（{i + 1}行目{i > 0 ? "・任意" : ""}）<input value={line} maxLength={48} onChange={e => set({ address: form.address.map((value, n) => n === i ? e.target.value : value) })} placeholder={i === 0 ? "例：〒000-0000 東京都○○区○○1-2-3" : ""}/></label>)}
+      <label>登録番号（登録事業者のみ・任意）<input value={form.registrationNumber} maxLength={14} onChange={e => set({ registrationNumber: e.target.value.trim().toUpperCase() })} placeholder="T と13桁の数字"/></label>
+    </fieldset>
+    {problem && dirty && <p className="button-reason">{problem}</p>}
+    {!canEdit && reason && <p className="button-reason">{reason}</p>}
+    {error && <p className="alert" role="alert">{error}</p>}
+    {message && <p className="success-message" role="status">{message}</p>}
+    <button type="submit" className="device-action" disabled={!canEdit || busy || !dirty || !parsed.success}>{busy ? "保存しています…" : "店舗の情報を保存"}</button>
+  </form>;
+}

@@ -5,7 +5,7 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
-import { enqueue, printerAvailable, storeName } from "@/lib/printer/service";
+import { enqueue, printerAvailable } from "@/lib/printer/service";
 import { subtotalOf } from "@/lib/orders/tax";
 import { couponCode, couponCondition, couponDiscount, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
 import type { Order, OrderItem } from "@/types/order";
@@ -25,7 +25,7 @@ export async function issueCoupons(uid: string, input: unknown) {
     const codes = Array.from({ length: count }, () => couponCode(randomBytes(12)));
     for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, minSubtotal, maxDiscount, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
     const label = couponLabel({ type, value, maxDiscount });
-    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note, validUntil, condition: couponCondition({ minSubtotal }), codes } });
+    enqueue(tx, { kind: "coupons", data: { label, note, validUntil, condition: couponCondition({ minSubtotal }), codes } });
     audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note, minSubtotal, maxDiscount } });
     return { codes, printed: true };
   });
@@ -42,7 +42,7 @@ export async function reprintCoupon(uid: string, input: { code: string; staffTok
     const staff = await requireStaff(tx, input.staffToken);
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、印刷できません。");
     const label = couponLabel(coupon);
-    enqueue(tx, { kind: "coupons", data: { storeName: storeName(), label, note: coupon.note, validUntil: coupon.validUntil, condition: couponCondition(coupon), codes: [coupon.id] } });
+    enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil: coupon.validUntil, condition: couponCondition(coupon), codes: [coupon.id] } });
     audit(tx, "coupon.reprint", { uid, ...staff, target: { type: "coupon", id: coupon.id, label }, details: { coupon: coupon.id } });
     return { ok: true };
   });

@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { staffTokenSchema } from "@/lib/staff/domain";
+
+/**
+ * 店舗の情報（settings/store に置く）。レシート・領収書の発行者として印字する。
+ * 公開できない情報をリポジトリに置かないため、店名・住所などはコードや環境変数ではなく Firestore に持ち、責任者が画面から変える。
+ * registrationNumber は適格請求書発行事業者の登録番号（T+13桁）。登録していないときは空にする（領収書に登録番号を印字しない）。
+ */
+export type StoreSettings = { name: string; address: string[]; url: string; tel: string; registrationNumber: string };
+export const EMPTY_STORE: StoreSettings = { name: "", address: [], url: "", tel: "", registrationNumber: "" };
+/** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
+export const STORE_ADDRESS_LINES = 3;
+const line = (max: number) => z.string().trim().max(max);
+/** 店舗の情報の項目（画面の入力チェックとサーバーで同じものを使う）。 */
+export const storeFieldsSchema = z.object({
+  name: line(40),
+  address: z.array(line(48)).max(STORE_ADDRESS_LINES).transform(lines => lines.filter(Boolean)),
+  url: z.union([z.literal(""), z.url().max(200).refine(value => new URL(value).protocol === "https:", { message: "URL は https:// で始めてください。" })]),
+  tel: z.union([z.literal(""), z.string().regex(/^[0-9-]{6,20}$/, "電話番号は数字とハイフンで入力してください。")]),
+  registrationNumber: z.union([z.literal(""), z.string().regex(/^T\d{13}$/, "登録番号は T と13桁の数字です。")]),
+}).strict();
+/** 保存の入力（担当者のトークン付き）。 */
+export const storeSettingsSchema = storeFieldsSchema.extend({ staffToken: staffTokenSchema }).strict();
+
+/** Firestore の値から読み取る（項目がない・形が違うときは空にする）。 */
+export function storeSettingsOf(data: Record<string, unknown> | undefined): StoreSettings {
+  const text = (value: unknown) => typeof value === "string" ? value : "";
+  return {
+    name: text(data?.name),
+    address: Array.isArray(data?.address) ? data.address.filter((value): value is string => typeof value === "string" && value !== "").slice(0, STORE_ADDRESS_LINES) : [],
+    url: text(data?.url), tel: text(data?.tel), registrationNumber: text(data?.registrationNumber),
+  };
+}

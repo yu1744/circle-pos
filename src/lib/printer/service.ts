@@ -8,7 +8,9 @@ import { ticketQr } from "@/lib/devices/domain";
 import { HttpError } from "@/lib/http";
 import { RECEIPT_LOGOS } from "./logo";
 import { PAYMENT_BRANDS } from "./payments";
-import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobFromStored, jobXml, storedJobData, logoKeyOf, paperColumns, printRequestXml, type PrintJob, type StoreInfo, type TicketData } from "./epson";
+import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobFromStored, jobXml, storedJobData, logoKeyOf, paperColumns, printRequestXml, toStoreInfo, withStore, type PrintJob, type TicketData } from "./epson";
+import { readStoreSettings } from "@/lib/store/service";
+import { EMPTY_STORE } from "@/lib/store/domain";
 
 /**
  * レシートプリンタへの印刷（Epson Server Direct Print）。番号札・領収書・精算レポート・テスト印刷を同じ予約の列で出す。
@@ -50,17 +52,8 @@ export async function prepareTicket(tx: Transaction) {
   return {
     problem: null,
     print: (ticket: Omit<TicketData, "waitMinutes" | "storeName" | "qr">, orderId: string) =>
-      enqueue(tx, { kind: "ticket", data: { ...ticket, waitMinutes, storeName: storeName(), qr: ticketQr(orderId, process.env.APP_ORIGIN, ticket.callNumber) } }, orderId),
+      enqueue(tx, { kind: "ticket", data: { ...ticket, waitMinutes, qr: ticketQr(orderId, process.env.APP_ORIGIN, ticket.callNumber) } }, orderId),
   };
-}
-export const storeName = () => process.env.NEXT_PUBLIC_STORE_NAME ?? "";
-/**
- * お客様に渡す紙の末尾に入れる店舗の情報。環境変数で変えられる（STORE_ADDRESS は「 / 」で改行）。
- * 指定がなければ、運営元（想空Labs / SoLaLabs）の住所と URL を使う。電話は指定したときだけ。
- */
-export function storeInfo(): StoreInfo {
-  const address = process.env.STORE_ADDRESS ?? "〒150-0043 東京都渋谷区道玄坂1丁目10番8号 / 渋谷道玄坂東急ビル2F−C";
-  return { name: storeName(), address: address.split(" / ").map(line => line.trim()).filter(Boolean), url: process.env.STORE_URL ?? "https://solalabs.jp", tel: process.env.STORE_TEL || undefined };
 }
 /**
  * いまレシートプリンタで印刷できるか（設定がある・機器設定でオン・プリンタが問い合わせてきている）。
@@ -124,6 +117,8 @@ export async function nextPrint(printerId: string) {
     const now = Date.now();
     const stale = sent.docs.filter(doc => now - (doc.get("sentAt") ?? 0) > PRINT_RETRY_MS);
     const candidates = [...queued.docs, ...stale].sort((a, b) => a.get("createdAt") - b.get("createdAt"));
+    // 店舗の情報（店名・住所・登録番号）は、印刷する直前に今の設定を入れる。読み取りは書き込みより前に、印刷するものがあるときだけ。
+    const store = candidates.length ? await readStoreSettings(tx) : null;
     let picked: (typeof candidates)[number] | null = null;
     for (const doc of candidates) {
       if ((doc.get("attempts") ?? 0) >= PRINT_MAX_ATTEMPTS) { tx.update(doc.ref, { status: "failed", finishedAt: now, code: "no-response" }); continue; }
@@ -136,7 +131,7 @@ export async function nextPrint(printerId: string) {
       lastWaiting.set(key, waiting);
     }
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGOS.shop, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: storeInfo(), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
+    return picked ? printRequestXml(picked.id, jobXml(withStore(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), store ?? EMPTY_STORE), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGOS.shop, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: toStoreInfo(store ?? EMPTY_STORE), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });
 }
 
