@@ -26,9 +26,17 @@ export type ReceiptData = {
 export type ReportData = { storeName?: string; title: string; rows: [string, string][]; printedAt: number };
 /** クーポン券。発行した枚数を1回の印刷で出し、1枚ごとに切る。 */
 export type CouponPrintData = { storeName?: string; label: string; note: string; validUntil: string; condition?: string; codes: string[] };
+/** レシート（お買上げ明細）。received はお預かり（現金で受け取った額が分かるときだけ）。店名・登録番号は印刷するときに入れる。 */
+export type SaleReceiptData = {
+  storeName?: string; registrationNumber?: string; reissue: boolean;
+  items: { name: string; quantity: number; amount: number; reduced: boolean }[];
+  subtotal: number; discount: number; discountReason: string; total: number;
+  taxes: { rate: number; amount: number; tax: number }[];
+  paidAt: number; method: string; received?: number; reference: string; staffName: string;
+};
 /** 担当者カード（QR）。badge は QR に入れる合言葉。 */
 export type StaffBadgeData = { storeName?: string; name: string; code: string; badge: string; issuedAt: number; reissue: boolean };
-export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName?: string; requestedAt: number } } | { kind: "staffBadge"; data: StaffBadgeData };
+export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName?: string; requestedAt: number } } | { kind: "staffBadge"; data: StaffBadgeData } | { kind: "sale"; data: SaleReceiptData };
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NEWLINE = "&#10;";
@@ -280,6 +288,34 @@ export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) 
 }
 
 /**
+ * レシート（お買上げ明細）。宛名・但し書きのない、ふつうのお店のレシートの形。品目・小計・割引・合計・税率ごとの内消費税・
+ * お支払い方法（現金はお預かり・お釣り）を入れる。登録番号を設定していれば、適格簡易請求書の記載事項もそろう。
+ */
+export function saleReceiptXml(r: SaleReceiptData, options: PrintOptions = {}) {
+  const w = writer(options);
+  w.header(r.storeName);
+  w.band(r.reissue ? "レシート（再発行）" : "レシート");
+  w.align("left");
+  w.text(w.cols(jst(r.paidAt), `番号 ${r.reference}`));
+  w.rule("=");
+  for (const item of r.items) w.text(w.cols(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
+  w.rule();
+  if (r.discount > 0) { w.text(w.cols("小計", yen(r.subtotal))); w.text(w.cols(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
+  w.total("合計", yen(r.total));
+  for (const t of r.taxes) if (t.amount) w.text(w.cols(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+  if (r.items.some(i => i.reduced)) w.text("※は軽減税率（8%）対象です。");
+  w.rule();
+  if (r.method) w.text(w.cols("お支払い", r.method));
+  if (typeof r.received === "number" && r.received >= r.total) { w.text(w.cols("お預かり", yen(r.received))); w.text(w.cols("お釣り", yen(r.received - r.total))); }
+  if (r.staffName) w.text(w.cols("担当", r.staffName));
+  w.footer(options.store ? "" : r.storeName, "印刷日時", r.paidAt);
+  w.storeInfo();
+  if (r.registrationNumber) { w.align("center"); w.text(`登録番号 ${r.registrationNumber}`); }
+  w.poweredBy();
+  return w.end();
+}
+
+/**
  * 点検・精算・売上のレポート。項目と値を1行ずつ左右に並べる。
  * 値が空の行は小見出し（【税率別】・数えた金種など）として、前に1行あけて太字で出す。
  */
@@ -388,6 +424,7 @@ export function toStoreInfo(store: StoreSettings): StoreInfo | null {
  */
 export function withStore(job: PrintJob, store: StoreSettings): PrintJob {
   if (job.kind === "receipt") return { kind: "receipt", data: { ...job.data, storeName: store.name, registrationNumber: store.registrationNumber } };
+  if (job.kind === "sale") return { kind: "sale", data: { ...job.data, storeName: store.name, registrationNumber: store.registrationNumber } };
   return { ...job, data: { ...job.data, storeName: store.name } } as PrintJob;
 }
 
@@ -398,6 +435,7 @@ export function jobXml(job: PrintJob, options: PrintOptions = {}) {
   if (job.kind === "report") return reportXml(job.data, options);
   if (job.kind === "test") return testXml(job.data, options);
   if (job.kind === "staffBadge") return staffBadgeXml(job.data, options);
+  if (job.kind === "sale") return saleReceiptXml(job.data, options);
   return ticketXml(job.data, options);
 }
 

@@ -35,6 +35,10 @@ export type Order = {
   couponCode?: string | null;
   /** 領収書を発行した回数。2回目以降は再発行として印字する。 */
   receiptCount?: number;
+  /** レシート（お買上げ明細）を印刷した回数。2回目以降は再発行として印字する。 */
+  saleReceiptCount?: number;
+  /** 現金会計で受け取った金額（レシートのお預かり・お釣りに使う）。入れずに会計した注文・この項目より前の注文にはない。 */
+  cashReceived?: number;
   refundedAt?: number; refundReason?: string; refundSessionId?: string; refundStaffName?: string; cancelStaffName?: string;
 };
 /** 1回の営業の売上の内訳。この営業で会計した注文と、この営業で取り消した注文から作る。金額は税込・円。 */

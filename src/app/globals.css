@@ -722,6 +722,9 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .coupon-excluded { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+/* レシートと領収書のボタンを横に並べる（印刷したときの知らせは下の行に出す）。 */
+.paper-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.paper-buttons > p { flex-basis: 100%; margin: 0; }
 .receipt-panel { display: grid; gap: 14px; margin-top: 14px; }
 .receipt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .receipt-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }

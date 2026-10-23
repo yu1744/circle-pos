@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { manualReceiptReference, manualReceiptSchema, manualTaxes } from "../src/lib/receipts/domain";
-import { jobFromStored, jobXml, receiptLandscapeXml, receiptXml, storedJobData } from "../src/lib/printer/epson";
+import { jobFromStored, jobXml, receiptLandscapeXml, receiptXml, saleReceiptXml, storedJobData, withStore } from "../src/lib/printer/epson";
 
 const base = { storeName: "模擬店", registrationNumber: "T1234567890123", note: "お品代として", reissue: false, items: [], subtotal: 1100, discount: 0, discountReason: "", total: 1100, taxes: [{ rate: 10, amount: 1100, tax: 100 }], paidAt: 0, method: "現金", reference: "M-abcd1234", staffName: "" };
 
@@ -57,4 +57,17 @@ test("登録番号は設定しているときだけ印字する（適格請求�
   assert.ok(!receiptXml({ ...none, to: "" }, { columns: 48 }).includes("登録番号"));
   assert.ok(!receiptLandscapeXml({ ...none, to: "", layout: "landscape" }, { columns: 48 }).includes("登録番号"));
   assert.ok(receiptXml({ ...base, to: "" }, { columns: 48 }).includes("登録番号 T1234567890123"));
+});
+
+test("レシート（お買上げ明細）：品目・合計・税率ごとの内税・お支払い・お預かりとお釣りを入れ、宛名と但し書きは入れない", () => {
+  const sale = { reissue: false, items: [{ name: "焼きそば", quantity: 2, amount: 800, reduced: true }], subtotal: 800, discount: 0, discountReason: "", total: 800, taxes: [{ rate: 8, amount: 800, tax: 59 }, { rate: 10, amount: 0, tax: 0 }], paidAt: 0, method: "現金", received: 1000, reference: "A-01／abc", staffName: "佐藤" };
+  const xml = saleReceiptXml(sale, { columns: 48 });
+  for (const text of ["焼きそば ※ ×2", "8%対象（軽減）", "お預かり", "¥1,000", "お釣り", "¥200", "担当", "佐藤"]) assert.ok(xml.includes(text), text);
+  assert.match(xml, /> +レシート +&#10;/);
+  assert.ok(!xml.includes("10%対象"), "対象額のない税率は出さない");
+  assert.ok(!xml.includes("様") && !xml.includes("但し"), "宛名・但し書きはない");
+  assert.ok(!saleReceiptXml({ ...sale, received: undefined }, { columns: 48 }).includes("お釣り"), "受け取った額が分からなければお釣りを出さない");
+  assert.match(saleReceiptXml({ ...sale, reissue: true }, { columns: 48 }), /レシート（再発行）/);
+  const filled = withStore({ kind: "sale", data: sale }, { name: "サンプル店", address: [], url: "", tel: "", registrationNumber: "T1234567890123" });
+  assert.ok(jobXml(filled, { columns: 48 }).includes("登録番号 T1234567890123"), "登録番号は印刷するときに入れる");
 });

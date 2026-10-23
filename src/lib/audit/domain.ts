@@ -16,6 +16,7 @@ export const AUDIT_ACTIONS = {
   "order.undo-ready": "調理待ちに戻す",
   "order.receipt": "領収書の発行",
   "order.receipt-manual": "領収書の発行（金額を入力）",
+  "order.sale-receipt": "レシートの印刷",
   "order.ticket-reprint": "番号札の再印刷",
   "register.open": "レジ開け",
   "register.pay-in": "入金",
