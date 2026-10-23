@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useLive } from "@/hooks/use-live";
 import { playSound, unlockSound } from "@/lib/sound";
 import { LiveStatus } from "./ui";
+import { StaffExit } from "./staff-exit";
 import type { Call } from "@/types/order";
 
 const PAGE_INTERVAL = 8_000;
@@ -59,9 +60,9 @@ export function PickupMonitor() {
   }, [ready, live.loading, live.error, sound]);
   return <>
     <div className="monitor-toolbar">
-      <p className="monitor-description">番号をお確かめのうえ、<strong>受付でお会計・お受け取り</strong>をお願いします。</p>
       <div className="monitor-controls">
         <button type="button" className="speech-toggle" aria-pressed={sound} onClick={toggleSound}>{sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}<span>お知らせ音 {sound ? "オン" : "オフ"}</span></button>
+        <StaffExit/>
       </div>
     </div>
     <LiveStatus {...live} loadingMessage="呼出番号を読み込んでいます…"/>
@@ -131,12 +132,11 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
     <div className={`monitor-page-banner${pageCount > 1 ? " has-pages" : ""}`}>
       {pageCount > 1 ? <>
         <span className="monitor-paging"><strong>{current + 1} / {pageCount} <span>ページ</span></strong><small>{holding ? "新しい番号を表示中" : "自動で切り替わります"}</small></span>
-        <p className="monitor-page-guidance">ほかのページにも<br/>番号があります</p>
       </> : <p className="monitor-page-guidance">{calls.length ? "すべての番号を表示しています" : "番号が入り次第、表示します"}</p>}
     </div>
     <div className="call-area" ref={area}>
       {calls.length
-        ? <div className="call-grid" aria-label={title} style={card ? { gridTemplateColumns: `repeat(${columns}, ${card.width}px)`, gridAutoRows: `${card.height}px` } : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+        ? <div key={current} className={`call-grid${pageCount > 1 ? " call-page-slide" : ""}`} aria-label={title} style={card ? { gridTemplateColumns: `repeat(${columns}, ${card.width}px)`, gridAutoRows: `${card.height}px` } : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
           {visible.map(call => <div className={`call-card ${tone}${highlighted.includes(call.id) ? " is-new" : ""}`} key={call.id}>
             {/* 番号を大きく見せるため、カードの中は番号だけにする（「お受け取りください」は見出しにある）。 */}
             <strong>{call.callNumber}</strong>
