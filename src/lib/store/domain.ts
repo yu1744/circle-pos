@@ -5,10 +5,11 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  * 店舗の情報（settings/store に置く）。レシート・領収書の発行者として印字する。
  * 公開できない情報をリポジトリに置かないため、店名・住所などはコードや環境変数ではなく Firestore に持ち、責任者が画面から変える。
  * registrationNumber は適格請求書発行事業者の登録番号（T+13桁）。登録していないときは空にする（領収書に登録番号を印字しない）。
+ * contact は問い合わせの担当（名前・係など）、email は問い合わせ先のメールアドレス。どちらも任意。
  */
 /** poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。 */
-export type StoreSettings = { name: string; address: string[]; url: string; tel: string; registrationNumber: string; poweredBy: boolean };
-export const EMPTY_STORE: StoreSettings = { name: "", address: [], url: "", tel: "", registrationNumber: "", poweredBy: true };
+export type StoreSettings = { name: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; poweredBy: boolean };
+export const EMPTY_STORE: StoreSettings = { name: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true };
 /** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
 export const STORE_ADDRESS_LINES = 3;
 const line = (max: number) => z.string().trim().max(max);
@@ -18,6 +19,9 @@ export const storeFieldsSchema = z.object({
   address: z.array(line(48)).max(STORE_ADDRESS_LINES).transform(lines => lines.filter(Boolean)),
   url: z.union([z.literal(""), z.url().max(200).refine(value => new URL(value).protocol === "https:", { message: "URL は https:// で始めてください。" })]),
   tel: z.union([z.literal(""), z.string().regex(/^[0-9-]{6,20}$/, "電話番号は数字とハイフンで入力してください。")]),
+  // 担当・メールは後から足した項目なので、送られてこなければ空にする（足す前の画面・テストからの保存も通す）。
+  email: z.union([z.literal(""), z.email("メールアドレスの形で入力してください。").max(100)]).default(""),
+  contact: line(40).default(""),
   registrationNumber: z.union([z.literal(""), z.string().regex(/^T\d{13}$/, "登録番号は T と13桁の数字です。")]),
   poweredBy: z.boolean().default(true),
 }).strict();
@@ -30,7 +34,7 @@ export function storeSettingsOf(data: Record<string, unknown> | undefined): Stor
   return {
     name: text(data?.name),
     address: Array.isArray(data?.address) ? data.address.filter((value): value is string => typeof value === "string" && value !== "").slice(0, STORE_ADDRESS_LINES) : [],
-    url: text(data?.url), tel: text(data?.tel), registrationNumber: text(data?.registrationNumber),
+    url: text(data?.url), tel: text(data?.tel), email: text(data?.email), contact: text(data?.contact), registrationNumber: text(data?.registrationNumber),
     poweredBy: data?.poweredBy !== false,
   };
 }

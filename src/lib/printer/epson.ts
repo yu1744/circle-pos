@@ -12,7 +12,7 @@ export type { RasterImage } from "./raster";
  */
 export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[] };
 /** お客様に渡す紙（番号札・領収書・クーポン券）の末尾に入れる店舗の情報。 */
-export type StoreInfo = { name: string; address: string[]; url: string; tel?: string };
+export type StoreInfo = { name: string; address: string[]; url: string; tel?: string; email?: string; contact?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
   /** landscape は横向きの領収書（レシート紙に90度回して印字する）。なしはふつうのレシートの形。 */
@@ -84,7 +84,7 @@ export function columns(label: string, value: string, width = LINE_WIDTH) {
  * poweredBy は末尾に小さく入れる「Powered by」とシステムの提供元（SoLaLabs）のロゴ・URL。
  * payments は番号札に出すお支払い方法のロゴ（Square で使えるカード・電子マネー）。80mm 紙の幅いっぱいの画像なので、58mm の設定では出さない。
  */
-export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; url: string } | null; store?: StoreInfo | null };
+export type PrintOptions = { logo?: [number, number] | null; image?: RasterImage | null; columns?: number; payments?: RasterImage[] | null; poweredBy?: { logo: RasterImage; address: string[]; url: string } | null; store?: StoreInfo | null };
 /** 白黒の点の画像（1ドット1ビット・左から右・1が黒、1行は幅/8バイト）。data は Base64。 */
 /** 環境変数 EPSON_LOGO_KEY（例「48,48」）からロゴのキーを読む。キーは 32〜126 の数字2つ。 */
 export function logoKeyOf(value: string | undefined): [number, number] | null {
@@ -137,7 +137,7 @@ function writer(options: PrintOptions = {}) {
       text(cols(label, jst(at)));
       if (storeName) { align("center"); text(storeName); }
     },
-    /** 店舗の名前・住所・電話・URL（どの紙も末尾にそろえて入れる。一般的なレシートと同じく発行元を示す）。 */
+    /** 店舗の名前・住所・電話・メール・URL・担当（どの紙も末尾にそろえて入れる。一般的なレシートと同じく発行元を示す）。 */
     storeInfo() {
       const store = options.store;
       if (!store) return;
@@ -145,14 +145,17 @@ function writer(options: PrintOptions = {}) {
       if (store.name) { text(store.name, ' em="true"'); reset(); }
       for (const line of store.address) text(line);
       if (store.tel) text(`TEL ${store.tel}`);
+      if (store.email) text(store.email);
       if (store.url) text(store.url);
+      if (store.contact) text(`担当 ${store.contact}`);
     },
-    /** 末尾に小さく「Powered by」と提供元のロゴ・URL を入れる（フォントBの小さな字）。 */
+    /** 末尾に小さく「Powered by」と提供元のロゴ・住所・URL を入れる（フォントBの小さな字）。 */
     poweredBy() {
       if (!options.poweredBy) return;
       feed(); align("center");
       raw('<text font="font_b"/>'); text("Powered by");
       image(options.poweredBy.logo);
+      for (const line of options.poweredBy.address) text(line);
       // 店舗の URL と同じなら、すぐ上に出ているので省く。
       if (!options.store?.url.includes(options.poweredBy.url)) text(options.poweredBy.url);
       raw('<text font="font_a"/>');
@@ -418,8 +421,8 @@ export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unkno
 
 /** 店舗の情報（settings/store）を、レシートの末尾に入れる形にする。何も設定していなければ null（末尾の店舗の欄を出さない）。 */
 export function toStoreInfo(store: StoreSettings): StoreInfo | null {
-  if (!store.name && !store.address.length && !store.url && !store.tel) return null;
-  return { name: store.name, address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}) };
+  if (!store.name && !store.address.length && !store.url && !store.tel && !store.email && !store.contact) return null;
+  return { name: store.name, address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}), ...(store.email ? { email: store.email } : {}), ...(store.contact ? { contact: store.contact } : {}) };
 }
 /**
  * 印刷する直前に、店名と登録番号を今の店舗の情報で入れる（予約したときの値は使わない。店舗の情報を直したら、待っている分にも効く）。
