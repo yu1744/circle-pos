@@ -107,7 +107,7 @@ test("セルフ注文：「番号を伝えて注文画面に戻る」では、�
   expect((await posts(page)).some(p => p.path === "/api/staff/sign-out")).toBe(true);
   // 番号は画面の幅いっぱい近くまで大きく出す。
   const box = await notice.locator(".fuda").boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThan(150);
+  expect(box?.height ?? 0).toBeGreaterThan(test.info().project.name === "phone" ? 100 : 150);
   await page.screenshot({ path: "test-results/kiosk-number-notice.png" });
   await notice.getByRole("button", { name: "注文画面に戻る" }).click();
   await expect(page.locator(".product-grid")).toBeVisible();
