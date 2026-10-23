@@ -126,8 +126,14 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
   return <section className={`call-section ${tone}`}>
     <header className="call-section-head">
       <h2>{title}<span className="call-count">{calls.length}</span></h2>
-      {pageCount > 1 ? <span className="monitor-paging">{current + 1} / {pageCount} ページ<small>{holding ? "新しい番号を表示中" : "自動で切り替わります"}</small></span> : <span className="call-section-note">{note}</span>}
+      <span className="call-section-note">{note}</span>
     </header>
+    <div className={`monitor-page-banner${pageCount > 1 ? " has-pages" : ""}`}>
+      {pageCount > 1 ? <>
+        <span className="monitor-paging"><strong>{current + 1} / {pageCount} <span>ページ</span></strong><small>{holding ? "新しい番号を表示中" : "自動で切り替わります"}</small></span>
+        <p className="monitor-page-guidance">ほかのページにも<br/>番号があります</p>
+      </> : <p className="monitor-page-guidance">{calls.length ? "すべての番号を表示しています" : "番号が入り次第、表示します"}</p>}
+    </div>
     <div className="call-area" ref={area}>
       {calls.length
         ? <div className="call-grid" aria-label={title} style={card ? { gridTemplateColumns: `repeat(${columns}, ${card.width}px)`, gridAutoRows: `${card.height}px` } : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
