@@ -14,7 +14,7 @@ export const squareManualSchema = z.object({ staffToken: staffTokenSchema, note:
 /**
  * システムの不具合で Square 連携が使えず、スタッフが Square アプリで直接決済したときに、手動で会計済みにする。
  * Square に問い合わせて確かめられないので、担当者を記録し、操作ログに「手動」として残す。精算の Square の照合（アプリの売上との差）で、
- * 記録の間違いに気づけるようにする。決済結果の確認待ち（Square を開いたあと）と未会計（Square を開けなかった）のどちらからでもできる。
+ * 記録の間違いに気づけるようにする。決済結果の確認待ち（Square を開いたあと、結果が戻ってこない）の注文だけが対象。
  */
 export async function completeSquareManually(id: string, uid: string, input: unknown) {
   const { staffToken, note } = squareManualSchema.parse(input);
@@ -25,18 +25,18 @@ export async function completeSquareManually(id: string, uid: string, input: unk
     if (!order.exists) throw new HttpError(404, "注文が見つかりません。");
     const status = order.get("paymentStatus");
     if (status === "paid" && order.get("paymentMethod") === "square") return { ok: true, orderId: id, status: "paid" };
-    if (order.get("fulfillmentStatus") !== "pending" || (status !== "processing" && status !== "unpaid")) throw new HttpError(409, "会計できる状態の注文ではありません。最新の状態を確認してください。");
-    const attemptId = status === "processing" ? order.get("activeAttemptId") as string | null : null;
+    if (order.get("fulfillmentStatus") !== "pending" || status !== "processing") throw new HttpError(409, "決済結果の確認中の注文だけを手動で確定できます。最新の状態を確認してください。");
+    const attemptId = order.get("activeAttemptId") as string | null;
     const attemptRef = attemptId ? ref.collection("paymentAttempts").doc(attemptId) : null;
     const attempt = attemptRef ? await tx.get(attemptRef) : null;
-    // 売上は、Square を開いたときの営業（なければ今の営業）に入れる。
+    // 売上は、Square を開いたときの営業（記録がなければ今の営業）に入れる。
     const sessionId = (attempt?.get("sessionId") as string | undefined) ?? (await requireOpenSession(tx)).id;
     const staff = await requireStaff(tx, staffToken);
     const amount = order.get("totalAmount") as number, now = Date.now();
     if (attemptRef) tx.update(attemptRef, { status: "succeeded", resolvedAt: now, resolvedBy: uid, resolution: "staff_confirmed_manual", resolvedStaffName: staff.staffName });
     tx.update(ref, { paymentStatus: "paid", paymentMethod: "square", paidAt: now, paidBy: uid, paidSessionId: sessionId, paidStaffId: staff.staffId, paidStaffName: staff.staffName, activeAttemptId: null, squareManual: true, ...(note ? { squareManualNote: note } : {}) });
     tx.update(db.collection("registerSessions").doc(sessionId), { squareSales: FieldValue.increment(amount), salesCount: FieldValue.increment(1) });
-    audit(tx, "payment.square-manual", { uid, ...staff, target: { type: "order", id, label: order.get("callNumber") }, details: { amount, from: status, note } });
+    audit(tx, "payment.square-manual", { uid, ...staff, target: { type: "order", id, label: order.get("callNumber") }, details: { amount, note } });
     return { ok: true, orderId: id, status: "paid" };
   });
 }
