@@ -15,7 +15,7 @@ const ICONS: Record<string, typeof CreditCard> = {
  * 端末ごとに1枚。受付・会計の画面（領収書・レジ点検・精算・メニュー管理など）は、開いたあと画面上部のタブで切り替えるので、
  * ここでは「受付・会計」の1枚にまとめる（同じものを2か所に並べない）。
  */
-const CASHIER_ENTRY: Screen = { ...CASHIER_SCREENS[0], text: `会計と、${CASHIER_SCREENS.slice(1).map(s => s.label).join("・")}。開いたあと画面上部のタブで切り替えます`, group: "daily" };
+const CASHIER_ENTRY: Screen = { ...CASHIER_SCREENS[0], text: `会計と、${CASHIER_SCREENS.slice(1).map(s => s.label).join("・")}。開いたあと画面上部のタブで切り替えます` };
 const SCREENS: Screen[] = [CASHIER_ENTRY, ...TERMINAL_SCREENS];
 export default function Home() {
   const session = useSession();
@@ -40,7 +40,7 @@ export default function Home() {
               </div>
             );
             return (
-              <Link className={screen.group === "daily" ? "terminal-card primary" : "terminal-card"} key={screen.href} href={screen.href}>
+              <Link className={screen === CASHIER_ENTRY ? "terminal-card primary" : "terminal-card"} key={screen.href} href={screen.href}>
                 {body}
                 <ChevronRight className="terminal-card-arrow" size={20} aria-hidden="true"/>
               </Link>

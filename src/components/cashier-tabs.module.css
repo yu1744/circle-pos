@@ -1,0 +1,43 @@
+/*
+ * 受付・会計の画面のタブ（機能のまとまり → その中の画面）。
+ * 以前の1段のタブと同じ高さ（48px）の1行に収め、右の担当者欄は縮めない。収まらないときはタブの方を横にスクロールする。
+ */
+.tabs {
+  display: flex; align-items: center; gap: 10px;
+  flex: 1 1 auto; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.groups, .screens { display: flex; flex-shrink: 0; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.groups a, .screens a { display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; border-radius: 4px; }
+
+/* 1段目：まとまり。押せる大きさを保ったまま、画面のタブより一回り小さい切り替えスイッチの形にする。 */
+.groups { gap: 2px; padding: 2px; background: #e9eef4; border-radius: 6px; }
+.groups a { min-height: 44px; padding: 0 14px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.groups a:hover { color: var(--ink); }
+.groups a[aria-current="true"] { background: white; color: var(--accent); box-shadow: 0 1px 2px rgb(22 48 73 / 18%); }
+
+/* 2段目：今のまとまりの画面。区切り線でまとまりと分ける。 */
+.screens { padding-left: 10px; border-left: 1px solid var(--line); }
+.screens a { min-height: 48px; padding: 0 14px; color: var(--muted); font-size: 16px; font-weight: 600; }
+.screens a:hover { color: var(--ink); background: #e9eef4; }
+.screens a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+
+@media (max-width: 1300px) {
+  .groups a { padding: 0 10px; font-size: 13px; }
+  .screens a { padding: 0 10px; font-size: 15px; }
+}
+/* スマートフォン幅だけで使う、まとまりの選択欄。 */
+.groupSelect { display: none; }
+/* スマートフォン幅：タブは横幅いっぱいの1行（担当者欄はその下の段）。まとまりはボタンを並べず選択欄にして、画面のタブに幅を回す。 */
+@media (max-width: 700px) {
+  .tabs { flex-basis: 100%; gap: 6px; }
+  .groups { display: none; }
+  .groupSelect {
+    display: block; flex-shrink: 0; min-height: 44px; padding: 0 28px 0 10px;
+    border: 1px solid var(--line); border-radius: 6px; background: #e9eef4; color: var(--accent);
+    font: inherit; font-size: 14px; font-weight: 700;
+  }
+  .screens { padding-left: 6px; }
+  .screens a { padding: 0 10px; font-size: 14px; }
+}
