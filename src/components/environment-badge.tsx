@@ -1,5 +1,9 @@
-/** NEXT_PUBLIC の値はビルド時に決まる。未設定の既存環境は live として扱う。 */
+"use client";
+import { useStoreSettings } from "@/hooks/use-store";
+
+/** 店舗の情報の「環境の表示」が dev のときだけ出す（Firestore の settings/store。未設定・読み込み中は live として扱う）。 */
 export function EnvironmentBadge() {
-  if (process.env.NEXT_PUBLIC_APP_ENV !== "dev") return null;
+  const store = useStoreSettings();
+  if (store.environment !== "dev") return null;
   return <span className="environment-badge" aria-label="開発環境">DEV・開発環境</span>;
 }

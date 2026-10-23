@@ -48,12 +48,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     ctPort: 3100,
-    ctCacheDir: `./playwright/.cache/${process.env.NEXT_PUBLIC_APP_ENV === "dev" ? "dev" : "live"}`,
     trace: "off",
-    ctViteConfig: {
-      plugins: [replaceModules()], resolve: { alias: { "@": src } },
-      define: { "process.env.NEXT_PUBLIC_APP_ENV": JSON.stringify(process.env.NEXT_PUBLIC_APP_ENV ?? "live") },
-    },
+    ctViteConfig: { plugins: [replaceModules()], resolve: { alias: { "@": src } } },
   },
   projects: [
     { name: "pc", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
