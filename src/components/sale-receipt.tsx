@@ -4,7 +4,8 @@ import { Printer, ScrollText } from "lucide-react";
 import { rateOf, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
 import { printElement } from "@/lib/print";
 import type { Order } from "@/types/order";
-import { Issuer } from "./receipt";
+import { useCurrentStaff } from "@/hooks/use-staff";
+import { Issuer, paidStaffCode } from "./receipt";
 import { post } from "./session";
 import { Dialog, yen } from "./ui";
 import { ExclusiveTaxRow, TaxRows } from "./tax-rows";
@@ -53,6 +54,7 @@ export function SaleReceiptPaper({ ref, order, reissue }: { ref?: React.Ref<HTML
   const discount = order.discountAmount ?? 0, subtotal = order.subtotal ?? subtotalOf(order.items);
   const exclusive = order.taxMode === "exclusive";
   const taxes = taxBreakdown(order.items, discount, order.taxMode).filter(t => t.amount);
+  const staffCode = paidStaffCode(order, useCurrentStaff().list.data);
   const received = order.paymentMethod === "cash" && typeof order.cashReceived === "number" && order.cashReceived >= order.totalAmount ? order.cashReceived : null;
   return <div className="receipt-paper" ref={ref}>
     <h3>レシート{reissue && <span className="receipt-reissue">（再発行）</span>}</h3>
@@ -70,7 +72,7 @@ export function SaleReceiptPaper({ ref, order, reissue }: { ref?: React.Ref<HTML
       <div><dt>日時</dt><dd>{date(order.paidAt ?? order.createdAt)}</dd></div>
       <div><dt>お支払い</dt><dd>{order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : ""}</dd></div>
       <div><dt>番号</dt><dd>{order.callNumber}／{order.id.slice(0, 10)}</dd></div>
-      {order.paidStaffName && <div><dt>担当</dt><dd>{order.paidStaffName}</dd></div>}
+      {staffCode && <div><dt>担当</dt><dd>{staffCode}</dd></div>}
     </dl>
     <Issuer/>
   </div>;

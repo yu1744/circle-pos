@@ -21,7 +21,7 @@ test("Firestore の値の読み取り：ないときは空、形の違う値は�
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {
-  const receipt: PrintJob = { kind: "receipt", data: { storeName: "古い店名", registrationNumber: "T0000000000000", to: "", note: "お品代として", reissue: false, items: [], subtotal: 100, discount: 0, discountReason: "", total: 100, taxes: [{ rate: 10, amount: 100, tax: 9 }], paidAt: 0, method: "現金", reference: "M-1", staffName: "" } };
+  const receipt: PrintJob = { kind: "receipt", data: { storeName: "古い店名", registrationNumber: "T0000000000000", to: "", note: "お品代として", reissue: false, items: [], subtotal: 100, discount: 0, discountReason: "", total: 100, taxes: [{ rate: 10, amount: 100, tax: 9 }], paidAt: 0, method: "現金", reference: "M-1", staffCode: "" } };
   const filled = withStore(receipt, store);
   assert.equal(filled.kind === "receipt" && filled.data.storeName, "サンプル店");
   assert.equal(filled.kind === "receipt" && filled.data.registrationNumber, "T1234567890123");

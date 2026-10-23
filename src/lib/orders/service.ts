@@ -4,7 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireOpenSession } from "@/lib/register/service";
-import { requireStaff } from "@/lib/staff/service";
+import { requireStaff, staffCodeOf } from "@/lib/staff/service";
 import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
@@ -185,6 +185,8 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
     if (doc.get("paymentStatus") !== "paid") throw new HttpError(409, "領収書は会計済みの注文だけに発行できます。");
     if (input.print) await requirePrinter(tx);
     const staff = await requireStaff(tx, input.staffToken);
+    // 紙に印字する担当は、会計した担当者の ID（名前は出さない）。
+    const staffCode = await staffCodeOf(tx, doc.get("paidStaffId"));
     const count = (doc.get("receiptCount") ?? 0) + 1;
     const order = { ...doc.data(), id } as Order;
     tx.update(ref, { receiptCount: count, receiptIssuedAt: Date.now(), receiptIssuedBy: uid, receiptStaffName: staff.staffName });
@@ -197,7 +199,7 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
         subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
         taxes: taxBreakdown(order.items, discount, order.taxMode), exclusive: order.taxMode === "exclusive", paidAt: order.paidAt ?? order.createdAt,
         method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
-        reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
+        reference: `${order.callNumber}／${id.slice(0, 10)}`, staffCode,
       } }, id, count > 1);
     }
     audit(tx, "order.receipt", { uid, ...staff, target: { type: "order", id, label: doc.get("callNumber") }, details: { count, amount: doc.get("totalAmount"), reissue: count > 1, printer: Boolean(input.print) } });
@@ -206,14 +208,14 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
 }
 
 /** 注文から、レシート・領収書に載せる品目・金額・税・お支払い方法を作る。 */
-function paperOf(order: Order, id: string) {
+function paperOf(order: Order, id: string, staffCode: string) {
   const discount = order.discountAmount ?? 0;
   return {
     items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
     subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
     taxes: taxBreakdown(order.items, discount, order.taxMode), exclusive: order.taxMode === "exclusive", paidAt: order.paidAt ?? order.createdAt,
     method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
-    reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
+    reference: `${order.callNumber}／${id.slice(0, 10)}`, staffCode,
   };
 }
 
@@ -231,9 +233,10 @@ export async function issueSaleReceipt(id: string, uid: string, input: { staffTo
     if (input.print) await requirePrinter(tx);
     const staff = await requireStaff(tx, input.staffToken);
     const order = { ...doc.data(), id } as Order;
+    const staffCode = await staffCodeOf(tx, order.paidStaffId);
     const count = (order.saleReceiptCount ?? 0) + 1;
     tx.update(ref, { saleReceiptCount: count });
-    if (input.print) enqueue(tx, { kind: "sale", data: { ...paperOf(order, id), reissue: count > 1, ...(order.paymentMethod === "cash" && typeof order.cashReceived === "number" ? { received: order.cashReceived } : {}) } }, id, count > 1);
+    if (input.print) enqueue(tx, { kind: "sale", data: { ...paperOf(order, id, staffCode), reissue: count > 1, ...(order.paymentMethod === "cash" && typeof order.cashReceived === "number" ? { received: order.cashReceived } : {}) } }, id, count > 1);
     audit(tx, "order.sale-receipt", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { count, amount: order.totalAmount, reissue: count > 1, printer: Boolean(input.print) } });
     return { ok: true, count, printing: Boolean(input.print) };
   });

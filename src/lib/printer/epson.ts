@@ -24,7 +24,7 @@ export type ReceiptData = {
   /** 外税の注文（小計は税抜、合計に消費税を足している）。 */
   exclusive?: boolean;
   taxes: { rate: number; amount: number; tax: number }[];
-  paidAt: number; method: string; reference: string; staffName: string;
+  paidAt: number; method: string; reference: string; staffCode?: string;
 };
 /** 精算レポート。画面のレポートと同じ「項目・値」の並びを印字する。 */
 export type ReportData = { storeName?: string; title: string; rows: [string, string][]; printedAt: number };
@@ -38,7 +38,7 @@ export type SaleReceiptData = {
   subtotal: number; discount: number; discountReason: string; total: number;
   exclusive?: boolean;
   taxes: { rate: number; amount: number; tax: number }[];
-  paidAt: number; method: string; received?: number; reference: string; staffName: string;
+  paidAt: number; method: string; received?: number; reference: string; staffCode?: string;
 };
 /** 担当者カード（QR）。badge は QR に入れる合言葉。 */
 export type StaffBadgeData = { storeName?: string; name: string; code: string; badge: string; issuedAt: number; reissue: boolean };
@@ -246,7 +246,7 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   w.rule();
   if (r.method) w.text(w.cols("お支払い", r.method));
   w.text(w.cols("番号", r.reference));
-  if (r.staffName) w.text(w.cols("担当", r.staffName));
+  if (r.staffCode) w.text(w.cols("担当", r.staffCode));
   w.footer("", "日時", r.paidAt);
   if (options.store) w.storeInfo();
   else { w.align("center"); w.text(r.storeName || "（店舗名未設定）", ' em="true"'); w.reset(); }
@@ -304,7 +304,7 @@ export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) 
   for (const t of r.taxes) if (t.amount) { y += 28; put(left, y, `${t.rate}%対象 ${yen(r.exclusive ? t.amount - t.tax : t.amount)}  消費税 ${yen(t.tax)}`); }
   if (r.method) { y += 28; put(left, y, `お支払い ${r.method}`); }
   const store = options.store;
-  const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.seller ? [store.seller] : []), ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffName ? [`担当 ${r.staffName}`] : [])];
+  const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.seller ? [store.seller] : []), ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffCode ? [`担当 ${r.staffCode}`] : [])];
   issuer.forEach((line, index) => right(H - 24 - (issuer.length - 1 - index) * 28, line, index === 0 ? ' em="true"' : ""));
   out.push("</page>", '<feed line="2"/>', '<cut type="feed"/>');
   return document(out);
@@ -328,7 +328,7 @@ export function saleReceiptXml(r: SaleReceiptData, options: PrintOptions = {}) {
   w.rule();
   if (r.method) w.text(w.cols("お支払い", r.method));
   if (typeof r.received === "number" && r.received >= r.total) { w.text(w.cols("お預かり", yen(r.received))); w.text(w.cols("お釣り", yen(r.received - r.total))); }
-  if (r.staffName) w.text(w.cols("担当", r.staffName));
+  if (r.staffCode) w.text(w.cols("担当", r.staffCode));
   w.footer(options.store ? "" : r.storeName, "印刷日時", r.paidAt);
   w.storeInfo();
   if (r.registrationNumber) { w.align("center"); w.text(`登録番号 ${r.registrationNumber}`); }

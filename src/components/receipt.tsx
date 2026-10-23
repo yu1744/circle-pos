@@ -9,6 +9,7 @@ import { STAMP_THRESHOLD } from "@/lib/printer/epson";
 import { post } from "./session";
 import { yen } from "./ui";
 import type { Order } from "@/types/order";
+import { useCurrentStaff } from "@/hooks/use-staff";
 
 /**
  * 領収書（適格簡易請求書の記載事項：発行者名・登録番号・取引日・品目・税率ごとの対象額と税額）。
@@ -25,14 +26,17 @@ export function StoreNameMissing() {
   return <p className="alert" role="status">店舗名が未設定です。発行者の分からない領収書にならないよう、責任者が「機器設定」の「店舗の情報」で入れてください。</p>;
 }
 /** 発行者の欄（店名・住所・電話・登録番号。登録番号は登録しているときだけ）。 */
-export function Issuer({ staffName = "" }: { staffName?: string }) {
+/** 会計した担当者の ID（担当者の一覧から引く。消された担当者・前の注文で分からなければ空）。 */
+export const paidStaffCode = (order: Pick<Order, "paidStaffId">, list: { id: string; code?: string }[]) => list.find(s => s.id === order.paidStaffId)?.code ?? "";
+/** staffCode は印字する担当者の ID（お客様に渡す紙には名前を出さない）。 */
+export function Issuer({ staffCode = "" }: { staffCode?: string }) {
   const store = useStoreSettings();
   return <p className="receipt-issuer"><b>{store.name || "（店舗名未設定）"}</b>
     {store.seller && <><br/>{store.seller}</>}
     {store.address.map(line => <span key={line}><br/>{line}</span>)}
     {store.tel && <><br/>TEL {store.tel}</>}
     {store.registrationNumber && <><br/>登録番号 {store.registrationNumber}</>}
-    {staffName && <><br/>担当 {staffName}</>}</p>;
+    {staffCode && <><br/>担当 {staffCode}</>}</p>;
 }
 /** 宛名を空けたときは「上様」にせず、お客様が手で書けるよう空けておく。 */
 export const RECEIPT_TO_PLACEHOLDER = "空欄なら宛名を空けて印刷（手書き用）";
@@ -52,9 +56,9 @@ export function ReceiptFormatPicker({ value, onChange }: { value: ReceiptFormat;
 }
 
 /** 画面に出す領収書（端末の印刷でもこのまま出す）。lines は品目などの行（レシートの形のときだけ出す）。 */
-export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, lines, taxes, exclusive = false, reducedMark, at, method, reference, staffName }: {
+export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, lines, taxes, exclusive = false, reducedMark, at, method, reference, staffCode }: {
   ref?: React.Ref<HTMLDivElement>; format?: ReceiptFormat; reissue: boolean; to: string; note: string; total: number; lines?: React.ReactNode; exclusive?: boolean;
-  taxes: { rate: number; amount: number; tax: number }[]; reducedMark: boolean; at: number; method: string; reference: string; staffName: string;
+  taxes: { rate: number; amount: number; tax: number }[]; reducedMark: boolean; at: number; method: string; reference: string; staffCode: string;
 }) {
   if (format === "landscape") {
     const stamp = total - taxes.reduce((sum, t) => sum + t.tax, 0) >= STAMP_THRESHOLD;
@@ -72,7 +76,7 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
           {method && <tr><th>お支払い</th><td colSpan={2}>{method}</td></tr>}
         </tbody></table>
         {stamp && <div className="receipt-stamp" aria-label="収入印紙を貼る枠">収入<br/>印紙</div>}
-        <Issuer staffName={staffName}/>
+        <Issuer staffCode={staffCode}/>
       </footer>
     </div>;
   }
@@ -92,7 +96,7 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
       <div><dt>日時</dt><dd>{date(at)}</dd></div>
       {method && <div><dt>お支払い</dt><dd>{method}</dd></div>}
       <div><dt>番号</dt><dd>{reference}</dd></div>
-      {staffName && <div><dt>担当</dt><dd>{staffName}</dd></div>}
+      {staffCode && <div><dt>担当</dt><dd>{staffCode}</dd></div>}
     </dl>
     <Issuer/>
   </div>;
@@ -101,6 +105,7 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
 export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: Order; staffToken: string | null; printer: boolean; onClose: () => void }) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("お品代として");
+  const staffList = useCurrentStaff().list.data;
   const [format, setFormat] = useState<ReceiptFormat>("roll");
   const toPrinter = printer;
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
@@ -139,7 +144,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
       </>}
       taxes={taxes} exclusive={exclusive} reducedMark={order.items.some(i => rateOf(i) === 8)} at={order.paidAt ?? order.createdAt}
       method={order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : ""}
-      reference={`${order.callNumber}／${order.id.slice(0, 10)}`} staffName={order.paidStaffName ?? ""}/>
+      reference={`${order.callNumber}／${order.id.slice(0, 10)}`} staffCode={paidStaffCode(order, staffList)}/>
     {error && <p className="alert" role="alert">{error}</p>}
     {sent && <p className="success-message" role="status">レシートプリンタに送りました。セルフ注文のそばのプリンタから出ます。</p>}
     <div className="modal-actions">
