@@ -8,7 +8,12 @@
 .groups :global(.terminal-card h2), .terminals :global(.terminal-card h2) { font-size: 22px; }
 /* まとまりのカードは中の画面の名前だけなので、端末のカードより低くする。 */
 .groups :global(.terminal-card) { min-height: 120px; }
+/* iPad の横向き（1180px）でも、ほかの端末は1行に並べて1画面に収める（名前が折り返さないよう字と余白を詰める）。 */
 @media (max-width: 1200px) {
+  .terminals :global(.terminal-card) { padding: 18px 32px 16px 18px; }
+  .terminals :global(.terminal-card h2) { font-size: 19px; }
+}
+@media (max-width: 1000px) {
   .terminals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
