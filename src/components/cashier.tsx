@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Banknote, Check, CreditCard, History, PackageCheck, PencilLine, Printer, ReceiptText, Search, Smartphone, Tag, Ticket } from "lucide-react";
 import { useOrderRelay } from "@/hooks/use-payment-relay";
+import { usePublishCustomerDisplay } from "@/hooks/use-customer-display";
 import { RELAY_WAIT_MS, squarePlatform } from "@/lib/square/protocol";
 import { playSound, useSoundUnlock } from "@/lib/sound";
 import { useCashierOrders, useOnline } from "@/hooks/use-live";
@@ -186,6 +187,7 @@ function PaymentPanel({ order, enabled, registerOpen, staffToken, isManager, can
     if (before !== "paid" && order.paymentStatus === "paid" && canHandOff) { setSuggested(true); setHandoffConfirm(true); }
   }, [order.paymentStatus, canHandOff]);
   const received = Number(cash); const cashValid = cash === "" || (Number.isSafeInteger(received) && received >= order.totalAmount);
+  usePublishCustomerDisplay(order, cashConfirm ? cash : null);
   return <><button className="text-button back" onClick={onBack}><ArrowLeft size={18}/> 一覧に戻る</button><div className="detail-heading"><div><p className="eyebrow">呼出番号</p><h2 className="fuda">{order.callNumber}</h2><small>受付 {clockTime(order.createdAt)}</small></div><div className="detail-heading-side"><span className="pill green-pill"><Check size={15}/> {order.kitchenStatus === "ready" ? "調理完了" : "調理待ち"}</span>{canReprint && order.fulfillmentStatus === "pending" && <button type="button" className="secondary reprint-button" disabled={!enabled || !staffToken || busy} onClick={async () => { if (await action("reprint", withStaff())) setReprinted(true); }}><Printer size={18}/>{reprinted ? "印刷を予約しました" : "番号札を再印刷"}</button>}</div></div><div className="receipt-columns"><span>商品名 / 数量</span><span>金額</span></div><div className="detail-items">{order.items.map(i => <div key={i.productId}><span>{i.name}<small>× {i.quantity}</small>{i.discountExcluded && <small className="coupon-excluded">クーポン対象外</small>}</span><b>{yen(i.price * i.quantity)}</b></div>)}</div><div className="payment-total"><span>お会計金額<small>（税込）</small>{(order.discountAmount ?? 0) > 0 && <small className="discount-line">小計 {yen(order.subtotal ?? subtotalOf(order.items))} − 割引 {yen(order.discountAmount!)}{order.discountReason && `（${order.discountReason}）`}</small>}</span><strong>{yen(order.totalAmount)}</strong></div>{error && <p className="alert" role="alert">{error}</p>}
     {active && order.paymentStatus === "unpaid" && !waitingRelay && <div className="payment-actions"><button className="cash-button" disabled={!canPay || busy} onClick={() => { setCash(""); setCashConfirm(true); }}><Banknote/> 現金でお会計</button>
     <button className="square-button" disabled={!canPay || busy || !!waitingRelay} onClick={() => {

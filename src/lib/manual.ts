@@ -2,7 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
-export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts" | "store";
+export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts" | "store" | "customerDisplay";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 /**
  * 節に添える画面の画像（public/manual/<名前>.jpg）。`npm run manual:images` で、テスト用のデータを入れた画面を撮って作り直す。
@@ -217,6 +217,27 @@ export const MANUALS: Record<ManualKey, Manual> = {
       ] },
     ],
   },
+  customerDisplay: {
+    title: "お客様表示", account: "受付・会計アカウント",
+    sections: [
+      { heading: "準備", steps: [
+        "余ったスマホ・タブレットを受付・会計アカウントでログインし、端末メニューの「お客様表示」を開く。お客様から見える向きに横向きで置く。",
+        "なくても会計はできる。使わない日は開かなくてよい（受付・会計の操作は変わらない）。",
+        "画面を離れるときは、右上の「従業員」を押して従業員の ID とパスを入れ、「端末メニューに戻る」か「この端末からログアウト」を選ぶ。",
+      ] },
+      { heading: "表示", steps: [
+        "受付・会計で注文を選ぶと、呼出番号・品目・合計金額が出る。割引があれば小計と割引も出る。",
+        "現金でお会計のダイアログでお預かり金額を入れると、お預かりとお釣りも出る。",
+        "会計が済むと「ありがとうございました」（現金ならお釣りも）を少し出し、「いらっしゃいませ」に戻る。一覧に戻ったときも「いらっしゃいませ」に戻る。",
+        "品目が多くて入りきらないときは、最後の行を「ほか n 品」にまとめる。合計金額はいつも出る。",
+      ] },
+      { heading: "受付・会計が2台あるとき", steps: [
+        "ふつうは何もしなくてよい（どちらも同じ表示 main に出す）。2台の受付・会計で同時に会計するときは、表示を分ける。",
+        "2台目の受付・会計を /cashier?display=2 で開き、2台目のお客様表示を /customer-display?display=2 で開く。端末が覚えるので、次からは付けなくてよい。",
+        "お客様表示を置かない受付・会計は /cashier?display=off で開くと、表示へ送らない。元に戻すときは ?display=main で開く。",
+      ] },
+    ],
+  },
   monitor: {
     title: "呼出表示（店頭モニター）", account: "店頭モニターアカウント",
     sections: [
@@ -352,4 +373,4 @@ export const MANUALS: Record<ManualKey, Manual> = {
   },
 };
 /** 端末メニュー・タブと同じ順番（受付・会計の画面 → ほかの端末）。 */
-export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "store", "devices", "kiosk", "kitchen", "monitor"];
+export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "store", "devices", "kiosk", "kitchen", "customerDisplay", "monitor"];

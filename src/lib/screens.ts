@@ -21,5 +21,6 @@ export const TERMINAL_SCREENS: Screen[] = [
   { href: "/kiosk", label: "セルフ注文", text: "商品選択・注文受付・呼出番号の発行", role: "kiosk", group: "terminal", device: "お客様用タブレット" },
   { href: "/kitchen", label: "調理管理", text: "注文の確認・調理完了・調理待ちへ戻す", role: "kitchen", group: "terminal", device: "厨房端末" },
   { href: "/pay", label: "決済待機", text: "PC の受付・会計から送られた Square 決済を、スマホでワンタップで始める", role: "cashier", group: "terminal", device: "Square 決済用のスマホ" },
+  { href: "/customer-display", label: "お客様表示", text: "受付・会計で選んだ注文の合計金額・お預かり・お釣りを、お客様に向けたスマホに横向きで表示", role: "cashier", group: "terminal", device: "お客様に向けて置くスマホ・タブレット" },
   { href: "/monitor", label: "呼出表示", text: "受取待ち番号の表示・お知らせ音", role: "monitor", group: "terminal", device: "店頭モニター" },
 ];

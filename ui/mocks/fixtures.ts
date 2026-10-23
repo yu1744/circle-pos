@@ -20,6 +20,9 @@ export type Fixtures = {
   storeLogo?: { width: number; height: number; data: string } | null;
   /** スマホの決済待機画面へ送った Square 決済の依頼。 */
   relays?: PaymentRelay[];
+  /** お客様表示が受け取る内容（customerDisplays/{表示ID}）と、この端末の表示ID。 */
+  customerDisplay?: import("../../src/lib/customer-display/domain").CustomerDisplayState | null;
+  customerDisplayId?: string;
   /** post() が返す値。パスごとに指定する。 */
   responses?: Record<string, unknown>;
 };

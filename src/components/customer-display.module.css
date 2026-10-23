@@ -1,0 +1,110 @@
+/*
+ * お客様表示。横向きのスマホ（844×390 ほど）を基準に、タブレットでも同じ並びで大きくなるよう、文字は画面の幅・高さの小さいほうに合わせる。
+ * 画面はスクロールさせない（.screen が残りの高さをすべて使い、はみ出す品目は「ほか n 品」にまとめる）。
+ */
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.center {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vh, 24px);
+  padding: 16px;
+  text-align: center;
+}
+.store { font-size: clamp(18px, min(4vw, 7vh), 40px); font-weight: 700; color: var(--muted); }
+.welcome { font-size: clamp(32px, min(8vw, 15vh), 96px); font-weight: 700; color: var(--noren); line-height: 1.2; }
+.thanks { font-size: clamp(28px, min(7vw, 13vh), 88px); font-weight: 700; color: var(--success); line-height: 1.2; }
+.thanksChange { font-size: clamp(20px, min(4.5vw, 9vh), 56px); font-weight: 700; }
+.thanksChange strong { font-variant-numeric: tabular-nums; }
+.note { font-size: clamp(12px, min(1.8vw, 3.6vh), 18px); color: var(--muted); }
+
+/* 左に明細、右に金額。合計は右の欄でいちばん大きく出す。 */
+.order {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.detail {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 1.5vh, 12px);
+  padding: clamp(8px, 2.5vh, 24px) clamp(10px, 2vw, 28px);
+  border-right: 1px solid var(--line);
+}
+.number { display: flex; align-items: center; gap: 12px; flex-shrink: 0; font-size: clamp(12px, min(1.8vw, 3.8vh), 18px); color: var(--muted); }
+.number strong { font-size: clamp(22px, min(4vw, 9vh), 48px); color: var(--ink); }
+.items {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+.items li {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: clamp(2px, .8vh, 8px) 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: clamp(14px, min(2.2vw, 5vh), 24px);
+  line-height: 1.3;
+}
+.items li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.items li small { color: var(--muted); font-size: .85em; }
+.items li b { font-variant-numeric: tabular-nums; }
+.items .more { color: var(--muted); }
+
+.amounts {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(4px, 2vh, 20px);
+  padding: clamp(8px, 2.5vh, 24px) clamp(12px, 2.5vw, 32px);
+}
+.lines, .cash { margin: 0; display: grid; gap: 2px; }
+.lines div, .cash div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lines dt, .lines dd, .cash dt, .cash dd { margin: 0; }
+.lines { font-size: clamp(13px, min(2vw, 4.5vh), 22px); color: var(--muted); }
+.lines dd, .cash dd { font-variant-numeric: tabular-nums; }
+.total { display: flex; flex-direction: column; align-items: flex-end; gap: 0; }
+.total span { align-self: flex-start; font-size: clamp(14px, min(2.2vw, 5vh), 24px); font-weight: 700; color: var(--muted); }
+.total small { font-size: .75em; font-weight: 400; }
+.total strong {
+  font-size: clamp(40px, min(9vw, 20vh), 160px);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--noren);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cash { padding-top: clamp(4px, 1.5vh, 12px); border-top: 2px solid var(--line); font-size: clamp(16px, min(2.6vw, 6vh), 30px); font-weight: 700; }
+.change dd { color: var(--danger); font-size: 1.35em; }
+
+/* 縦向きで置いたときは、明細の下に金額を並べる（横向きで使うのが基本）。 */
+@media (max-aspect-ratio: 1/1) {
+  .order { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .detail { border-right: 0; border-bottom: 1px solid var(--line); }
+  .total strong { font-size: clamp(40px, 14vw, 120px); }
+}
