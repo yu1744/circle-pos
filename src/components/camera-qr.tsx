@@ -7,8 +7,8 @@ import { couponCodeFromQr } from "@/lib/coupons/domain";
 type Detector = { detect: (image: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 
 /** カメラ画像は端末内で読み取る。閉じたとき・読み取り後は全トラックを停止する。 */
-export function CameraQrButton({ label, title, parse, onRead, disabled = false }: {
-  label: string; title: string; parse: (text: string) => string | null; onRead: (code: string) => void; disabled?: boolean;
+export function CameraQrButton({ label, title, parse, onRead, disabled = false, facingMode = "environment" }: {
+  label: string; title: string; parse: (text: string) => string | null; onRead: (code: string) => void; disabled?: boolean; facingMode?: "user" | "environment";
 }) {
   const [open, setOpen] = useState(false), [error, setError] = useState("");
   const video = useRef<HTMLVideoElement>(null);
@@ -21,7 +21,7 @@ export function CameraQrButton({ label, title, parse, onRead, disabled = false }
     const start = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("この端末ではカメラを利用できません。HTTPSで開くか、QRリーダー・手入力をご利用ください。");
-        const captured = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+        const captured = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 } }, audio: false });
         stream = captured;
         if (stopped) { stop(); return; }
         const element = video.current;
@@ -65,7 +65,7 @@ export function CameraQrButton({ label, title, parse, onRead, disabled = false }
     };
     void start();
     return () => { stopped = true; clearTimeout(timer); stop(); };
-  }, [open]);
+  }, [open, facingMode]);
   return <>
     <button type="button" className="secondary camera-qr-button" disabled={disabled} onClick={() => { setError(""); setOpen(true); }}><Camera size={20}/>{label}</button>
     <Dialog open={open} title={title} onClose={() => setOpen(false)}>

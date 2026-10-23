@@ -6,6 +6,7 @@ import { PickupMonitor } from "../src/components/monitor";
 import { PaymentTerminal } from "../src/components/payment-terminal";
 import { Kiosk } from "../src/components/kiosk";
 import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
+import { CashierNotices } from "../src/components/cashier-notices";
 import type { Fixtures } from "./mocks/fixtures";
 import { calls, clerk, openState, orders, products, staff } from "./data";
 
@@ -52,9 +53,30 @@ test("重要な端末エラーは新しい通知だけ警告音を鳴らす", as
   const alerts = [{ id: "t", eventId: "error-1", source: "kiosk", message: "番号札の印刷に失敗しました", updatedAt: Date.now() }];
   await page.evaluate(alerts => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ responses: { "/api/customer-alerts": { alerts } } }), alerts);
   await page.clock.runFor(5500);
-  await expect.poll(() => tones(page)).toEqual([311, 233]);
+  await expect.poll(() => tones(page)).toEqual([880, 660, 880]);
   await page.clock.runFor(5500);
-  expect(await tones(page)).toEqual([311, 233]);
+  expect(await tones(page)).toEqual([880, 660, 880]);
+});
+
+test("プリンタ未接続は警告音で知らせ、定期更新では繰り返さず、解消後の再発で鳴る", async ({ mount, page }) => {
+  await page.clock.install();
+  const props = { registerClosed: false, registerError: "", scanError: "", message: "", onDismissScan: () => {}, onDismissMessage: () => {}, onOpenOrder: () => {} };
+  const printer = { id: "default", lastSeenAt: Date.now() - 300_000 };
+  const component = await mount(<CashierNotices {...props} printers={[]}/>);
+  await recordTones(page);
+  expect(await tones(page)).toEqual([]);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.clock.runFor(100);
+  await component.update(<CashierNotices {...props} printers={[printer]}/>);
+  await expect.poll(() => tones(page)).toEqual([880, 660, 880]);
+  await page.clock.runFor(20_000);
+  expect(await tones(page)).toEqual([880, 660, 880]);
+  await component.update(<CashierNotices {...props} printers={[{ ...printer, lastSeenAt: Date.now() + 300_000 }]}/>);
+  await component.update(<CashierNotices {...props} printers={[printer]}/>);
+  await expect.poll(() => tones(page)).toEqual([880, 660, 880, 880, 660, 880]);
+  await page.getByRole("button", { name: "お知らせを閉じる" }).click();
+  await page.clock.runFor(20_000);
+  expect(await tones(page)).toHaveLength(6);
 });
 
 test("読み取り音は大きな音量を保ち、コンプレッサーを通して出力する", async ({ mount, page }) => {

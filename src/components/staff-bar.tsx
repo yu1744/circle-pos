@@ -11,6 +11,7 @@ import { playSound } from "@/lib/sound";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { Keypad, NumericInput } from "./keypad";
+import { CameraQrButton } from "./camera-qr";
 
 type SignIn = CurrentStaff | { pinChangeRequired: true };
 
@@ -52,9 +53,8 @@ export function StaffBar({ required = true, badgeScan = false }: { required?: bo
     const timer = setTimeout(() => { setBadgeMessage(""); setBadgeError(""); }, 6000);
     return () => clearTimeout(timer);
   }, [badgeMessage, badgeError]);
-  useQrScanner(text => {
-    const badge = staffBadgeFromQr(text);
-    if (!badge || guard.current) return;
+  function signInBadge(badge: string) {
+    if (!online || guard.current) return;
     guard.current = true; setBusy(true); setBadgeMessage(""); setBadgeError("");
     const previous = staff;
     void post<CurrentStaff>("/api/staff/sign-in-badge", { badge })
@@ -66,6 +66,10 @@ export function StaffBar({ required = true, badgeScan = false }: { required?: bo
       })
       .catch(e => { playSound("error"); if (open || locked) setError((e as Error).message); else setBadgeError((e as Error).message); })
       .finally(() => { guard.current = false; setBusy(false); });
+  }
+  useQrScanner(text => {
+    const badge = staffBadgeFromQr(text);
+    if (badge) signInBadge(badge);
   }, badgeScan);
   // 自分のパスの変更（今のパスが必要）。
   const [changeOpen, setChangeOpen] = useState(false);
@@ -113,6 +117,7 @@ export function StaffBar({ required = true, badgeScan = false }: { required?: bo
       onCancel={() => { if (!locked) { setOpen(false); reset(); } }} onConfirm={signIn}>
       {locked && <p>この画面は、担当者を設定してから操作できます。</p>}
       {badgeScan && !changing && <p className="staff-badge-hint">担当者カード（QR）を QR リーダーで読み取っても切り替えられます。</p>}
+      {!changing && <CameraQrButton label="担当者QRをカメラで読み取る" title="担当者カードを読み取る" facingMode="user" parse={staffBadgeFromQr} disabled={busy || !online} onRead={badge => { playSound("scan"); signInBadge(badge); }}/>}
       {locked && noStaff && <p>担当者が登録されていません。<Link href="/staff">担当者管理</Link>で最初の担当者を登録してください。</p>}
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); if (valid) void signIn(); }}>
         {changing ? <>
