@@ -12,7 +12,7 @@ export type { RasterImage } from "./raster";
  */
 export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[] };
 /** お客様に渡す紙（番号札・領収書・クーポン券）の末尾に入れる店舗の情報。 */
-export type StoreInfo = { name: string; address: string[]; url: string; tel?: string; email?: string; contact?: string };
+export type StoreInfo = { name: string; seller?: string; address: string[]; url: string; tel?: string; email?: string; contact?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
   /** landscape は横向きの領収書（レシート紙に90度回して印字する）。なしはふつうのレシートの形。 */
@@ -143,6 +143,7 @@ function writer(options: PrintOptions = {}) {
       if (!store) return;
       align("left"); rule("="); align("center");
       if (store.name) { text(store.name, ' em="true"'); reset(); }
+      if (store.seller) text(store.seller);
       for (const line of store.address) text(line);
       if (store.tel) text(`TEL ${store.tel}`);
       if (store.email) text(store.email);
@@ -286,7 +287,7 @@ export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) 
   for (const t of r.taxes) if (t.amount) { y += 28; put(left, y, `${t.rate}%対象 ${yen(t.amount)}  消費税 ${yen(t.tax)}`); }
   if (r.method) { y += 28; put(left, y, `お支払い ${r.method}`); }
   const store = options.store;
-  const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffName ? [`担当 ${r.staffName}`] : [])];
+  const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.seller ? [store.seller] : []), ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffName ? [`担当 ${r.staffName}`] : [])];
   issuer.forEach((line, index) => right(H - 24 - (issuer.length - 1 - index) * 28, line, index === 0 ? ' em="true"' : ""));
   out.push("</page>", '<feed line="2"/>', '<cut type="feed"/>');
   return document(out);
@@ -421,8 +422,8 @@ export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unkno
 
 /** 店舗の情報（settings/store）を、レシートの末尾に入れる形にする。何も設定していなければ null（末尾の店舗の欄を出さない）。 */
 export function toStoreInfo(store: StoreSettings): StoreInfo | null {
-  if (!store.name && !store.address.length && !store.url && !store.tel && !store.email && !store.contact) return null;
-  return { name: store.name, address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}), ...(store.email ? { email: store.email } : {}), ...(store.contact ? { contact: store.contact } : {}) };
+  if (!store.name && !store.seller && !store.address.length && !store.url && !store.tel && !store.email && !store.contact) return null;
+  return { name: store.name, ...(store.seller ? { seller: store.seller } : {}), address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}), ...(store.email ? { email: store.email } : {}), ...(store.contact ? { contact: store.contact } : {}) };
 }
 /**
  * 印刷する直前に、店名と登録番号を今の店舗の情報で入れる（予約したときの値は使わない。店舗の情報を直したら、待っている分にも効く）。

@@ -51,6 +51,11 @@ service cloud.firestore {
       allow read: if roleIn(['cashier']);
       allow write: if false;
     }
+    // 店舗の情報。上部バーの左上に店名を出すため、受付・会計以外の端末も読める（レシートに印字する公開の情報だけで、変更はサーバー経由）。
+    match /settings/store {
+      allow read: if roleIn(['cashier', 'kiosk', 'kitchen', 'monitor']);
+      allow write: if false;
+    }
     // 購入時のクーポン発券の設定。セルフ注文の商品カードに「2個でクーポン（残り◯枚）」と出すため、kiosk も読める（条件とクーポンの内容・枚数だけで、個人の情報はない）。
     match /settings/couponCampaign {
       allow read: if roleIn(['cashier', 'kiosk']);

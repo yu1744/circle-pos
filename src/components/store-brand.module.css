@@ -1,0 +1,4 @@
+/* 上部バーの左上の店名。右の状態・ボタンを押し出さないよう、長い店名は省略する。 */
+.brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: white; }
+.brand b { overflow: hidden; font-size: 18px; letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) { .brand b { max-width: 9em; font-size: 15px; } .brand svg { display: none; } }
