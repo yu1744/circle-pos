@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { audit } from "@/lib/audit/service";
-import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { enqueue } from "@/lib/printer/service";
 import { campaignOf, campaignQualifies, campaignSaveSchema, campaignValidUntil, type CouponCampaign } from "./campaign";
 import { couponCode, couponExpireAt, couponLabel, couponPrintCondition } from "./domain";
@@ -15,13 +15,13 @@ export async function readCampaign(tx?: Transaction) {
   return campaignOf(doc.data());
 }
 
-/** 購入時の発券の設定を保存する（責任者のみ）。resetIssued で発券した枚数を0に戻せる（上限を数え直すとき）。操作ログに残す。 */
+/** 購入時の発券の設定を保存する（既定は責任者のみ。権限タブで切り替えられる）。resetIssued で発券した枚数を0に戻せる（上限を数え直すとき）。操作ログに残す。 */
 export async function saveCampaign(uid: string, input: unknown) {
   const { staffToken, campaign, resetIssued } = campaignSaveSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
     const current = await readCampaign(tx);
-    const staff = await requireStaff(tx, staffToken, { manager: true });
+    const staff = await requirePermission(tx, staffToken, "couponCampaign");
     const issued = resetIssued ? 0 : current.issued;
     tx.set(ref(), { ...campaign, issued, updatedAt: Date.now(), updatedBy: uid, updatedStaffName: staff.staffName });
     audit(tx, "coupon.campaign", { uid, ...staff, target: { type: "settings", id: "couponCampaign" }, details: { enabled: campaign.enabled, minTotal: campaign.minTotal, products: campaign.productIds.length, minQuantity: campaign.minQuantity, coupon: couponLabel(campaign.coupon), limit: campaign.limit, issued: `${current.issued} → ${issued}` } });

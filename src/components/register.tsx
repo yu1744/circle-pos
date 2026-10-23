@@ -8,7 +8,8 @@ import { downloadCsv } from "@/lib/csv";
 import { printElement } from "@/lib/print";
 import { Printer, Download, Check, CircleHelp, TriangleAlert } from "lucide-react";
 import { CHECK_GUIDE, CLOSE_GUIDE, type Guide } from "@/lib/register/guide";
-import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePermissions } from "@/hooks/use-permissions";
+import type { PermissionKey } from "@/lib/permissions/domain";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
@@ -27,9 +28,10 @@ const emptyCount = () => Object.fromEntries(DENOMINATIONS.map(d => [String(d), 0
 /**
  * 送信ごとに requestId を固定し、成功するまで同じIDで再送する。
  * 通信が切れて結果が分からないときに押し直しても、入出金や精算が二重に記録されない。
+ * permission を渡すと、その操作を今の担当者ができるか（allowed。権限タブの設定とサーバーの判定に合わせる）も返す。
  */
-function useSubmit() {
-  const { staff, isManager } = useCurrentStaff();
+function useSubmit(permission?: PermissionKey) {
+  const { staff, can } = usePermissions();
   const requestId = useRef(crypto.randomUUID());
   const guard = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ function useSubmit() {
     catch (e) { setError((e as Error).message); return null; }
     finally { guard.current = false; setBusy(false); }
   }
-  return { submit, busy, error, ready: !!staff, isManager };
+  return { submit, busy, error, ready: !!staff, allowed: permission ? can(permission) : !!staff };
 }
 
 type View = "open" | "movement" | "check" | "close" | "events" | "history";
@@ -159,7 +161,7 @@ function Summary({ session }: { session: RegisterSession }) {
 function MovementForm({ online, session, keypad }: { online: boolean; session: RegisterSession; keypad: boolean }) {
   const [type, setType] = useState<"pay-in" | "pay-out">("pay-in");
   const [amount, setAmount] = useState(""); const [reason, setReason] = useState("");
-  const { submit, busy, error, ready, isManager } = useSubmit();
+  const { submit, busy, error, ready, allowed } = useSubmit("registerMovement");
   const value = Number(amount); const valid = Number.isSafeInteger(value) && value >= 1 && reason.trim() !== "";
   return <form className="management-panel management-form register-view register-movement" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
     <h2>入出金</h2>
@@ -169,8 +171,8 @@ function MovementForm({ online, session, keypad }: { online: boolean; session: R
     <label>理由<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="例：釣銭の補充"/></label>
     {!keypad && <Summary session={session}/>}
     {error && <p className="alert" role="alert">{error}</p>}
-    <Reason ready={ready} isManager={isManager} manager action="入出金を記録"/>
-    <button disabled={!online || busy || !valid || !ready || !isManager}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
+    <Reason ready={ready} allowed={allowed} action="入出金を記録"/>
+    <button disabled={!online || busy || !valid || !ready || !allowed}>{busy ? "記録中…" : `${EVENT_LABEL[type]}を記録`}</button>
   </form>;
 }
 
@@ -209,7 +211,7 @@ function CheckForm({ online, session }: { online: boolean; session: RegisterSess
     <Difference counted={counted} expected={expected}/>
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。<button type="button" className="text-button" onClick={() => setReportOpen(true)}>点検レポート</button></p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    <Reason ready={ready} isManager action="点検を記録"/>
+    <Reason ready={ready} action="点検を記録"/>
     {/* 過不足があるときは、記録する前に数え直しを促す。どちらの場合も、最後に記録する内容を確かめてから送る。 */}
     <button className="register-submit" disabled={!online || busy || !ready} onClick={() => setStep(counted !== expected ? "mismatch" : "confirm")}>{busy ? "記録中…" : "点検を記録"}</button>
     <MismatchDialog open={step === "mismatch"} action="記録" busy={busy} cash={{ counted, expected }} onCancel={() => setStep("idle")} onConfirm={() => setStep("confirm")}/>
@@ -261,7 +263,7 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   // 点検と同じく、過不足があるときは数え直しの確認のあとに、記録する内容の確認を出す。
   const [step, setStep] = useState<"idle" | "mismatch" | "confirm">("idle");
   const [squareText, setSquareText] = useState("");
-  const { submit, busy, error, ready, isManager } = useSubmit();
+  const { submit, busy, error, ready, allowed } = useSubmit("registerClose");
   const counted = countCash(count), expected = expectedCash(session);
   // 受け渡し前の注文が残っている間は、現金を数えても後の会計で変わるので、先にその注文を片付けてもらう（サーバーでも精算を拒否する）。
   const pending = useLive("orders");
@@ -289,9 +291,9 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
     <p className="register-deposit">銀行預入金<strong>{valid ? yen(counted - carryOver) : "—"}</strong></p>
     {!valid && counted > 0 && <p className="button-reason">繰越準備金は実現金残高（{yen(counted)}）以下にしてください。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
-    <Reason ready={ready} isManager={isManager} manager action="精算"/>
+    <Reason ready={ready} allowed={allowed} action="精算"/>
     {!squareReady && counted > 0 && <p className="button-reason">この営業には Square 売上があります。Square アプリで確かめた売上を入力してください。</p>}
-    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager || !squareReady} onClick={() => setStep(mismatch ? "mismatch" : "confirm")}>{busy ? "精算中…" : "精算する"}</button>
+    <button className="register-submit" disabled={!online || busy || !valid || !ready || !allowed || !squareReady} onClick={() => setStep(mismatch ? "mismatch" : "confirm")}>{busy ? "精算中…" : "精算する"}</button>
     <MismatchDialog open={step === "mismatch"} action="精算" busy={busy} cash={{ counted, expected }} square={square} onCancel={() => setStep("idle")} onConfirm={() => setStep("confirm")}/>
     <RecordConfirmDialog open={step === "confirm"} action="精算" busy={busy} cash={{ counted, expected }} close={{ carryOver, square }} onCancel={() => setStep("idle")} onConfirm={() => void close()}/>
   </CountLayout>;
@@ -300,9 +302,11 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
 /**
  * 精算の前に片付ける注文。未会計の注文は、来店しなかったお客様の分を責任者がまとめて取消（void）できる。
  * 1件ずつ通常の「注文をキャンセル」と同じ処理を行うので、残数の戻し・厨房と呼出表示からの削除・操作ログも同じになる。
+ * まとめて取消は精算の一部として、権限タブの「精算（レジ締め）・未会計のまとめて取消」に従う。
  */
 function CloseChecklist({ blockers, online, action = "精算" }: { blockers: ReturnType<typeof closeBlockers<Order>>; online: boolean; action?: "精算" | "レジ開け" }) {
-  const { staff, isManager } = useCurrentStaff();
+  const { staff, can } = usePermissions();
+  const allowed = can("registerClose");
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -334,9 +338,9 @@ function CloseChecklist({ blockers, online, action = "精算" }: { blockers: Ret
     {error && <p className="alert" role="alert">{error}</p>}
     <div className="close-checklist-actions">
       <a className="button secondary" href="/cashier">受付・会計を開く</a>
-      {blockers.unpaid.length > 0 && <button type="button" className="danger secondary" disabled={!online || !staff || !isManager || !!progress} onClick={() => { setReason(""); setVoiding(true); }}>未会計 {blockers.unpaid.length}件をまとめて取消</button>}
+      {blockers.unpaid.length > 0 && <button type="button" className="danger secondary" disabled={!online || !allowed || !!progress} onClick={() => { setReason(""); setVoiding(true); }}>未会計 {blockers.unpaid.length}件をまとめて取消</button>}
     </div>
-    {blockers.unpaid.length > 0 && <Reason ready={!!staff} isManager={isManager} manager action="まとめて取消"/>}
+    {blockers.unpaid.length > 0 && <Reason ready={!!staff} allowed={allowed} action="まとめて取消"/>}
     <ConfirmDialog open={voiding} title={`未会計の注文 ${blockers.unpaid.length}件を取り消しますか？`} confirmLabel={progress ? `取り消しています…（${progress.done}/${progress.total}）` : "まとめて取り消す"} cancelLabel="戻る" busy={!!progress} confirmDisabled={!reason.trim() || !online} compact
       onCancel={() => setVoiding(false)} onConfirm={() => void voidAll()}>
       <p className="close-blocker-numbers">{numbers(blockers.unpaid)}</p>
@@ -417,9 +421,9 @@ function ReportActions({ session, printed }: { session: RegisterSession; printed
 }
 
 /** ボタンを押せない理由。担当者が未設定・責任者でない、を同じ形で出す。 */
-function Reason({ ready, isManager, manager = false, action }: { ready: boolean; isManager: boolean; manager?: boolean; action: string }) {
+function Reason({ ready, allowed = true, action }: { ready: boolean; allowed?: boolean; action: string }) {
   if (!ready) return <p className="button-reason">担当者が未設定です。画面上部の「IDとパスを入力」で担当者を設定すると{action}できます。</p>;
-  if (manager && !isManager) return <p className="button-reason">{action}は責任者だけができます。責任者のIDとパスに切り替えてください。</p>;
+  if (!allowed) return <p className="button-reason">{action}は責任者だけができます。責任者のIDとパスに切り替えてください。</p>;
   return null;
 }
 

@@ -10,12 +10,12 @@ const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LIN
 
 /**
  * 店舗の情報（レシート・領収書の発行者）。店名・住所などはリポジトリに置かず Firestore（settings/store）に持つ。
- * すべてのレシートに効くので、保存は責任者だけができる（サーバーで確かめ、操作ログに残す）。
+ * すべてのレシートに効くので、保存は既定では責任者だけができる（allowed。権限タブで切り替えられる。サーバーで確かめ、操作ログに残す）。
  */
-export function StoreSettingsPanel({ staffToken, isManager, online, onChange }: { staffToken: string | null; isManager: boolean; online: boolean; onChange?: (draft: Form) => void }) {
+export function StoreSettingsPanel({ staffToken, allowed, online, onChange }: { staffToken: string | null; allowed: boolean; online: boolean; onChange?: (draft: Form) => void }) {
   const store = useStoreSettings();
-  const canEdit = online && !!staffToken && isManager && !store.loading;
-  const reason = !staffToken ? "担当者を設定すると変えられます。" : !isManager ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
+  const canEdit = online && !!staffToken && allowed && !store.loading;
+  const reason = !staffToken ? "担当者を設定すると変えられます。" : !allowed ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
   const [form, setForm] = useState<Form>({ name: "", address: blankAddress([]), url: "", tel: "", registrationNumber: "", poweredBy: true });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");

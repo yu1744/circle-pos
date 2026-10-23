@@ -2,7 +2,7 @@ import "server-only";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { audit } from "@/lib/audit/service";
-import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { storeSettingsOf, storeSettingsSchema, type StoreSettings } from "./domain";
 
 const ref = () => firebaseAdmin().db.collection("settings").doc("store");
@@ -12,13 +12,13 @@ export async function readStoreSettings(tx?: Transaction) {
   return storeSettingsOf(doc.data());
 }
 
-/** 店舗の情報を変える。すべてのレシートに効くので責任者だけができ、変えた項目を操作ログに残す。 */
+/** 店舗の情報を変える。すべてのレシートに効くので既定では責任者だけができ（権限タブで切り替えられる）、変えた項目を操作ログに残す。 */
 export async function saveStoreSettings(uid: string, input: unknown) {
   const { staffToken, ...next } = storeSettingsSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
     const current = await readStoreSettings(tx);
-    const staff = await requireStaff(tx, staffToken, { manager: true });
+    const staff = await requirePermission(tx, staffToken, "storeSettings");
     const show = (key: keyof StoreSettings, value: StoreSettings[keyof StoreSettings]) => key === "address" ? (value as string[]).join(" / ") : key === "poweredBy" ? (value ? "印字する" : "印字しない") : String(value);
     const changed = (Object.keys(next) as (keyof StoreSettings)[]).filter(key => show(key, current[key]) !== show(key, next[key]));
     if (!changed.length) return { ok: true };

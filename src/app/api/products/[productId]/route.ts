@@ -2,7 +2,7 @@ import { api, authorize, body, HttpError } from "@/lib/http";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { idSchema } from "@/lib/orders/domain";
 import { productSchema } from "@/lib/products/domain";
-import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export async function POST(request: Request, context: { params: Promise<{ produc
     const ref = db.collection("products").doc(productId);
     return db.runTransaction(async tx => {
       const doc = await tx.get(ref);
-      const staff = await requireStaff(tx, staffToken);
+      const staff = await requirePermission(tx, staffToken, "menuEdit");
       const revision = doc.exists ? doc.get("revision") ?? 0 : 0;
       const values = { ...input, ...stockChange, revision: revision + 1, updatedAt: Date.now(), updatedBy: user.uid };
       // The same save can safely be retried after a lost response.

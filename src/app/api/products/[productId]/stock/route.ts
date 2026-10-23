@@ -4,7 +4,7 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { idSchema } from "@/lib/orders/domain";
 import { nextStock, stockChangeSchema } from "@/lib/products/domain";
 import { staffTokenSchema } from "@/lib/staff/domain";
-import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 
 export const runtime = "nodejs";
@@ -23,7 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ produc
     const ref = db.collection("products").doc(productId);
     return db.runTransaction(async tx => {
       const doc = await tx.get(ref);
-      const staff = await requireStaff(tx, staffToken);
+      const staff = await requirePermission(tx, staffToken, "menuStock");
       if (!doc.exists) throw new HttpError(404, "商品が見つかりません。");
       const before = doc.get("stock") as number | null | undefined;
       let stock: number | null;

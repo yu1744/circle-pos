@@ -18,6 +18,8 @@ export type Fixtures = {
   campaign?: Partial<import("../../src/lib/coupons/campaign").CouponCampaign>;
   /** 店舗ロゴ（settings/storeLogo）。 */
   storeLogo?: { width: number; height: number; data: string } | null;
+  /** 権限（settings/permissions）。渡さなければ既定。 */
+  permissions?: Partial<Record<import("../../src/lib/permissions/domain").PermissionKey, "manager" | "staff">>;
   /** スマホの決済待機画面へ送った Square 決済の依頼。 */
   relays?: PaymentRelay[];
   /** お客様表示が受け取る内容（customerDisplays/{表示ID}）と、この端末の表示ID。 */

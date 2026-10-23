@@ -3,7 +3,7 @@ import { z } from "zod";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { audit } from "@/lib/audit/service";
-import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { staffTokenSchema } from "@/lib/staff/domain";
 import { idSchema } from "@/lib/orders/domain";
 import { productImageSchema, productImageUrl, type ProductImageType } from "./domain";
@@ -27,7 +27,7 @@ export async function saveProductImage(uid: string, productId: string, input: un
   const { db, product, image: imageRef } = refs();
   return db.runTransaction(async tx => {
     const doc = await tx.get(product(productId));
-    const staff = await requireStaff(tx, staffToken);
+    const staff = await requirePermission(tx, staffToken, "menuEdit");
     if (!doc.exists) throw new HttpError(404, "商品が見つかりません。画像は商品を保存してから追加してください。");
     const current = doc.get("revision") ?? 0;
     if (current !== revision) throw new HttpError(409, "別の端末で変更されています。商品を選び直して最新の内容を確認してください。");

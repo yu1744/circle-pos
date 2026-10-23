@@ -4,7 +4,7 @@ import { issueCoupons, listCoupons, reprintCoupon } from "@/lib/coupons/service"
 import { staffTokenSchema } from "@/lib/staff/domain";
 
 export const runtime = "nodejs";
-/** クーポンの発行（責任者のみ）・再印刷（担当者）・一覧。発行と再印刷は操作ログに記録する。 */
+/** クーポンの発行（既定は責任者のみ）・再印刷（担当者）・一覧。発行と再印刷は操作ログに記録する。 */
 export async function POST(request: Request) {
   return api(async () => {
     const user = await authorize(request, ["cashier"]);

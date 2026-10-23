@@ -4,6 +4,7 @@ import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable } from "@/lib/printer/service";
 import { subtotalOf } from "@/lib/orders/tax";
@@ -16,12 +17,12 @@ async function hasExcludedProducts(tx: Transaction) {
   return !(await tx.get(firebaseAdmin().db.collection("products").where("couponExcluded", "==", true).limit(1))).empty;
 }
 
-/** クーポンを発行する（責任者のみ）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
+/** クーポンを発行する（既定は責任者のみ。権限タブで切り替えられる）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
 export async function issueCoupons(uid: string, input: unknown) {
   const { staffToken, type, value, count, validUntil, note, minSubtotal, maxDiscount } = couponIssueSchema.parse(input);
   const { db } = firebaseAdmin();
   return db.runTransaction(async tx => {
-    const staff = await requireStaff(tx, staffToken, { manager: true });
+    const staff = await requirePermission(tx, staffToken, "couponIssue");
     // 券を印刷できないまま発行すると、誰の手にも渡らない使えるクーポンが残るので、プリンタが使えるときだけ発行する。
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、クーポンを発行できません。機器設定でプリンタがオンで「接続中」になっているか確かめてください。");
     const excluded = await hasExcludedProducts(tx);

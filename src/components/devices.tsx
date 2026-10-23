@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Printer, QrCode } from "lucide-react";
-import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePermissions } from "@/hooks/use-permissions";
 import { useOnline } from "@/hooks/use-live";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { useLastScan, useQrScanner } from "@/hooks/use-qr";
@@ -17,13 +17,14 @@ const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/
 
 /**
  * 機器設定。レシートプリンタと QR リーダーの接続を確かめ、つながらないときは使わない設定に切り替える。
- * 設定は全端末に効くので、切り替えは責任者だけができる（サーバーで確認する）。
+ * 設定は全端末に効くので、切り替えは既定では責任者だけができる（権限タブで切り替えられる。サーバーで確認する）。
  * Square は決済のたびに Square アプリへ切り替わるため、ここからは接続を確かめられない。
  */
 export function DeviceSettingsManager() {
   const settings = useDeviceSettings();
   const printers = usePrinterStatus();
-  const { staff, isManager } = useCurrentStaff();
+  const { staff, can } = usePermissions();
+  const allowed = can("deviceSettings");
   const online = useOnline();
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const guard = useRef(false);
@@ -37,8 +38,8 @@ export function DeviceSettingsManager() {
     finally { guard.current = false; setBusy(false); }
   }
   const save = (next: Partial<DeviceSettings>, done: string) => request("/api/settings/devices", { printer: settings.printer, qrReader: settings.qrReader, ...next, staffToken: staff?.token }, done);
-  const canChange = online && !busy && !!staff && isManager && !settings.loading;
-  const reason = !staff ? "担当者を設定すると切り替えられます。" : !isManager ? "機器の使用・不使用は全端末に効くため、責任者だけが切り替えられます。" : !online ? "オフラインのため切り替えられません。" : "";
+  const canChange = online && !busy && allowed && !settings.loading;
+  const reason = !staff ? "担当者を設定すると切り替えられます。" : !allowed ? "機器の使用・不使用は全端末に効くため、責任者だけが切り替えられます。" : !online ? "オフラインのため切り替えられません。" : "";
   const state = printerState(printers, settings.printer, now);
   return <><CashierNav/>
     {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
