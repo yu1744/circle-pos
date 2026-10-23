@@ -14,9 +14,12 @@ import { DEFAULT_PAYMENT_METHODS, type PaymentMethod } from "./payment-methods";
 /**
  * poweredBy はレシートの末尾に「Powered by SoLaLabs」を印字するか（既定は印字する）。
  * poweredByMessage は、その Powered by の枠の中（SoLaLabs のロゴの下）に入れる自由な文（任意）。Powered by を印字しないときは出さない。
+ * environment は、この Firebase プロジェクトが開発用（dev）か本番（live）か。dev のときだけ上部バーに「DEV・開発環境」を出す。
+ * dev と本番は別のプロジェクトなので、ビルドの環境変数ではなくそれぞれの Firestore に持ち、画面から切り替える（未設定は live）。
  */
-export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string; receiptMessage?: string; paymentMethods?: PaymentMethod[] };
-export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: [...DEFAULT_PAYMENT_METHODS] };
+export type StoreSettings = { name: string; seller: string; address: string[]; url: string; tel: string; email: string; contact: string; registrationNumber: string; taxMode: TaxMode; poweredBy: boolean; poweredByMessage: string; receiptMessage?: string; paymentMethods?: PaymentMethod[]; environment?: AppEnvironment };
+export type AppEnvironment = "live" | "dev";
+export const EMPTY_STORE: StoreSettings = { name: "", seller: "", address: [], url: "", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: [...DEFAULT_PAYMENT_METHODS], environment: "live" };
 /** 住所は3行まで（80mm 紙で1行に収まる長さ）。 */
 export const STORE_ADDRESS_LINES = 3;
 const line = (max: number) => z.string().trim().max(max);
@@ -44,6 +47,8 @@ export const storeFieldsSchema = z.object({
   receiptMessage: z.string().transform(value => value.replace(/\r\n?/g, "\n").trim()).pipe(z.string().max(300, "下部のメッセージは300文字以内で入力してください。")
     .refine(value => value.split("\n").length <= 6, "下部のメッセージは6行以内で入力してください。")
     .refine(value => !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value), "印字できない制御文字が含まれています。")).default(""),
+  // 環境の表示。後から足した項目なので、送られてこなければ本番（表示なし）にする。
+  environment: z.enum(["live", "dev"]).default("live"),
 }).strict();
 /** 保存の入力（担当者のトークン付き）。 */
 export const storeSettingsSchema = storeFieldsSchema.extend({ staffToken: staffTokenSchema }).strict();
@@ -60,5 +65,6 @@ export function storeSettingsOf(data: Record<string, unknown> | undefined): Stor
     receiptMessage: text(data?.receiptMessage),
     paymentMethods: Array.isArray(data?.paymentMethods)
       ? DEFAULT_PAYMENT_METHODS.filter(id => (data.paymentMethods as unknown[]).includes(id)) : [...DEFAULT_PAYMENT_METHODS],
+    environment: data?.environment === "dev" ? "dev" : "live",
   };
 }

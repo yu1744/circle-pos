@@ -18,7 +18,7 @@ test("店舗の情報の入力：空欄でもよく、URL は https、電話は�
 
 test("Firestore の値の読み取り：ないときは空、形の違う値は捨てる", () => {
   assert.deepEqual(storeSettingsOf(undefined), EMPTY_STORE);
-  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive" as const, poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: DEFAULT_PAYMENT_METHODS });
+  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive" as const, poweredBy: true, poweredByMessage: "", receiptMessage: "", paymentMethods: DEFAULT_PAYMENT_METHODS, environment: "live" });
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {
@@ -90,4 +90,13 @@ test("表示する決済方法は選択・全解除でき、未設定は従来�
   assert.deepEqual(storeSettingsOf({ paymentMethods: ["visa", "unknown", "visa"] }).paymentMethods, ["visa"]);
   assert.deepEqual(storeSettingsOf(undefined).paymentMethods, DEFAULT_PAYMENT_METHODS);
   for (const paymentMethods of [["unknown"], ["visa", "visa"], "visa"]) assert.equal(storeFieldsSchema.safeParse({ ...store, paymentMethods }).success, false);
+});
+
+test("環境の表示は dev のときだけ開発環境で、未設定・知らない値は本番として扱う", () => {
+  assert.equal(storeSettingsOf(undefined).environment, "live");
+  assert.equal(storeSettingsOf({ environment: "dev" }).environment, "dev");
+  assert.equal(storeSettingsOf({ environment: "staging" }).environment, "live");
+  assert.equal(storeFieldsSchema.parse(store).environment, "live", "送られてこなければ本番");
+  assert.equal(storeFieldsSchema.parse({ ...store, environment: "dev" }).environment, "dev");
+  assert.equal(storeFieldsSchema.safeParse({ ...store, environment: "staging" }).success, false);
 });

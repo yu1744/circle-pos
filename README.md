@@ -4,16 +4,16 @@ Next.js App Router / TypeScript / Tailwind CSS / Firebase Authentication・Fires
 
 ## dev / live の環境設定
 
-環境ごとの `.env.local` またはホスティングのビルド環境変数に `NEXT_PUBLIC_APP_ENV` を登録します。
+dev か本番かは、管理の「店舗の情報」の「環境の表示」で切り替えます。値は Firestore の `settings/store.environment` に保存し、ビルドや環境変数は変えません。
 
 | 値 | 画面表示 |
 | --- | --- |
-| `dev` | 共通ヘッダーに「DEV・開発環境」。呼出画面は上部の操作ボタン横に表示 |
-| `live`（未設定時も同じ） | 環境ラベルなし |
+| 開発環境（`dev`） | 共通ヘッダーに「DEV・開発環境」。呼出画面は上部の操作ボタン横に表示 |
+| 本番（`live`。未設定時も同じ） | 環境ラベルなし |
 
-この値は `NODE_ENV` と独立しているため、dev 環境も本番ビルドで動かせます。`NEXT_PUBLIC_` の値はビルド時に埋め込まれるため、環境ごとに設定してビルドし、変更時は再ビルドしてください。ローカルの `next dev` では設定後に再起動します。
+dev と本番は別の Firebase プロジェクトなので、設定もプロジェクトごとに持ちます。dev のプロジェクトでだけ「開発環境」にしてください。保存するとすべての端末にすぐ反映されます。
 
-環境名は表示の切り替え用です。データと認証を分けるには、環境ごとに別の Firebase プロジェクトを用意し、`.env.example` の Firebase クライアント・Admin SDK の接続設定をそれぞれ登録してください。`APP_ORIGIN`、Square の接続設定、プリンタの接続先・合言葉も環境に対応する値を使います。
+環境の表示は画面の切り替え用です。データと認証を分けるには、環境ごとに別の Firebase プロジェクトを用意し、`.env.example` の Firebase クライアント・Admin SDK の接続設定をそれぞれ登録してください。`APP_ORIGIN`、Square の接続設定、プリンタの接続先・合言葉も環境に対応する値を使います。
 
 ## 画面と運用
 
@@ -451,6 +451,7 @@ firebase deploy --only apphosting
 - **店舗ロゴ**: 「店舗情報」で画像（PNG・JPEG など）を選ぶと、端末の中で余白を切り詰め、幅256ドット（高さ256ドットまで）に縮めて、印刷する白黒の点（誤差拡散。`src/lib/printer/raster.ts`）にします。大きな写真でも、送るのはこの点だけなので小さく（最大約11KB）、画面のプレビューもこの点をそのまま描きます。責任者が保存すると `/api/settings/store-logo` が形と大きさを確かめて `settings/storeLogo` に保存し、操作ログ「店舗ロゴの変更」を残します。レシートプリンタは印刷する直前にこのロゴを読み、先頭に印刷します（ロゴがなければ店名を印字）。
 - **上部バーの店名**: 上部バーの左上に、店舗情報の店名を出します（`src/components/store-brand.tsx`。入れていなければ出さない）。セルフ注文・調理管理の端末でも出すため、`settings/store` はそれらの役割も読めるようにしています（Firestore のルール。`firebase deploy --only firestore:rules` が必要）。
 - **Powered by**: 「店舗情報」の「レシートの末尾に「Powered by SoLaLabs」を印字する」で、印字するかを切り替えます（既定は印字する。`settings/store.poweredBy`）。ロゴの下に SoLaLabs の住所とホームページ（solalabs.jp に載せている公開の情報）を小さく入れます（`src/lib/printer/powered-by.ts`）。「Powered by のメッセージ」（`settings/store.poweredByMessage`、200文字・4行まで、改行可）に入れた文は、SoLaLabs のロゴのすぐ下に入れます（Powered by を印字しないときは入れない）。店舗の「下部のメッセージ」は販売者のことば、こちらは開発元の枠の中の文として分けています。
+- **環境の表示**: 上の「dev / live の環境設定」を参照（`settings/store.environment`）。
 - 以前の環境変数 `NEXT_PUBLIC_STORE_NAME`・`NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER`・`STORE_ADDRESS`・`STORE_URL`・`STORE_TEL` は使いません。
 
 ## クーポン
