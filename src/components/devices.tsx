@@ -11,6 +11,7 @@ import { printerState } from "@/lib/printer/epson";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { PRINTER_LABEL } from "./ui";
+import { Toast } from "./toast";
 
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(at);
 
@@ -40,8 +41,8 @@ export function DeviceSettingsManager() {
   const reason = !staff ? "担当者を設定すると切り替えられます。" : !isManager ? "機器の使用・不使用は全端末に効くため、責任者だけが切り替えられます。" : !online ? "オフラインのため切り替えられません。" : "";
   const state = printerState(printers, settings.printer, now);
   return <><CashierNav/>
-    {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
+    {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <div className="management-layout devices-layout">
       <section className="management-panel device-panel">
         <h2><Printer size={20}/>レシートプリンタ</h2>

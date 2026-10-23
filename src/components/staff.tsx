@@ -15,6 +15,7 @@ import { usePaging } from "@/hooks/use-paging";
 /** 一覧の1行の高さ。ページ送りの件数計算とCSSで同じ値を使う。 */
 const STAFF_ROW_HEIGHT = 120;
 import type { Staff } from "@/types/order";
+import { Toast } from "./toast";
 
 type Input = { name: string; code: string; pin: string; active: boolean; manager: boolean; sortOrder: number };
 const WEAK = "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。";
@@ -60,8 +61,8 @@ export function StaffManager() {
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     {!canEdit && !list.loading && <p className="alert" role="status">担当者の登録・変更は責任者だけができます。画面上部で、責任者 {managerNames} のIDとパスに切り替えてください。</p>}
     {noManager && <p className="alert" role="status">責任者がまだいません。最初に登録する担当者は責任者になります。</p>}
-    {error && <p className="alert" role="alert">{error}</p>}
-    {message && <p className="success-message" role="status">{message}</p>}
+    {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
+    {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <div className="management-layout">
       <section className="management-panel">
         <h2>登録済みの担当者（{list.data.length}人）</h2>

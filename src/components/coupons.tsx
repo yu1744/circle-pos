@@ -14,6 +14,7 @@ import { ConfirmDialog } from "./ui";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { printerState } from "@/lib/printer/epson";
 import { CampaignPanel } from "./coupon-campaign";
+import { Toast } from "./toast";
 
 const ROW_HEIGHT = 72;
 const FILTERS = [
@@ -59,8 +60,8 @@ export function CouponManager() {
   const counts = Object.fromEntries(FILTERS.map(f => [f.key, f.key === "all" ? coupons.length : coupons.filter(c => couponState(c, now) === f.key).length]));
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
-      {error && <p className="alert" role="alert">{error}</p>}
-      {message && <p className="success-message" role="status">{message}</p>}
+      {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
+      {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
       <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
       {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} isManager={isManager} online={online}/> : <div className="management-layout">
         <section className="management-panel">
