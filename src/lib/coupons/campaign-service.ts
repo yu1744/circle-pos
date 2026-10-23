@@ -56,7 +56,7 @@ function issueCampaignCoupon(tx: Transaction, campaign: CouponCampaign, excluded
     usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }),
   });
   tx.update(ref(), { issued: campaign.issued + 1 });
-  enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil, condition: couponPrintCondition(coupon, excluded), codes: [code] } }, order.id);
+  enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil, condition: couponPrintCondition(coupon, excluded), nextVisit: true, codes: [code] } }, order.id);
   audit(tx, "coupon.campaign-issue", { uid: order.uid, target: { type: "coupon", id: code, label }, details: { order: order.callNumber, total: order.total, issued: campaign.issued + 1, limit: campaign.limit } });
   return { code, label };
 }
