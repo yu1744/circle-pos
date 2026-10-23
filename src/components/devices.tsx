@@ -12,6 +12,7 @@ import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { PRINTER_LABEL } from "./ui";
 import { Toast } from "./toast";
+import { InfoButton } from "./manual-dialog";
 
 const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(at);
 
@@ -46,7 +47,7 @@ export function DeviceSettingsManager() {
     {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <div className="management-layout devices-layout">
       <section className="management-panel device-panel">
-        <h2><Printer size={20}/>レシートプリンタ</h2>
+        <h2><Printer size={20}/>レシートプリンタ<InfoButton manual="devices" section="接続の確認"/></h2>
         <p className="device-note">番号札・領収書・精算レポートを印刷します（セルフ注文のそばのプリンタに出ます）。</p>
         <Switch label="レシートプリンタを使う" checked={settings.printer} disabled={!canChange} onChange={value => save({ printer: value }, value ? "レシートプリンタをオンにしました。" : "レシートプリンタをオフにしました。")}/>
         <p className="device-note">{settings.printer ? "オフにすると、番号札は印刷せず、領収書・精算レポートはこの端末の印刷（AirPrint など）で出します。" : "番号札は印刷しません。領収書・精算レポートはこの端末の印刷（AirPrint など）で出します。"}</p>
@@ -61,7 +62,7 @@ export function DeviceSettingsManager() {
         <button type="button" className="secondary device-action" disabled={!online || busy || !settings.printer || !printers.length} onClick={() => request("/api/printer/print", { kind: "test" }, "テスト印刷を予約しました。数秒で紙が出なければ、プリンタを確認してください。")}><Printer size={18}/>テスト印刷</button>
       </section>
       <section className="management-panel device-panel">
-        <h2><QrCode size={20}/>QRリーダー（レジ）</h2>
+        <h2><QrCode size={20}/>QRリーダー（レジ）<InfoButton manual="devices" section="接続の確認"/></h2>
         <p className="device-note">番号札の QR を受付・会計の画面で読み取ると、その注文が選ばれます。</p>
         <Switch label="QRリーダーを使う" checked={settings.qrReader} disabled={!canChange} onChange={value => save({ qrReader: value }, value ? "QRリーダーをオンにしました。" : "QRリーダーをオフにしました。")}/>
         <p className="device-note">{settings.qrReader ? "オフにすると、会計画面で読み取りを受け付けません（番号札の QR はお客様の待ち状況の確認にも使うので、印刷は続けます）。" : "会計画面で読み取りを受け付けません。注文は呼出番号で検索してください。"}</p>

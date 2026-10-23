@@ -12,6 +12,7 @@ import { Printer } from "lucide-react";
 import { printElement } from "@/lib/print";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { Toast } from "./toast";
+import { InfoButton } from "./manual-dialog";
 
 export function SalesManager() {
   const [from, setFrom] = useState("");
@@ -49,7 +50,7 @@ export function SalesManager() {
       <div className="sales-stats">{[["売上（税込）", yen(current.amount)], ["会計件数", `${current.count}件`], ["現金", yen(current.cash)], ["Square", yen(current.square)], ["割引", yen(current.discount)], ...(current.refundCount ? [["会計取消（返金）", `${current.refundCount}件 ${yen(-current.refunds)}`]] : [])].map(([label, value]) => <div className="management-panel" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
       {!current.count && <p className="empty">この期間に会計完了した注文はありません。</p>}
       <HourlySales key={`${current.from}-${current.to}-${current.generatedAt}`} report={current}/>
-      <section className="management-panel"><h2>日別売上</h2><div className="table-scroll"><table className="management-table"><thead><tr><th>会計日</th><th>件数</th><th>売上</th><th>現金</th><th>Square</th></tr></thead><tbody>{current.daily.map(d => <tr key={d.date}><th>{d.date}</th><td>{d.count}</td><td>{yen(d.amount)}</td><td>{yen(d.cash)}</td><td>{yen(d.square)}</td></tr>)}</tbody></table></div></section>
+      <section className="management-panel"><h2>日別売上<InfoButton manual="sales" section="集計"/></h2><div className="table-scroll"><table className="management-table"><thead><tr><th>会計日</th><th>件数</th><th>売上</th><th>現金</th><th>Square</th></tr></thead><tbody>{current.daily.map(d => <tr key={d.date}><th>{d.date}</th><td>{d.count}</td><td>{yen(d.amount)}</td><td>{yen(d.cash)}</td><td>{yen(d.square)}</td></tr>)}</tbody></table></div></section>
       <section className="management-panel"><h2>税率別</h2><div className="table-scroll"><table className="management-table"><thead><tr><th>税率</th><th>対象額（税込・割引後）</th><th>うち消費税</th></tr></thead><tbody>{current.taxes.map(t => <tr key={t.rate}><th>{t.rate}%{t.rate === 8 ? "（軽減税率）" : ""}</th><td>{yen(t.amount)}</td><td>{yen(t.tax)}</td></tr>)}</tbody></table></div></section>
       <section className="management-panel"><h2>商品別売上</h2><div className="table-scroll"><table className="management-table"><thead><tr><th>商品名</th><th>販売数</th><th>売上（割引前）</th></tr></thead><tbody>{current.products.map(p => <tr key={p.id}><th>{p.name}</th><td>{p.quantity}</td><td>{yen(p.amount)}</td></tr>)}</tbody></table></div></section>
       <section className="management-panel"><h2>担当者別売上</h2><div className="table-scroll"><table className="management-table"><thead><tr><th>担当者</th><th>件数</th><th>売上</th><th>現金</th><th>Square</th></tr></thead><tbody>{current.staff.map(s => <tr key={s.id || "none"}><th>{s.name}</th><td>{s.count}</td><td>{yen(s.amount)}</td><td>{yen(s.cash)}</td><td>{yen(s.square)}</td></tr>)}</tbody></table></div></section>

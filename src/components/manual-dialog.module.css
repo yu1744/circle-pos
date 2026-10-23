@@ -1,0 +1,29 @@
+/* 使い方：画面いっぱい近くまで広げ、左に目次、右に手順と画像。 */
+.dialog { width: min(1480px, calc(100vw - 24px)); height: calc(100dvh - 24px); }
+.body { padding: 20px 24px; }
+.layout { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; margin-top: 12px; }
+.toc { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden auto; padding-right: 4px; border-right: 1px solid var(--line); }
+.tocGroup { display: grid; gap: 4px; }
+.tocGroup > span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.tocGroup button { display: flex; align-items: center; justify-content: flex-start; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; text-align: left; }
+.tocGroup button:hover { background: #e9eef4; }
+.tocGroup button.current { background: var(--accent-soft); color: var(--accent); }
+.scroll { min-height: 0; overflow: hidden auto; padding-right: 8px; }
+.scroll :global(.manual-content) { gap: 20px; font-size: 15px; }
+.scroll :global(.manual-content h3) { font-size: 18px; }
+/* 画像は大きく：手順より画像の列を広くする。 */
+.scroll :global(.manual-content section.with-image .manual-section-body) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+/* ⓘ から開いた節は、しばらく目立たせる。 */
+.highlight { animation: manual-highlight 2.4s ease-out; border-radius: 6px; }
+@keyframes manual-highlight { from { background: #fff4c2; box-shadow: 0 0 0 8px #fff4c2; } to { background: transparent; box-shadow: 0 0 0 8px transparent; } }
+/* 画面の中の ⓘ。押しやすい大きさ（44px）を保ちつつ、見出しの横に小さく置く。 */
+.info { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; margin: -10px -6px -10px 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); vertical-align: middle; }
+.info:hover { background: var(--accent-soft); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .toc { flex-direction: row; overflow: auto hidden; padding: 0 0 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .tocGroup { display: flex; flex-shrink: 0; align-items: center; }
+  .tocGroup button { white-space: nowrap; }
+  .scroll :global(.manual-content section.with-image .manual-section-body) { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .highlight { animation: none; background: #fff4c2; } }

@@ -15,6 +15,7 @@ import { StockEditor } from "./stock-editor";
 import { Toast } from "./toast";
 import { ProductImage } from "./product-image";
 import { ProductPrice } from "./product-price";
+import { InfoButton } from "./manual-dialog";
 
 /** テンキーで入力する数字欄。フォームは FormData で読むので、値は hidden の入力にも写す。 */
 function NumericField({ name, label, defaultValue, maxLength = 6, placeholder }: { name: string; label: string; defaultValue: number | null | undefined; maxLength?: number; placeholder?: string }) {
@@ -86,7 +87,7 @@ export function MenuManager() {
         catch (e) { setError((e as Error).message); }
         finally { guard.current = false; setBusy(false); }
       }}>
-        <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}</h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !canEdit} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
+        <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}<InfoButton manual="menu" section="商品の登録・編集"/></h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !canEdit} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
         <fieldset disabled={busy}>
           <label>商品名<input name="name" defaultValue={selected.name} required maxLength={100}/></label>
           <NumericField name="price" label="税込価格（円）" defaultValue={selected.price}/>

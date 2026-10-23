@@ -9,6 +9,7 @@ import { CashierNav } from "./section-nav";
 import { ConfirmDialog } from "./ui";
 import { Toast } from "./toast";
 import styles from "./permissions.module.css";
+import { InfoButton } from "./manual-dialog";
 
 /**
  * 権限。操作ごとに「責任者だけ」か「担当者ならだれでも」かを切り替える。
@@ -40,7 +41,7 @@ export function PermissionsManager() {
     {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
     <div className="management-layout">
       <form className={`management-panel ${styles.form}`} onSubmit={e => { e.preventDefault(); if (changes.length) setConfirming(true); }}>
-        <h2>操作ごとの権限</h2>
+        <h2>操作ごとの権限<InfoButton manual="permissions" section="切り替え"/></h2>
         <p className="device-note">「担当者ならだれでも」にした操作は、責任者でない担当者もできるようになります。どの操作も、担当者を設定していないとできません。</p>
         <fieldset disabled={!canEdit || busy}>
           <ul className={styles.list}>{PERMISSIONS.map(p => <li key={p.key} className={styles.row}>

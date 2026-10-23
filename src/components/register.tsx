@@ -17,6 +17,7 @@ import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { ConfirmDialog, Dialog, yen } from "./ui";
 import { Pager } from "./pager";
 import { RecordConfirmDialog } from "./register-confirm";
+import { InfoButton } from "./manual-dialog";
 import { usePaging } from "@/hooks/use-paging";
 import type { Order, RegisterEvent, RegisterSession } from "@/types/order";
 
@@ -113,10 +114,12 @@ function StepGuide({ guide, done, warn = [] }: { guide: Guide; done: boolean[]; 
   </div>;
 }
 
+/** 金種を数える画面の見出し → 使い方の節（ⓘ で開く場所）。 */
+const COUNT_SECTION: Record<string, string> = { "レジ開け": "レジ開け", "点検（中間締め）": "点検（中間点検）", "精算（レジ締め）": "精算（レジ締め）" };
 function CountLayout({ title, note, guide, count, onChange, children }: { title: string; note?: string; guide?: ReactNode; count: Record<string, number>; onChange: (value: Record<string, number>) => void; children: ReactNode }) {
   return <div className="management-panel register-view register-count">
     <div className="register-count-main">
-      <h2>{title}</h2>
+      <h2>{title}<InfoButton manual="register" section={COUNT_SECTION[title]} label={title}/></h2>
       {guide ?? (note && <p className="register-note-line">{note}</p>)}
       <DenominationInput value={count} onChange={onChange}/>
     </div>
@@ -164,7 +167,7 @@ function MovementForm({ online, session, keypad }: { online: boolean; session: R
   const { submit, busy, error, ready, allowed } = useSubmit("registerMovement");
   const value = Number(amount); const valid = Number.isSafeInteger(value) && value >= 1 && reason.trim() !== "";
   return <form className="management-panel management-form register-view register-movement" onSubmit={async e => { e.preventDefault(); if (await submit("/api/register/movement", { type, amount: value, reason: reason.trim() })) { setAmount(""); setReason(""); } }}>
-    <h2>入出金</h2>
+    <h2>入出金<InfoButton manual="register" section="入出金"/></h2>
     <p className="register-note-line">両替・釣銭の補充・小口の支払いなど、売上以外の現金の出し入れを記録します。</p>
     <div className="segmented" role="radiogroup" aria-label="入出金の種類">{(["pay-in", "pay-out"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={type === t} className={type === t ? "" : "secondary"} onClick={() => setType(t)}>{EVENT_LABEL[t]}</button>)}</div>
     <label>金額<NumericInput label={`${EVENT_LABEL[type]}の金額`} value={amount} onChange={setAmount} maxLength={7} autoFocus/></label>

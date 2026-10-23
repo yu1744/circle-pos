@@ -32,7 +32,7 @@ Next.js App Router / TypeScript / Tailwind CSS / Firebase Authentication・Fires
 | `/staff` | `cashier` | 担当者の登録・名前変更・無効化 |
 | `/permissions` | `cashier` | 権限（操作ごとに「責任者だけ」か「担当者ならだれでも」か。変更は責任者） |
 | `/store` | `cashier` | 店舗情報（レシートに印字する店名・住所・ロゴ。レシートの見本付き、保存は責任者） |
-| `/manual` | 不要 | 全画面の操作マニュアル。各画面の上部バー「使い方」からは、その画面の手順をダイアログで表示し、ダイアログ内でほかの画面の使い方にも切り替えられる（お客様向けの `/kiosk` `/monitor` には出さない）。文面は `src/lib/manual.ts` |
+| `/manual` | 不要 | 全画面の操作マニュアルを1ページに並べたもの（印刷・まとめ読み用。画面からはリンクしない）。ふだんは各画面の上部バー「使い方」で、画面いっぱいのモーダルの中で読む（左の目次でほかの画面に切り替え、節ごとに画面の画像を添える。別のページへは移らない）。画面の見出しの横の ⓘ からは、その操作の節から開く（`src/components/manual-dialog.tsx` の `InfoButton`）。お客様向けの `/kiosk` `/monitor` には出さない。文面は `src/lib/manual.ts` |
 | `/cashier/callback` | `cashier` | Squareから復帰・サーバー照合 |
 
 調理・決済・受け渡しは独立した状態です。会計が済んでいても手渡しするまでは呼出表示が続きます。受付はスマートフォンで一覧/詳細切替、タブレットで2カラムになります。
@@ -227,7 +227,7 @@ npm run test:ui        # 画面テスト（PC・iPad・スマートフォン幅�
 npm run manual:images  # 操作マニュアルの画面の画像（public/manual）を撮り直す
 ```
 
-操作マニュアル（各画面の「使い方」と `/manual`）は、節ごとに画面の画像を添えています。画像はテスト用のデータを入れた画面を Playwright で撮ったもので、どの節にどの画像を出すかは `src/lib/manual.ts` の `MANUAL_IMAGES`、撮る内容は `ui/manual.spec.tsx` にあります。画面を変えたら `npm run manual:images` で撮り直してください。
+操作マニュアル（各画面の「使い方」・画面の ⓘ・`/manual`）は、節ごとに画面の画像を添えています。画像はテスト用のデータを入れた画面を Playwright で撮ったもので、どの節にどの画像を出すかは `src/lib/manual.ts` の `MANUAL_IMAGES`、撮る内容は `ui/manual.spec.tsx` にあります。画面を変えたら `npm run manual:images` で撮り直してください。
 
 開発サーバーは終了するまで動作します。`Ctrl+C` で停止してください。Firebase未設定時は設定案内が表示され、架空の決済を成功扱いにはしません。
 

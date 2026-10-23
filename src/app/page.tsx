@@ -58,7 +58,6 @@ export default function Home() {
         <h2 id="home-terminals" className={styles.heading}>ほかの端末</h2>
         <div className={`terminal-grid ${styles.terminals}`}>{TERMINAL_SCREENS.map(screen => card(screen, true))}</div>
       </section>
-      <p className="terminal-help">各画面の利用には、端末の用途に応じたスタッフログインが必要です。各画面の上部「使い方」、または<Link href="/manual">操作マニュアル</Link>で操作手順を確認できます。</p>
     </Shell>
   );
 }
