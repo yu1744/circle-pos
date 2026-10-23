@@ -6,6 +6,7 @@ import { useOnline } from "@/hooks/use-live";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { Keypad, NumericInput } from "./keypad";
+import { NumberNotice } from "./kiosk-number";
 
 type StaffToken = { token: string; staffName: string };
 const CANCEL_REASON = "番号札を印刷できなかったため（セルフ注文の端末で取消）";
@@ -13,6 +14,7 @@ const CANCEL_REASON = "番号札を印刷できなかったため（セルフ注
 /**
  * 番号札を印刷できなかったときの案内とスタッフ用の操作。お客様にはスタッフを呼んでもらい、
  * 来たスタッフがIDとパスを入れて、再印刷・注文のキャンセル・番号を伝えて戻る、のどれかを選ぶ。
+ * 番号を伝えて戻るときは、お客様が控えられるよう、呼出番号を画面いっぱいに出してから注文画面に戻る。
  * お客様用の端末なので、担当者はこの操作の間だけ切り替え、終わったら外す（端末に残さない）。
  */
 /** スタッフに見せる、印刷できなかった原因。 */
@@ -22,7 +24,8 @@ const PROBLEM: Record<string, string> = {
 };
 export function TicketTrouble({ order, problem, onReprinted, onFinished }: { order: { id: string; callNumber: string }; problem?: string | null; onReprinted: (printJobId: string | null) => void; onFinished: () => void }) {
   const online = useOnline();
-  const [step, setStep] = useState<"idle" | "sign-in" | "actions" | "cancel">("idle");
+  // number は「番号を伝えて注文画面に戻る」を選んだあと、お客様に呼出番号を見せている間。
+  const [step, setStep] = useState<"idle" | "sign-in" | "actions" | "cancel" | "number">("idle");
   const [code, setCode] = useState(""); const [pin, setPin] = useState("");
   const [staff, setStaff] = useState<StaffToken | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
@@ -67,7 +70,8 @@ export function TicketTrouble({ order, problem, onReprinted, onFinished }: { ord
       <p>{problem && PROBLEM[problem] ? PROBLEM[problem] : "印刷できませんでした（用紙切れ・カバーの開き・電源など）。"}プリンタを確かめてから再印刷してください。</p>
       <div className="ticket-trouble-actions">
         <button type="button" className="secondary" disabled={busy || !online} onClick={() => setStep("cancel")}>注文をキャンセル</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { release(); onFinished(); }}>番号を伝えて注文画面に戻る</button>
+        {/* すぐには戻さず、お客様に呼出番号を大きく見せてから戻る（番号札がないので、控えてもらう）。 */}
+        <button type="button" className="secondary" disabled={busy} onClick={() => { release(); setStep("number"); }}>番号を伝えて注文画面に戻る</button>
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
@@ -76,5 +80,6 @@ export function TicketTrouble({ order, problem, onReprinted, onFinished }: { ord
       <p>厨房にも取り消しが伝わり、登録した残数は戻ります。お客様には、もう一度注文していただくようご案内ください。</p>
       {error && <p className="alert" role="alert">{error}</p>}
     </ConfirmDialog>
+    {step === "number" && <NumberNotice callNumber={order.callNumber} onDone={onFinished}/>}
   </div>;
 }
