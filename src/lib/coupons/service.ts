@@ -7,10 +7,14 @@ import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable } from "@/lib/printer/service";
 import { subtotalOf } from "@/lib/orders/tax";
-import { couponCode, couponCondition, couponDiscount, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
+import { couponCode, couponDiscount, couponPrintCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
 import type { Order, OrderItem } from "@/types/order";
 
 const coupons = () => firebaseAdmin().db.collection("coupons");
+/** クーポンの対象外の商品が1つでもあるか（券に「一部対象外」と添えるため。トランザクションの読み取りなので書き込みより前に呼ぶ）。 */
+async function hasExcludedProducts(tx: Transaction) {
+  return !(await tx.get(firebaseAdmin().db.collection("products").where("couponExcluded", "==", true).limit(1))).empty;
+}
 
 /** クーポンを発行する（責任者のみ）。同じトランザクションで券の印刷を予約する（プリンタが使えないときは発行しない）。 */
 export async function issueCoupons(uid: string, input: unknown) {
@@ -20,12 +24,13 @@ export async function issueCoupons(uid: string, input: unknown) {
     const staff = await requireStaff(tx, staffToken, { manager: true });
     // 券を印刷できないまま発行すると、誰の手にも渡らない使えるクーポンが残るので、プリンタが使えるときだけ発行する。
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、クーポンを発行できません。機器設定でプリンタがオンで「接続中」になっているか確かめてください。");
+    const excluded = await hasExcludedProducts(tx);
     const now = Date.now();
     // 12文字・31種類（約 5×10^17 通り）なので重なることはまずないが、重なったら create が失敗して発行全体をやり直せる。
     const codes = Array.from({ length: count }, () => couponCode(randomBytes(12)));
     for (const code of codes) tx.create(coupons().doc(code), { type, value, note, validUntil, minSubtotal, maxDiscount, status: "active", issuedAt: now, issuedBy: uid, issuedStaffName: staff.staffName, usedAt: null, orderId: null, callNumber: null, expireAt: couponExpireAt({ validUntil }) });
     const label = couponLabel({ type, value, maxDiscount });
-    enqueue(tx, { kind: "coupons", data: { label, note, validUntil, condition: couponCondition({ minSubtotal }), codes } });
+    enqueue(tx, { kind: "coupons", data: { label, note, validUntil, condition: couponPrintCondition({ minSubtotal }, excluded), codes } });
     audit(tx, "coupon.issue", { uid, ...staff, target: { type: "coupon", id: codes[0], label }, details: { sheets: count, discount: label, validUntil, note, minSubtotal, maxDiscount } });
     return { codes, printed: true };
   });
@@ -41,8 +46,9 @@ export async function reprintCoupon(uid: string, input: { code: string; staffTok
     if (couponState(coupon, Date.now()) !== "active") throw new HttpError(409, "印刷し直せるのは未使用で有効期限内のクーポンだけです。");
     const staff = await requireStaff(tx, input.staffToken);
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、印刷できません。");
+    const excluded = await hasExcludedProducts(tx);
     const label = couponLabel(coupon);
-    enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil: coupon.validUntil, condition: couponCondition(coupon), codes: [coupon.id] } });
+    enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil: coupon.validUntil, condition: couponPrintCondition(coupon, excluded), codes: [coupon.id] } });
     audit(tx, "coupon.reprint", { uid, ...staff, target: { type: "coupon", id: coupon.id, label }, details: { coupon: coupon.id } });
     return { ok: true };
   });
