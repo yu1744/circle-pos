@@ -1,12 +1,13 @@
 import type { TerminalRole } from "@/types/order";
 
 /**
- * 受付・会計アカウントの画面のまとまり（機能ごと）。画面上部は「まとまり → その中の画面」の2段で切り替える。
- * 画面が増えてもタブが1行に収まるよう、毎日の営業で使うもの・商品と販促・管理・設定に分ける。
+ * 受付・会計アカウントの画面のまとまり（機能ごと）。まとまりは端末メニュー（/）のカードで選び、
+ * 画面上部のタブには今のまとまりの画面だけを並べる（タブを1行に収め、まとまりの段で縦の領域を使わないため）。
+ * 毎日の営業で使うもの（受付・会計）・商品と販促・管理・設定に分ける。
  */
 export type ScreenGroup = "sales" | "products" | "admin" | "settings";
 export const CASHIER_GROUPS: { key: ScreenGroup; label: string }[] = [
-  { key: "sales", label: "営業" },
+  { key: "sales", label: "受付・会計" },
   { key: "products", label: "商品・販促" },
   { key: "admin", label: "管理" },
   { key: "settings", label: "設定" },
