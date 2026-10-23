@@ -85,10 +85,14 @@ test("アンケートを送信し、同じ番号札では回答済みを表示�
   await page.getByRole("radio", { name: "利用したい", exact: true }).check();
   await expect(page.getByRole("button", { name: "回答を送信" }), "学科を選ぶまで送信できない").toBeDisabled();
   await page.getByRole("radio", { name: "ゲーム学科", exact: true }).check();
+  await page.getByRole("checkbox", { name: "販売商品" }).check();
+  await page.getByRole("checkbox", { name: "その他" }).check();
+  await expect(page.getByRole("button", { name: "回答を送信" }), "「その他」は内容を書くまで送信できない").toBeDisabled();
+  await page.getByLabel("「その他」の内容").fill("待ち時間が短い");
   await page.getByLabel("ご意見・ご感想（任意）").fill("また来ます");
   await page.getByRole("button", { name: "回答を送信" }).click();
   await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
-  expect(payload).toMatchObject({ department: "game", rating: 5, returnVisit: "yes", comment: "また来ます", ticket: "A-01-KRCorder1" });
+  expect(payload).toMatchObject({ department: "game", rating: 5, reasons: ["products", "other"], reasonOther: "待ち時間が短い", returnVisit: "yes", comment: "また来ます", ticket: "A-01-KRCorder1" });
   await component.unmount();
   await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
   await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
@@ -98,9 +102,11 @@ test("アンケートの回答の横に回答ページの見本を出し、見�
   let sent = 0;
   await page.route("**/api/surveys", route => { sent++; return route.fulfill({ json: { ok: true } }); });
   await mount(<Shell tabbed manual="overview" title="アンケート" subtitle="お客様からの回答"><SurveyManager/></Shell>, { hooksConfig: { path: "/surveys", staff, currentStaff: manager,
-    responses: { "/api/surveys": { responses: [{ id: "r1", department: "design", rating: 4, returnVisit: "yes", comment: "おいしかった", createdAt: 0, callNumber: "A-01" }] } } } satisfies Fixtures });
+    responses: { "/api/surveys": { responses: [{ id: "r1", department: "design", rating: 4, reasons: ["design", "other"], reasonOther: "看板", returnVisit: "yes", comment: "おいしかった", createdAt: 0, callNumber: "A-01" }] } } } satisfies Fixtures });
   await expect(page.locator(".survey-response-list")).toContainText("おいしかった");
   await expect(page.locator(".survey-response-list")).toContainText("デザイン学科・4 / 5");
+  await expect(page.locator(".survey-response-list")).toContainText("理由：デザイン、その他（看板）");
+  for (const label of ["システム", "販売商品", "デザイン", "その他"]) await expect(page.getByRole("region", { name: "回答ページの見本" }).getByRole("checkbox", { name: label })).toBeVisible();
   const preview = page.getByRole("region", { name: "回答ページの見本" });
   await expect(preview.getByText("満足度を教えてください")).toBeVisible();
   await expect(preview.getByText("また利用したいですか？")).toBeVisible();

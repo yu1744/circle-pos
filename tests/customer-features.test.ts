@@ -43,7 +43,9 @@ test("複数条件はそれぞれの金額・対象商品・上限で判定し�
 test("アンケートは評価・再来意向・長さを検証し、印刷案内のURLを作る", () => {
   const input = { requestId: crypto.randomUUID(), department: "it", rating: 5, returnVisit: "yes", comment: "ありがとう" };
   assert.ok(surveySchema.safeParse(input).success);
-  for (const change of [{ department: undefined }, { department: "other" }, { rating: 0 }, { rating: 6 }, { returnVisit: "unknown" }, { comment: "a".repeat(1001) }, { staffToken: "secret" }]) assert.equal(surveySchema.safeParse({ ...input, ...change }).success, false);
+  assert.deepEqual(surveySchema.parse(input).reasons, [], "理由は任意（送られてこなければ空）");
+  assert.deepEqual(surveySchema.parse({ ...input, reasons: ["system", "other"], reasonOther: " 呼出が見やすい " }), { ...input, reasons: ["system", "other"], reasonOther: "呼出が見やすい" });
+  for (const change of [{ department: undefined }, { department: "other" }, { reasons: ["other"] }, { reasons: ["system", "system"] }, { reasons: ["price"] }, { reasonOther: "書いたが選んでいない" }, { reasons: ["other"], reasonOther: "a".repeat(201) }, { rating: 0 }, { rating: 6 }, { returnVisit: "unknown" }, { comment: "a".repeat(1001) }, { staffToken: "secret" }]) assert.equal(surveySchema.safeParse({ ...input, ...change }).success, false);
   assert.equal(surveyUrl("https://pos.example.com/"), "https://pos.example.com/survey");
   assert.equal(surveyUrl("javascript:bad"), "");
 });
