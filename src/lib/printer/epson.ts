@@ -3,30 +3,32 @@
  * プリンタは GetRequest で印刷するものを取りに来て、印刷後に SetResponse で結果を送ってくる。
  * ここはサーバー・テストの両方から使う純粋な関数だけを置く。
  */
+import type { StoreSettings } from "@/lib/store/domain";
 /**
  * 番号札。price は単価（以前の印刷予約にはないので省略できる）。total を渡すと、品目の金額と合計（お受け取り時に払う額）を印字する。
  * discount は割引額（再印刷で割引を設定していたとき）。reference は問い合わせ用の注文番号、taxes は税率ごとの対象額と内消費税。
  */
-export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[] };
+export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[] };
 /** お客様に渡す紙（番号札・領収書・クーポン券）の末尾に入れる店舗の情報。 */
 export type StoreInfo = { name: string; address: string[]; url: string; tel?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
 export type ReceiptData = {
   /** landscape は横向きの領収書（レシート紙に90度回して印字する）。なしはふつうのレシートの形。 */
   layout?: "landscape";
-  storeName: string; registrationNumber: string; to: string; note: string; reissue: boolean;
+  /** 店名と登録番号は、印刷するときに店舗の情報（settings/store）から入れる（withStore）。 */
+  storeName?: string; registrationNumber?: string; to: string; note: string; reissue: boolean;
   items: { name: string; quantity: number; amount: number; reduced: boolean }[];
   subtotal: number; discount: number; discountReason: string; total: number;
   taxes: { rate: number; amount: number; tax: number }[];
   paidAt: number; method: string; reference: string; staffName: string;
 };
 /** 精算レポート。画面のレポートと同じ「項目・値」の並びを印字する。 */
-export type ReportData = { storeName: string; title: string; rows: [string, string][]; printedAt: number };
+export type ReportData = { storeName?: string; title: string; rows: [string, string][]; printedAt: number };
 /** クーポン券。発行した枚数を1回の印刷で出し、1枚ごとに切る。 */
-export type CouponPrintData = { storeName: string; label: string; note: string; validUntil: string; condition?: string; codes: string[] };
+export type CouponPrintData = { storeName?: string; label: string; note: string; validUntil: string; condition?: string; codes: string[] };
 /** 担当者カード（QR）。badge は QR に入れる合言葉。 */
-export type StaffBadgeData = { storeName: string; name: string; code: string; badge: string; issuedAt: number; reissue: boolean };
-export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName: string; requestedAt: number } } | { kind: "staffBadge"; data: StaffBadgeData };
+export type StaffBadgeData = { storeName?: string; name: string; code: string; badge: string; issuedAt: number; reissue: boolean };
+export type PrintJob = { kind: "ticket"; data: TicketData } | { kind: "receipt"; data: ReceiptData } | { kind: "report"; data: ReportData } | { kind: "coupons"; data: CouponPrintData } | { kind: "test"; data: { storeName?: string; requestedAt: number } } | { kind: "staffBadge"; data: StaffBadgeData };
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const NEWLINE = "&#10;";
@@ -102,7 +104,7 @@ function writer(options: PrintOptions = {}) {
   return {
     lines, raw, text, cols, rule, align, feed, reset, image,
     /** ロゴ（プリンタに登録したもの、なければロゴ画像）か店名。 */
-    header(storeName: string) {
+    header(storeName = "") {
       align("center");
       if (options.logo) { raw(`<logo key1="${options.logo[0]}" key2="${options.logo[1]}"/>`); feed(); }
       else if (options.image) { image(options.image); feed(); }
@@ -120,7 +122,7 @@ function writer(options: PrintOptions = {}) {
     /** 合計など、いちばん大事な金額。縦倍角・太字で、項目と金額を左右に並べる。 */
     total(label: string, value: string) { align("left"); text(cols(label, value), ' em="true" dh="true"'); reset(); },
     /** 下部。店名と日時をそろえる（ロゴを出したときも、発行元が分かるよう店名を入れる）。 */
-    footer(storeName: string, label: string, at: number) {
+    footer(storeName = "", label: string, at: number) {
       align("left"); rule("=");
       text(cols(label, jst(at)));
       if (storeName) { align("center"); text(storeName); }
@@ -300,7 +302,7 @@ export function reportXml(r: ReportData, options: PrintOptions = {}) {
 }
 
 /** テスト印刷。機器設定の画面から、つながっているか・ロゴや帯の見た目を確かめるのに使う。 */
-export function testXml({ storeName, requestedAt }: { storeName: string; requestedAt: number }, options: PrintOptions = {}) {
+export function testXml({ storeName, requestedAt }: { storeName?: string; requestedAt: number }, options: PrintOptions = {}) {
   const w = writer(options);
   w.header(storeName);
   w.band("テスト印刷");
@@ -373,6 +375,20 @@ export function jobFromStored(kind: PrintJob["kind"], data: Record<string, unkno
     return { kind, data: { ...(data as ReportData), rows } };
   }
   return { kind, data } as PrintJob;
+}
+
+/** 店舗の情報（settings/store）を、レシートの末尾に入れる形にする。何も設定していなければ null（末尾の店舗の欄を出さない）。 */
+export function toStoreInfo(store: StoreSettings): StoreInfo | null {
+  if (!store.name && !store.address.length && !store.url && !store.tel) return null;
+  return { name: store.name, address: store.address, url: store.url, ...(store.tel ? { tel: store.tel } : {}) };
+}
+/**
+ * 印刷する直前に、店名と登録番号を今の店舗の情報で入れる（予約したときの値は使わない。店舗の情報を直したら、待っている分にも効く）。
+ * 登録番号は領収書だけに入れる（登録していなければ空で、印字しない）。
+ */
+export function withStore(job: PrintJob, store: StoreSettings): PrintJob {
+  if (job.kind === "receipt") return { kind: "receipt", data: { ...job.data, storeName: store.name, registrationNumber: store.registrationNumber } };
+  return { ...job, data: { ...job.data, storeName: store.name } } as PrintJob;
 }
 
 export function jobXml(job: PrintJob, options: PrintOptions = {}) {

@@ -2,7 +2,7 @@ import "server-only";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
-import { enqueue, requirePrinter, storeName } from "@/lib/printer/service";
+import { enqueue, requirePrinter } from "@/lib/printer/service";
 import { MANUAL_RECEIPT_METHODS, manualReceiptReference, manualReceiptSchema, manualTaxes } from "./domain";
 
 /**
@@ -20,7 +20,6 @@ export async function issueManualReceipt(uid: string, input: unknown) {
     tx.create(ref, { to, note, amount10, amount8, total, taxes, method, reference, issuedAt: now, issuedBy: uid, staffId: staff.staffId, staffName: staff.staffName, printed: print });
     if (print) enqueue(tx, { kind: "receipt", data: {
       ...(layout === "landscape" ? { layout: "landscape" as const } : {}),
-      storeName: storeName(), registrationNumber: process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "",
       to, note: note || "お品代として", reissue: false, items: [], subtotal: total, discount: 0, discountReason: "", total, taxes, paidAt: now,
       method: MANUAL_RECEIPT_METHODS[method], reference, staffName: staff.staffName,
     } });

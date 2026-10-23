@@ -544,13 +544,18 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .wait-card.done { color: var(--muted); }
 /* 機器設定 */
 /* 機器設定：3つの枠の高さをそろえ、中身は上から同じ間隔で積む。操作ボタン（テスト印刷）は枠の下端にそろえる。 */
-.devices-layout { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: stretch; }
+.devices-layout { grid-template-columns: repeat(auto-fit, minmax(max(320px, calc((100% - 40px) / 3)), 1fr)); align-items: stretch; }
 .device-panel { display: flex; flex-direction: column; gap: 12px; margin-bottom: 0; }
 .device-panel > * { margin: 0; }
 .device-panel > .device-action { margin-top: auto; }
 .info-list.device-info dt { white-space: nowrap; }
 .info-list.device-info dd { font-size: 14px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .info-list.device-info .device-info-name dt { color: var(--ink); font-weight: 700; }
+/* 店舗の情報は項目が多いので、機器の枠の下に横いっぱいの1段で置き、入力欄を横に並べる。 */
+.devices-layout > .store-panel { grid-column: 1 / -1; }
+.store-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, calc((100% - 32px) / 3)), 1fr)); gap: 10px 16px; margin: 0; padding: 0; border: 0; }
+.store-panel > .device-action { align-self: flex-start; min-width: 240px; }
+.store-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 .device-panel h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
 .device-note { margin: 0; font-size: 13px; color: var(--muted); }
 .device-state { margin: 0; padding: 8px 12px; border-left: 4px solid; font-weight: 700; }

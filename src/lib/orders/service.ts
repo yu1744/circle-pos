@@ -7,7 +7,7 @@ import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
-import { enqueue, prepareTicket, requirePrinter, storeName } from "@/lib/printer/service";
+import { enqueue, prepareTicket, requirePrinter } from "@/lib/printer/service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
@@ -178,7 +178,6 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
       const discount = order.discountAmount ?? 0;
       enqueue(tx, { kind: "receipt", data: {
         ...(input.layout === "landscape" ? { layout: "landscape" as const } : {}),
-        storeName: storeName(), registrationNumber: process.env.NEXT_PUBLIC_INVOICE_REGISTRATION_NUMBER ?? "",
         to: input.to?.trim() ?? "", note: input.note?.trim() || "お品代として", reissue: count > 1,
         items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
         subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
@@ -202,7 +201,7 @@ export async function reprintTicket(id: string, uid: string, staffToken: string)
     await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
     const order = doc.data() as Order;
-    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0), waitMinutes: null, storeName: storeName(), qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
+    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0), waitMinutes: null, qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
     audit(tx, "order.ticket-reprint", { uid, ...staff, target: { type: "order", id, label: order.callNumber } });
     return { ok: true, printJobId };
   });

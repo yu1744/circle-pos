@@ -12,6 +12,8 @@ export type Fixtures = {
   waitMinutes?: number | null;
   printers?: { id: string; lastSeenAt: number; waiting?: number; lastError?: string; lastErrorAt?: number }[];
   devices?: { printer?: boolean; qrReader?: boolean };
+  /** 店舗の情報（settings/store）。 */
+  store?: Partial<import("../../src/lib/store/domain").StoreSettings>;
   /** スマホの決済待機画面へ送った Square 決済の依頼。 */
   relays?: PaymentRelay[];
   /** post() が返す値。パスごとに指定する。 */

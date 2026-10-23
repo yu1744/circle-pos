@@ -18,6 +18,7 @@ const replaced: Record<string, string> = {
   [path.join(src, "hooks/use-wait.ts")]: path.join(mocks, "use-wait.ts"),
   [path.join(src, "hooks/use-printer.ts")]: path.join(mocks, "use-printer.ts"),
   [path.join(src, "hooks/use-payment-relay.ts")]: path.join(mocks, "use-payment-relay.ts"),
+  [path.join(src, "hooks/use-store.ts")]: path.join(mocks, "use-store.ts"),
   [path.join(src, "components/session.tsx")]: path.join(mocks, "session.tsx"),
   [path.join(src, "lib/firebase/client.ts")]: path.join(mocks, "firebase-client.ts"),
 };

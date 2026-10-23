@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = {
   "staff.badge-issue": "担当者カード（QR）の発行",
   "product.save": "商品の登録・変更",
   "settings.devices": "機器設定の変更",
+  "settings.store": "店舗の情報の変更",
   "coupon.issue": "クーポンの発行",
   "coupon.apply": "クーポンの使用",
   "coupon.reprint": "クーポンの再印刷",
