@@ -18,3 +18,12 @@ playwright/.cache/
 apphosting.yaml
 .firebaserc
 firebase.json
+# Next.js がビルドのたびに作るファイル
+next-env.d.ts
+# AI ツールの手元の設定・スキル・作業用の worktree
+.agents/
+.claude/
+.codex/
+skills-lock.json
+# 画面テストの結果（出力先を変えたものも含む）
+test-results*/
