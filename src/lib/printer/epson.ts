@@ -387,23 +387,42 @@ export function couponsXml(c: CouponPrintData, options: PrintOptions = {}) {
 }
 
 /** 担当者カード。名前とIDを大きく、会計の QR リーダーで読む QR を入れる。合言葉そのものは字では出さない（写し取られないように）。 */
+/** 名札の1面の大きさ（ドット）。幅は紙いっぱい（約72mm）、高さは約55mm（一般的な名札の大きさ）。 */
+export const BADGE_PANEL = { width: 576, height: 440 };
+/**
+ * 担当者カード（名札の形）。紙を真ん中で山折りにして、表に店名と名前、裏に切り替え用の QR が出るようにする。
+ * 1面ずつページモードで組み、裏の面は180度回して印字する（山折りにして裏返したとき、上下が正しく読めるように）。
+ * 合言葉は QR の中だけに入れ、字では出さない。名札として人に見えるので ID も出さない。
+ */
 export function staffBadgeXml(b: StaffBadgeData, options: PrintOptions = {}) {
-  const w = writer(options);
-  w.header(b.storeName);
-  w.band(b.reissue ? "担当者カード（再発行）" : "担当者カード");
-  w.raw(`<text width="2" height="2" em="true">${escape(b.name)}${NEWLINE}</text>`);
-  w.raw('<text width="1" height="1" em="false"/>');
-  if (b.code) w.text(`ID ${b.code}`);
-  w.align("left"); w.rule("=");
-  w.text("会計の画面で QR リーダーに読ませると、\nこの担当者に切り替わります（IDとパスは不要）。");
-  w.text("ほかの人に貸したり、見せたりしないでください。\nなくしたときは責任者に再発行を頼んでください。\n再発行すると、このカードは使えなくなります。");
-  w.rule("=");
-  w.align("center");
-  w.raw(`<symbol type="qrcode_model_2" level="level_m" width="6">${escape(b.badge)}</symbol>`);
-  w.footer(options.store ? "" : b.storeName, "発行日時", b.issuedAt);
-  w.storeInfo();
-  w.poweredBy();
-  return w.end();
+  const { width: W, height: H } = BADGE_PANEL;
+  const store = options.store?.name || b.storeName || "";
+  const out: string[] = [];
+  const dots = (value: string, scale = 1) => widthOf(value) * 12 * scale;
+  const center = (y: number, value: string, scale = 1, attrs = "") => {
+    out.push(`<position x="${Math.max(0, Math.round((W - dots(value, scale)) / 2))}" y="${y}"/><text lang="ja" smooth="true" width="${scale}" height="${scale}"${attrs}>${escape(value)}</text>`);
+    out.push('<text width="1" height="1" em="false"/>');
+  };
+  // 名前は、幅に収まるいちばん大きい倍率で出す。
+  const nameScale = [3, 2].find(scale => dots(b.name, scale) <= W - 48) ?? 1;
+  // 表：店名・「スタッフ」・名前。下の辺が折り目。
+  out.push(`<page><area x="0" y="0" width="${W}" height="${H}"/><direction dir="left_to_right"/>`);
+  out.push(`<rectangle x1="8" y1="8" x2="${W - 9}" y2="${H - 1}" style="medium"/>`);
+  if (store) center(76, store, dots(store, 2) <= W - 64 ? 2 : 1, ' em="true"');
+  out.push(`<line x1="40" y1="104" x2="${W - 41}" y2="104" style="thin"/>`);
+  center(150, "ス タ ッ フ");
+  center(290, b.name, nameScale, ' em="true"');
+  center(H - 32, b.reissue ? "担当者カード（再発行）" : "担当者カード");
+  out.push("</page>");
+  // 裏：QR。180度回して組む（折り目の側が、裏返したときの下になる）。
+  out.push(`<page><area x="0" y="0" width="${W}" height="${H}"/><direction dir="right_to_left"/>`);
+  out.push(`<rectangle x1="8" y1="1" x2="${W - 9}" y2="${H - 9}" style="medium"/>`);
+  out.push(`<position x="${Math.round(W / 2 - 115)}" y="290"/><symbol type="qrcode_model_2" level="level_m" width="6">${escape(b.badge)}</symbol>`);
+  center(340, "会計の画面で QR リーダーに読ませると、");
+  center(370, "この担当者に切り替わります。");
+  center(410, `${jst(b.issuedAt)} 発行・なくしたら責任者へ`);
+  out.push("</page>", '<feed line="3"/>', '<cut type="feed"/>');
+  return document(out);
 }
 
 /**
