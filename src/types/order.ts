@@ -33,6 +33,8 @@ export type Order = {
   subtotal?: number; discountAmount?: number; discountReason?: string; discountStaffName?: string;
   /** 使ったクーポンのコード（割引をクーポンで付けたとき）。キャンセル・割引の変更で券を未使用に戻すのに使う。 */
   couponCode?: string | null;
+  /** この注文で、購入時の自動発券で渡したクーポンのコード。 */
+  campaignCoupon?: string;
   /** 領収書を発行した回数。2回目以降は再発行として印字する。 */
   receiptCount?: number;
   /** レシート（お買上げ明細）を印刷した回数。2回目以降は再発行として印字する。 */
