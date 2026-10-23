@@ -11,16 +11,18 @@ export const subtotalOf = (items: OrderItem[]) => items.reduce((sum, item) => su
 
 /**
  * 割引を税率ごとの金額に比例して配分する。端数は金額の大きい税率から1円ずつ寄せ、合計を割引額に一致させる。
- * 返す金額は税込。
+ * クーポンの対象外の品目（discountExcluded）には配分しない（対象の品目がないときは全体に配分する）。返す金額は税込。
  */
 export function allocateDiscount(items: OrderItem[], discount: number) {
-  const gross = new Map<TaxRate, number>();
+  const gross = new Map<TaxRate, number>(), base = new Map<TaxRate, number>();
+  const eligible = items.some(item => !item.discountExcluded) ? items.filter(item => !item.discountExcluded) : items;
   for (const item of items) gross.set(rateOf(item), (gross.get(rateOf(item)) ?? 0) + item.price * item.quantity);
-  const total = [...gross.values()].reduce((a, b) => a + b, 0);
-  const groups = [...gross.entries()].map(([rate, amount]) => ({ rate, gross: amount, discount: total ? Math.floor(discount * amount / total) : 0 }));
+  for (const item of eligible) base.set(rateOf(item), (base.get(rateOf(item)) ?? 0) + item.price * item.quantity);
+  const total = [...base.values()].reduce((a, b) => a + b, 0);
+  const groups = [...gross.entries()].map(([rate, amount]) => ({ rate, gross: amount, base: base.get(rate) ?? 0, discount: total ? Math.floor(discount * (base.get(rate) ?? 0) / total) : 0 }));
   let rest = discount - groups.reduce((sum, g) => sum + g.discount, 0);
-  for (const group of [...groups].sort((a, b) => b.gross - a.gross || b.rate - a.rate)) { if (rest <= 0) break; group.discount++; rest--; }
-  return groups.sort((a, b) => a.rate - b.rate);
+  for (const group of [...groups].sort((a, b) => b.base - a.base || b.rate - a.rate)) { if (rest <= 0) break; if (group.base === 0) continue; group.discount++; rest--; }
+  return groups.sort((a, b) => a.rate - b.rate).map(({ rate, gross, discount }) => ({ rate, gross, discount }));
 }
 
 /** 税率ごとの対象額（税込・割引後）と、その中の消費税額（切り捨て）。 */

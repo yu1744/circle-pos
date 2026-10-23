@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COUPON_ALPHABET, couponCode, couponCodeFromQr, couponCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
+import { COUPON_ALPHABET, couponCode, couponCodeFromQr, couponCondition, couponDiscount, couponExpireAt, couponIssueSchema, couponLabel, couponState } from "../src/lib/coupons/domain";
 import { couponsXml } from "../src/lib/printer/epson";
 
 test("クーポンのコードは CPN-XXXX-XXXX-XXXX で、読み間違えやすい文字を使わない", () => {
@@ -49,4 +49,24 @@ test("最低購入金額は、指定しなければ条件なし（0）で、券�
   assert.equal(couponCondition({}), "", "条件を入れる前に発行したクーポン");
   const xml = couponsXml({ storeName: "", label: "¥100引き", note: "", validUntil: "2026-10-25", condition: couponCondition({ minSubtotal: 1000 }), codes: ["CPN-AAAA-BBBB-CCCC"] }, { columns: 48 });
   assert.match(xml, /¥1,000以上のお買い上げで使えます/);
+});
+
+test("クーポンの割引額：対象の品目の合計にかけ、率のクーポンは最大割引額までにする", () => {
+  assert.equal(couponDiscount(1000, { type: "percent", value: 10 }), 100);
+  assert.equal(couponDiscount(9999, { type: "percent", value: 10 }), 999, "1円未満切り捨て");
+  assert.equal(couponDiscount(10000, { type: "percent", value: 20, maxDiscount: 500 }), 500, "最大割引額で止める");
+  assert.equal(couponDiscount(2000, { type: "percent", value: 20, maxDiscount: 500 }), 400, "上限より小さいときはそのまま");
+  assert.equal(couponDiscount(10000, { type: "percent", value: 20, maxDiscount: 0 }), 2000, "0は上限なし");
+  assert.equal(couponDiscount(300, { type: "amount", value: 500 }), 300, "金額は対象の合計まで");
+  assert.equal(couponDiscount(0, { type: "amount", value: 500 }), 0, "対象の品目がなければ割り引かない");
+  assert.equal(couponLabel({ type: "percent", value: 20, maxDiscount: 1000 }), "20%引き（最大¥1,000）");
+  assert.equal(couponLabel({ type: "percent", value: 20, maxDiscount: 0 }), "20%引き");
+});
+
+test("最大割引額は率のクーポンだけに保存する（金額のクーポンでは0にする）", () => {
+  const base = { staffToken: "a".repeat(64), value: 20, count: 1, validUntil: "2026-10-25", note: "" };
+  assert.equal(couponIssueSchema.parse({ ...base, type: "percent", maxDiscount: 500 }).maxDiscount, 500);
+  assert.equal(couponIssueSchema.parse({ ...base, type: "amount", maxDiscount: 500 }).maxDiscount, 0);
+  assert.equal(couponIssueSchema.parse({ ...base, type: "percent" }).maxDiscount, 0, "指定しなければ上限なし");
+  assert.equal(couponIssueSchema.safeParse({ ...base, type: "percent", maxDiscount: -1 }).success, false);
 });

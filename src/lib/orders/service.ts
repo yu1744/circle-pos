@@ -146,9 +146,11 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
     const amount = discountAmount(subtotal, input);
     if (amount > 0 && !input.reason.trim()) throw new HttpError(400, "割引の理由を入力してください。");
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になる割引はできません。");
+    // 手入力の割引は注文全体にかける（クーポンで付けた対象外の印は外す）。
+    const items = order.items.map(({ discountExcluded: _, ...item }) => item);
     tx.update(ref, amount > 0
-      ? { subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount, couponCode: null }
-      : { subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal, couponCode: null });
+      ? { items, subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount, couponCode: null }
+      : { items, subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal, couponCode: null });
     releaseCoupon(tx, coupon, id);
     audit(tx, "order.discount", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { subtotal, discount: amount, total: subtotal - amount, reason: input.reason.trim() } });
     return { ok: true, totalAmount: subtotal - amount };

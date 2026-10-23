@@ -690,6 +690,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .modal-actions.single { grid-template-columns: 1fr; }
 
 /* 割引・領収書 */
+.coupon-excluded { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
 .receipt-panel { display: grid; gap: 14px; margin-top: 14px; }
