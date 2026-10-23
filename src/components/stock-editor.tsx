@@ -13,7 +13,7 @@ const QUICK = [-1, 1, 5, 10] as const;
  * 残数（在庫）の変更。入荷で足す・数え直して入れる・制限なしにする。
  * サーバーが今の残数に足し引きするので、同時に入った注文で減った分を上書きしない。変更は操作ログに残る。
  */
-export function StockEditor({ product, staffToken, enabled, onDone }: { product: Product; staffToken: string | null; enabled: boolean; onDone: (message: string) => void }) {
+export function StockEditor({ product, staffToken, allowed, enabled, onDone }: { product: Product; staffToken: string | null; allowed: boolean; enabled: boolean; onDone: (message: string) => void }) {
   const [add, setAdd] = useState(""); const [count, setCount] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const guard = useRef(false);
@@ -28,7 +28,7 @@ export function StockEditor({ product, staffToken, enabled, onDone }: { product:
     finally { guard.current = false; setBusy(false); }
   }
   const after = (stock: number | null) => stock === null ? "残数の制限なし" : `残り ${stock}`;
-  const disabled = !enabled || busy || !staffToken;
+  const disabled = !enabled || busy || !staffToken || !allowed;
   const addAmount = Number(add), setAmount = Number(count);
   return <div className="stock-editor">
     <div className="form-heading"><h2>{product.name}</h2></div>
@@ -48,7 +48,7 @@ export function StockEditor({ product, staffToken, enabled, onDone }: { product:
       <button type="submit" disabled={disabled || count === ""}>{limited ? "この数にする" : "残数を入れる"}</button>
     </form>
     {limited && <button type="button" className="text-button" disabled={disabled} onClick={() => void change({ mode: "unlimited" }, () => `「${product.name}」の残数の制限をなくしました。`)}>残数の制限をなくす</button>}
-    {!staffToken && <p className="button-reason">担当者を設定すると変えられます。</p>}
+    {!staffToken ? <p className="button-reason">担当者を設定すると変えられます。</p> : !allowed && <p className="button-reason">残数の変更は責任者だけができます。責任者のIDとパスに切り替えてください。</p>}
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;
 }

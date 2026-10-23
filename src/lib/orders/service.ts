@@ -5,6 +5,7 @@ import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireOpenSession } from "@/lib/register/service";
 import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
 import { enqueue, prepareTicket, requirePrinter } from "@/lib/printer/service";
@@ -77,7 +78,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       if (order.paymentStatus !== "paid" || order.paymentMethod !== "cash") throw new HttpError(409, "取り消せるのは現金で会計済みの注文だけです。Square決済の取消はSquare側で行ってください。");
       if (!details.reason?.trim()) throw new HttpError(400, "取消理由を入力してください。");
       const session = await requireOpenSession(tx, "返金はドロアの現金から行うため、レジ開け後に取り消してください。");
-      const staff = await requireStaff(tx, details.staffToken, { manager: true });
+      const staff = await requirePermission(tx, details.staffToken, "orderRefund");
       const now = Date.now();
       // 返品された商品は再販売しないため、残数は戻さない。
       tx.update(ref, { paymentStatus: "refunded", fulfillmentStatus: "cancelled", refundedAt: now, refundedBy: uid, refundReason: details.reason.trim(), refundSessionId: session.id, refundStaffName: staff.staffName, cancelledAt: now, cancelledBy: uid, cancelStaffName: staff.staffName, cancelReason: `会計取消：${details.reason.trim()}` });

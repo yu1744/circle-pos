@@ -7,6 +7,8 @@ import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 import { audit } from "@/lib/audit/service";
 import { randomBytes } from "node:crypto";
 import { enqueue, printerAvailable } from "@/lib/printer/service";
+import { managerRequired } from "@/lib/permissions/domain";
+import { readPermissions } from "@/lib/permissions/settings";
 
 /**
  * staff        … 名前・ID・有効/無効。cashierが読める。
@@ -35,9 +37,20 @@ export async function requireStaff(tx: Transaction, staffToken: unknown, options
 }
 
 /**
- * 担当者の登録・変更は責任者だけができる。ただし責任者がまだ1人もいないときは、最初の登録として誰でもでき、その人を責任者にする。
+ * 担当者の管理（登録・変更・削除・カード発行）に責任者が要るか。
+ * 責任者にかかわるもの（責任者の登録・変更・削除、責任者の印を付ける・外す）は、権限の設定にかかわらずいつも責任者だけ
+ * （担当者が自分や他人を責任者にできると、ほかの決まりがすべて意味をなくすため）。それ以外は権限タブの「担当者の登録・変更・削除」に従う。
+ * トランザクションの読み取りなので、書き込みより前に呼ぶ。
+ */
+async function managerNeeded(tx: Transaction, touchesManager: boolean) {
+  return touchesManager || managerRequired(await readPermissions(tx), "staffManage");
+}
+
+/**
+ * 担当者の登録・変更は責任者だけができる（責任者でない担当者のことは、権限タブで担当者にも開ける）。
+ * ただし責任者がまだ1人もいないときは、最初の登録として誰でもでき、その人を責任者にする。
  * 最後の有効な責任者を無効にしたり責任者から外したりはできない（誰も担当者を管理できなくなるため）。
- * パスは、責任者以外は本人だけが今のパスを確かめて変えられる（changeOwnPin）。責任者はここで誰のパスでも上書きできる。
+ * パスは、責任者以外は本人だけが今のパスを確かめて変えられる（changeOwnPin）。責任者（開けたときは担当者も、責任者でない人のパスだけ）はここで上書きできる。
  */
 export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown) {
   staffIdSchema.parse(staffId);
@@ -45,17 +58,17 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
   const { db, staff, secret, code } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
+    const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
     let actor: { staffId: string; staffName: string } | null = null;
     if (managers.empty) {
       // 責任者がいない間に無効化すると、誰も担当者を管理できなくなる。黙って有効のままにせず理由を返す。
       if (!data.active) throw new HttpError(409, "責任者がまだいないため無効にできません。先にこの担当者か別の担当者を責任者にしてください。");
       data.manager = true;
     } else {
-      actor = await requireStaff(tx, staffToken, { manager: true });
+      actor = await requireStaff(tx, staffToken, { manager: await managerNeeded(tx, Boolean(data.manager || doc.get("manager"))) });
       // 自分を無効にすると、その場で操作できなくなる。ほかの責任者に頼んでもらう。
       if (actor.staffId === staffId && !data.active) throw new HttpError(409, "自分自身は無効にできません。ほかの責任者に操作してもらってください。");
     }
-    const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
     const lastManager = managers.size === 1 && managers.docs[0].id === staffId;
     if (lastManager && (!data.manager || !data.active)) throw new HttpError(409, "最後の責任者は外せません。先にほかの担当者を責任者にしてください。");
     if (codeDoc.exists && codeDoc.get("staffId") !== staffId) throw new HttpError(409, `ID「${data.code}」はほかの担当者が使っています。`);
@@ -115,12 +128,12 @@ export async function deleteStaff(staffId: string, staffToken: unknown, uid: str
   const { db, staff, secret, code, badge } = refs();
   return db.runTransaction(async tx => {
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
+    const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
     let actor: { staffId: string; staffName: string } | null = null;
     if (!managers.empty) {
-      actor = await requireStaff(tx, staffToken, { manager: true });
+      actor = await requireStaff(tx, staffToken, { manager: await managerNeeded(tx, doc.get("manager") === true) });
       if (actor.staffId === staffId) throw new HttpError(409, "自分自身は削除できません。ほかの責任者に操作してもらってください。");
     }
-    const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
     if (!doc.exists) return { ok: true };
     if (managers.size === 1 && managers.docs[0].id === staffId) throw new HttpError(409, "最後の責任者は削除できません。先にほかの担当者を責任者にしてください。");
     if (doc.get("code")) tx.delete(code(doc.get("code")));
@@ -186,15 +199,15 @@ export async function signInStaff(uid: string, input: unknown) {
 }
 
 /**
- * 担当者カード（QR）を発行・再発行する（責任者のみ）。合言葉を新しく作り、前のカードは使えなくする。
+ * 担当者カード（QR）を発行・再発行する（責任者のみ。責任者でない担当者のカードは、権限タブで担当者にも開ける）。合言葉を新しく作り、前のカードは使えなくする。
  * カードは同じトランザクションでレシートプリンタに印刷予約する。合言葉は画面にも保存にも残さないので、プリンタが使えないときは発行しない。
  */
 export async function issueStaffBadge(staffId: string, uid: string, staffToken: unknown) {
   staffIdSchema.parse(staffId);
   const { db, staff, secret, badge } = refs();
   return db.runTransaction(async tx => {
-    const actor = await requireStaff(tx, staffToken, { manager: true });
     const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
+    const actor = await requireStaff(tx, staffToken, { manager: await managerNeeded(tx, doc.get("manager") === true) });
     if (!doc.exists) throw new HttpError(404, "担当者が見つかりません。");
     if (!doc.get("active")) throw new HttpError(409, "無効になっている担当者のカードは発行できません。先に有効に戻してください。");
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、担当者カードを発行できません。機器設定でプリンタがオンで「接続中」になっているか確かめてください。");

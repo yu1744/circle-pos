@@ -3,6 +3,7 @@ import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
 import { requireStaff } from "@/lib/staff/service";
+import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable } from "@/lib/printer/service";
 import { checkRows, checkSchema, summarizeSession, closeBlockMessage, closeBlockers, closeReceiptRows, closeSchema, countCash, squareCheck, emptySession, expectedCash, movementSchema, openSchema, settle } from "./domain";
@@ -60,7 +61,7 @@ export async function recordMovement(uid: string, input: unknown) {
     const { sessionRef, replay } = await current(tx, requestId);
     if (replay) return { ok: true };
     if (!sessionRef) throw new HttpError(409, "レジ開け後に入出金できます。");
-    const staff = await requireStaff(tx, staffToken, { manager: true });
+    const staff = await requirePermission(tx, staffToken, "registerMovement");
     tx.update(sessionRef, { [type === "pay-in" ? "payIn" : "payOut"]: FieldValue.increment(amount) });
     tx.create(sessionRef.collection("events").doc(requestId), { type, amount, reason, createdAt: Date.now(), createdBy: uid, ...staff });
     audit(tx, type === "pay-in" ? "register.pay-in" : "register.pay-out", { uid, ...staff, target: { type: "register", id: sessionRef.id }, details: { amount, reason } });
@@ -100,7 +101,7 @@ export async function closeRegister(uid: string, input: unknown) {
     const pending = await tx.get(db.collection("orders").where("fulfillmentStatus", "==", "pending"));
     const blockers = closeBlockers(pending.docs.map(doc => doc.data() as Order));
     if (blockers.total) throw new HttpError(409, closeBlockMessage(blockers));
-    const staff = await requireStaff(tx, staffToken, { manager: true });
+    const staff = await requirePermission(tx, staffToken, "registerClose");
     const print = await printerAvailable(tx);
     // 売上の内訳（精算レポートの売上の項目）。この営業で会計した注文と、この営業で取り消した注文から作る。
     const [paid, refunded] = await Promise.all([

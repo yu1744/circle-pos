@@ -24,7 +24,7 @@ const toSettings = (d: Draft): unknown => ({
  * 購入時のクーポン発券の設定。条件（合計金額・対象の商品と個数）を満たした注文に、番号札に続けてクーポンを印刷する。
  * 上限枚数に達したら発券しない（セルフ注文の商品カードの案内も消える）。保存は責任者だけで、操作ログに残る。
  */
-export function CampaignPanel({ staffToken, isManager, online }: { staffToken: string | null; isManager: boolean; online: boolean }) {
+export function CampaignPanel({ staffToken, allowed, online }: { staffToken: string | null; allowed: boolean; online: boolean }) {
   const campaign = useCouponCampaign();
   const products = useLive("products");
   const [draft, setDraft] = useState<Draft>(() => toDraft(campaign));
@@ -36,8 +36,8 @@ export function CampaignPanel({ staffToken, isManager, online }: { staffToken: s
   const set = (patch: Partial<Draft>) => { setDraft({ ...draft, ...patch }); setDirty(true); setMessage(""); };
   const parsed = campaignSettingsSchema.safeParse(toSettings(draft));
   const problem = parsed.success ? "" : parsed.error.issues[0]?.message ?? "入力を確かめてください。";
-  const canEdit = online && !!staffToken && isManager;
-  const reason = !staffToken ? "担当者を設定すると変えられます。" : !isManager ? "購入時の発券の設定は責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
+  const canEdit = online && !!staffToken && allowed;
+  const reason = !staffToken ? "担当者を設定すると変えられます。" : !allowed ? "購入時の発券の設定は責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
   const remaining = campaignRemaining(campaign);
   async function save() {
     if (guard.current || !parsed.success || !staffToken) return;

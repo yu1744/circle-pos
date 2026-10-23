@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useLive, useOnline } from "@/hooks/use-live";
-import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePermissions } from "@/hooks/use-permissions";
 import { productSchema, salePriceOf, soldOut } from "@/lib/products/domain";
 import { DEFAULT_TAX_RATE } from "@/lib/orders/tax";
 import type { Product } from "@/types/order";
@@ -27,7 +27,9 @@ const blank = (): Product => ({ id: crypto.randomUUID(), name: "", price: 400, c
 const stockLabel = (p: Product) => typeof p.stock === "number" ? `残り ${p.stock}` : "残数制限なし";
 export function MenuManager() {
   const live = useLive("products");
-  const { staff } = useCurrentStaff();
+  // 商品の編集と残数の変更は、権限タブの設定に合わせて押せるかを決める（守りはサーバー）。
+  const { staff, can } = usePermissions();
+  const canEdit = can("menuEdit");
   const online = useOnline();
   const [selected, setSelected] = useState<Product | null>(null);
   // 編集画面を開いた回数。フォームはこれで作り直す（画像の保存で版が進んでも、書きかけの入力を消さないため revision では作り直さない）。
@@ -69,7 +71,7 @@ export function MenuManager() {
       {products.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
       {!live.loading && !live.data.length && <p className="empty">「商品を追加」からメニューを登録してください。</p>}
     </section><section className="management-panel">
-      {mode === "stock" ? (saved ? <StockEditor key={saved.id} product={saved} staffToken={staff?.token ?? null} enabled={live.fresh && online} onDone={setMessage}/> : <p className="empty">残数を変える商品を選択してください。</p>)
+      {mode === "stock" ? (saved ? <StockEditor key={saved.id} product={saved} staffToken={staff?.token ?? null} allowed={can("menuStock")} enabled={live.fresh && online} onDone={setMessage}/> : <p className="empty">残数を変える商品を選択してください。</p>)
       : !selected ? <p className="empty">編集する商品を選択してください。</p> : <form key={selected.id + ":" + opened} className="management-form" onSubmit={async e => {
         e.preventDefault(); if (guard.current) return;
         const form = new FormData(e.currentTarget);
@@ -84,7 +86,7 @@ export function MenuManager() {
         catch (e) { setError((e as Error).message); }
         finally { guard.current = false; setBusy(false); }
       }}>
-        <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}</h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !staff} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
+        <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}</h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !canEdit} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
         <fieldset disabled={busy}>
           <label>商品名<input name="name" defaultValue={selected.name} required maxLength={100}/></label>
           <NumericField name="price" label="税込価格（円）" defaultValue={selected.price}/>
@@ -97,10 +99,11 @@ export function MenuManager() {
           <label>販売状態<select name="availability" defaultValue={selected.isHidden ? "hidden" : selected.isAvailable ? "available" : "soldout"}><option value="available">販売中</option><option value="soldout">売り切れ（注文画面に表示）</option><option value="hidden">販売停止（注文画面から非表示）</option></select></label>
           <label className="checkbox"><input type="checkbox" name="couponExcluded" defaultChecked={!!selected.couponExcluded}/>クーポンの対象外（クーポンを使っても、この商品の分は割り引かない）</label>
         </fieldset>
-        <ProductImage productId={selected.id} imageUrl={selected.imageUrl ?? ""} revision={selected.revision ?? 0} saved={!!saved} staffToken={staff?.token ?? null} enabled={live.fresh && online && !busy}
+        <ProductImage productId={selected.id} imageUrl={selected.imageUrl ?? ""} revision={selected.revision ?? 0} saved={!!saved} staffToken={staff?.token ?? null} enabled={live.fresh && online && !busy && canEdit}
           onChanged={value => setSelected(current => current?.id === selected.id ? { ...current, ...value } : current)}/>
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="submit" disabled={busy || !live.fresh || !online || !staff}>{busy ? "保存しています…" : "商品を保存"}</button>
+        {staff && !canEdit && <p className="button-reason">商品の編集は責任者だけができます。責任者のIDとパスに切り替えてください。</p>}
+        <button type="submit" disabled={busy || !live.fresh || !online || !canEdit}>{busy ? "保存しています…" : "商品を保存"}</button>
       </form>}
     </section></div>
   </div>{keypad && <aside className="keypad-dock"><Keypad><MenuInfo products={live.data}/></Keypad></aside>}</div></>;

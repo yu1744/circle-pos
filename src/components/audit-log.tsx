@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePermissions } from "@/hooks/use-permissions";
 import { useOnline } from "@/hooks/use-live";
 import { usePaging } from "@/hooks/use-paging";
 import { AUDIT_ACTIONS, AUDIT_GROUPS, type AuditEntry } from "@/lib/audit/domain";
@@ -35,9 +35,9 @@ function format(key: string, value: string | number | boolean | null) {
 }
 const describe = (entry: AuditEntry) => Object.entries(entry.details ?? {}).map(([key, value]) => `${DETAIL_LABELS[key] ?? key}：${format(key, value)}`).join("　");
 
-/** 操作ログ。責任者だけが見られる（サーバーで確認する）。 */
+/** 操作ログ。既定では責任者だけが見られる（権限タブで切り替えられる。サーバーで確認する）。 */
 export function AuditLog() {
-  const { staff, isManager } = useCurrentStaff();
+  const { staff, can, managerOnly } = usePermissions();
   const online = useOnline();
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [group, setGroup] = useState("");
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
@@ -56,7 +56,7 @@ export function AuditLog() {
   }
   return <>
     <CashierNav/>
-    {!isManager ? <p className="alert" role="status">操作ログは責任者だけが見られます。画面上部で責任者のIDとパスに切り替えてください。</p> : <>
+    {!can("auditView") ? <p className="alert" role="status">{managerOnly("auditView") ? "操作ログは責任者だけが見られます。画面上部で責任者のIDとパスに切り替えてください。" : "担当者を設定すると操作ログを見られます。画面上部の「IDとパスを入力」から設定してください。"}</p> : <>
       <form className="management-panel audit-filter" onSubmit={e => { e.preventDefault(); void load(); }}>
         <label>開始日<input type="date" required value={from} disabled={busy} onChange={e => setFrom(e.target.value)}/></label>
         <label>終了日<input type="date" required value={to} min={from} disabled={busy} onChange={e => setTo(e.target.value)}/></label>

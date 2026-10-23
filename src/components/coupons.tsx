@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Ticket } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
-import { useCurrentStaff } from "@/hooks/use-staff";
+import { usePermissions } from "@/hooks/use-permissions";
 import { usePaging } from "@/hooks/use-paging";
 import { businessDate } from "@/lib/orders/domain";
 import { COUPON_MAX_COUNT, COUPON_RETENTION_DAYS, couponCondition, couponLabel, couponState, type Coupon } from "@/lib/coupons/domain";
@@ -25,11 +25,11 @@ const time = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/
 
 /**
  * クーポンの発行と一覧。左に一覧（未使用・使用済み・期限切れで分ける）、右に発行の入力。
- * 発行は責任者だけ。レシートプリンタが使えれば、発行と同時に QR 付きの券を1枚ずつ切って印刷する。
+ * 発行は既定では責任者だけ（権限タブで切り替えられる）。レシートプリンタが使えれば、発行と同時に QR 付きの券を1枚ずつ切って印刷する。
  */
 export function CouponManager() {
   const online = useOnline();
-  const { staff, isManager } = useCurrentStaff();
+  const { staff, can } = usePermissions();
   const keypad = useKeypadEnabled();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +63,7 @@ export function CouponManager() {
       {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
       {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
       <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
-      {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} isManager={isManager} online={online}/> : <div className="management-layout">
+      {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} allowed={can("couponCampaign")} online={online}/> : <div className="management-layout">
         <section className="management-panel">
           <div className="section-title"><h2>発行したクーポン</h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
           <div className="list-filter coupon-filter" role="radiogroup" aria-label="クーポンの絞り込み">{FILTERS.map(f => <button type="button" key={f.key} role="radio" aria-checked={filter === f.key} className={filter === f.key ? "" : "secondary"} onClick={() => setFilter(f.key)}>{f.label}<b>{counts[f.key]}</b></button>)}</div>
@@ -75,13 +75,13 @@ export function CouponManager() {
           {!loading && !shown.length && <p className="empty">{filter === "active" ? "未使用のクーポンはありません。右の「クーポンを発行」から作れます。" : "該当するクーポンはありません。"}</p>}
           {shown.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
         </section>
-        <IssueForm online={online} ready={!!staff} isManager={isManager} printer={printer} staffToken={staff?.token ?? null} onIssued={load}/>
+        <IssueForm online={online} ready={!!staff} allowed={can("couponIssue")} printer={printer} staffToken={staff?.token ?? null} onIssued={load}/>
       </div>}
     </div>{keypad && <aside className="keypad-dock"><Keypad><CouponInfo counts={counts}/></Keypad></aside>}</div>
   </>;
 }
 
-function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: { online: boolean; ready: boolean; isManager: boolean; printer: boolean; staffToken: string | null; onIssued: () => void }) {
+function IssueForm({ online, ready, allowed, printer, staffToken, onIssued }: { online: boolean; ready: boolean; allowed: boolean; printer: boolean; staffToken: string | null; onIssued: () => void }) {
   const [type, setType] = useState<"amount" | "percent">("amount");
   const [value, setValue] = useState("");
   const [count, setCount] = useState("10");
@@ -123,8 +123,8 @@ function IssueForm({ online, ready, isManager, printer, staffToken, onIssued }: 
     {error && <p className="alert" role="alert">{error}</p>}
     {result !== null && <p className="success-message" role="status">{result}枚を発行しました。レシートプリンタで印刷しています。</p>}
     {!printer && <p className="button-reason">レシートプリンタが使えないため発行できません（券を印刷できないまま発行しないため）。機器設定でプリンタがオンで「接続中」か確かめてください。</p>}
-    {!ready ? <p className="button-reason">担当者を設定すると発行できます。</p> : !isManager && <p className="button-reason">クーポンの発行は責任者だけができます。責任者のIDとパスに切り替えてください。</p>}
-    <button type="submit" disabled={!online || busy || !valid || !ready || !isManager || !printer}>{busy ? "発行しています…" : label ? `${label}を${sheets || 0}枚発行して印刷` : "クーポンを発行して印刷"}</button>
+    {!ready ? <p className="button-reason">担当者を設定すると発行できます。</p> : !allowed && <p className="button-reason">クーポンの発行は責任者だけができます。責任者のIDとパスに切り替えてください。</p>}
+    <button type="submit" disabled={!online || busy || !valid || !ready || !allowed || !printer}>{busy ? "発行しています…" : label ? `${label}を${sheets || 0}枚発行して印刷` : "クーポンを発行して印刷"}</button>
     <ConfirmDialog open={confirming} title={`${label} × ${sheets}枚を発行しますか？`} confirmLabel="発行する" busy={busy} compact onCancel={() => setConfirming(false)} onConfirm={() => void issue()}>
       <p>有効期限 {validUntil.replace(/-/g, "/")} まで{note && `（${note}）`}。1枚ごとに1回だけ使えます。</p>
       {Number(minimum) > 0 && <p>{couponCondition({ minSubtotal: Number(minimum) })}（割引前の合計で判定）。</p>}
