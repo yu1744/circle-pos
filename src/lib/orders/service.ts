@@ -8,6 +8,7 @@ import { requireStaff } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
 import { enqueue, prepareTicket, requirePrinter } from "@/lib/printer/service";
+import { prepareCampaignCoupon } from "@/lib/coupons/campaign-service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
@@ -30,6 +31,8 @@ export async function createOrder(uid: string, input: unknown) {
     const productDocs = await tx.getAll(...cart.items.map(i => db.collection("products").doc(i.productId)));
     // 番号札を印刷するときは、待ち時間の目安を出すための読み取りをここ（書き込みより前）で済ませる。
     const printTicket = await prepareTicket(tx);
+    // 購入時のクーポン発券（条件を満たし、番号札を印刷するときだけ、番号札に続けて印刷する）。
+    const campaign = await prepareCampaignCoupon(tx);
     let items;
     try { items = priceCart(cart.items, productDocs.map(d => ({ ...d.data(), id: d.id }) as Product)); }
     catch (e) { throw new HttpError(409, (e as Error).message); }
@@ -47,11 +50,12 @@ export async function createOrder(uid: string, input: unknown) {
       const stock = doc.get("stock");
       if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items[index].quantity });
     });
-    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid });
+    const coupon = printTicket.print ? campaign.issue({ id, callNumber: order.callNumber, items: cart.items, total: order.totalAmount, uid }) : null;
+    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid, ...(coupon ? { campaignCoupon: coupon.code } : {}) });
     const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items) }, id) ?? null;
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
-    return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem };
+    return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupon ? { coupon: coupon.label } : {}) };
   });
 }
 

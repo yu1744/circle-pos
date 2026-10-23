@@ -266,19 +266,8 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .monitor-description { color: var(--muted); font-size: clamp(16px, 1.7vw, 25px); }
 .monitor-description strong { color: var(--ink); }
 .monitor-controls { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
-/* ページ案内は常に同じ高さを確保し、ページ数の増減で番号の収容枚数が変わらないようにする。 */
-.monitor-page-banner { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; height: 96px; padding: 10px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 8px; background: #e7ebef; color: var(--ink); }
-.monitor-page-banner.has-pages { background: #fff2c2; border-color: #d6b95e; color: #39321c; }
-.monitor-paging { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.monitor-paging strong { font-size: clamp(30px, 3vw, 48px); line-height: 1.1; }
-.monitor-paging strong > span { font-size: .5em; }
-.monitor-paging small { font-size: clamp(14px, 1.35vw, 20px); font-weight: 600; }
-.monitor-page-guidance { font-size: clamp(14px, 1.4vw, 21px); font-weight: 600; line-height: 1.4; }
-@media (max-width: 700px) {
-  .monitor-page-banner { height: 76px; padding: 8px 10px; margin-bottom: 8px; gap: 8px; }
-  .monitor-paging strong { font-size: 30px; }
-  .monitor-paging small, .monitor-page-guidance { font-size: 13px; }
-}
+.monitor-paging { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monitor-paging small { font-size: 11px; }
 .speech-toggle { min-height: 44px; padding: 8px 14px; gap: 8px; font-size: 13px; font-weight: 600; background: white; color: var(--ink); border-color: #aeb8c3; }
 .speech-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 /* 左「調理中」／右「お呼び出し中」の2分割。番号は左から右へ移る。 */
@@ -761,6 +750,18 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 
 /* 割引・領収書 */
 .coupon-excluded { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+/* 購入時のクーポン発券：セルフ注文の商品カードの案内、注文完了の画面の知らせ、クーポンのタブの設定 */
+.campaign-badge { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: #fdf1d6; color: #7a4d00; font-size: 12px; font-weight: 700; }
+.campaign-notice { display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 8px auto 0; padding: 14px 18px; border: 2px solid var(--ticket); border-radius: 12px; background: var(--ticket-soft); color: var(--ink); text-align: left; font-size: 16px; }
+.campaign-notice svg { flex-shrink: 0; color: #a86d00; }
+.coupon-view { max-width: 420px; margin-bottom: 12px; }
+.campaign-panel { max-width: 960px; }
+.campaign-status { display: grid; gap: 2px; padding: 10px 14px; background: var(--paper); border-left: 4px solid var(--accent); font-size: 13px; }
+.campaign-fields { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+.campaign-fields h3 { margin: 6px 0 0; font-size: 15px; }
+.campaign-products { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); }
+.campaign-product-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 12px; }
+.campaign-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .discount-line { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .receipt-button { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
 /* Square アプリで直接決済したときの手動の確定。ふだんは畳んでおく。 */

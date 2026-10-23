@@ -13,6 +13,7 @@ import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { printerState } from "@/lib/printer/epson";
+import { CampaignPanel } from "./coupon-campaign";
 
 const ROW_HEIGHT = 72;
 const FILTERS = [
@@ -33,6 +34,8 @@ export function CouponManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("active");
+  // 「発行したクーポン」（手で発行した券の一覧と発行）と「購入時の発券」（注文に自動で付ける券の設定）を切り替える。
+  const [view, setView] = useState<"coupons" | "campaign">("coupons");
   const load = useCallback(async () => {
     try { setCoupons((await post<{ coupons: Coupon[] }>("/api/coupons", { action: "list" })).coupons); setError(""); }
     catch (e) { setError((e as Error).message); }
@@ -58,7 +61,8 @@ export function CouponManager() {
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
       {error && <p className="alert" role="alert">{error}</p>}
       {message && <p className="success-message" role="status">{message}</p>}
-      <div className="management-layout">
+      <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
+      {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} isManager={isManager} online={online}/> : <div className="management-layout">
         <section className="management-panel">
           <div className="section-title"><h2>発行したクーポン</h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
           <div className="list-filter coupon-filter" role="radiogroup" aria-label="クーポンの絞り込み">{FILTERS.map(f => <button type="button" key={f.key} role="radio" aria-checked={filter === f.key} className={filter === f.key ? "" : "secondary"} onClick={() => setFilter(f.key)}>{f.label}<b>{counts[f.key]}</b></button>)}</div>
@@ -71,7 +75,7 @@ export function CouponManager() {
           {shown.length > 0 && <Pager page={paging.page} pageCount={paging.pageCount} onPrev={paging.prev} onNext={paging.next}/>}
         </section>
         <IssueForm online={online} ready={!!staff} isManager={isManager} printer={printer} staffToken={staff?.token ?? null} onIssued={load}/>
-      </div>
+      </div>}
     </div>{keypad && <aside className="keypad-dock"><Keypad><CouponInfo counts={counts}/></Keypad></aside>}</div>
   </>;
 }

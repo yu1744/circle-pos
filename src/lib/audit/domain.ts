@@ -42,6 +42,8 @@ export const AUDIT_ACTIONS = {
   "coupon.issue": "クーポンの発行",
   "coupon.apply": "クーポンの使用",
   "coupon.reprint": "クーポンの再印刷",
+  "coupon.campaign": "購入時のクーポン発券の設定",
+  "coupon.campaign-issue": "購入時のクーポン発券",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export const AUDIT_GROUPS: { label: string; prefix: string }[] = [

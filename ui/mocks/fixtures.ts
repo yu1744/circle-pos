@@ -14,6 +14,8 @@ export type Fixtures = {
   devices?: { printer?: boolean; qrReader?: boolean };
   /** 店舗の情報（settings/store）。 */
   store?: Partial<import("../../src/lib/store/domain").StoreSettings>;
+  /** 購入時のクーポン発券の設定（settings/couponCampaign）。 */
+  campaign?: Partial<import("../../src/lib/coupons/campaign").CouponCampaign>;
   /** 店舗ロゴ（settings/storeLogo）。 */
   storeLogo?: { raster: { width: number; height: number; data: string }; preview: string } | null;
   /** スマホの決済待機画面へ送った Square 決済の依頼。 */
