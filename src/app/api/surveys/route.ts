@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       return db.runTransaction(async tx => {
         await requireStaff(tx, staffToken, { manager: true });
         const snapshot = await tx.get(db.collection("surveyResponses").orderBy("createdAt", "desc").limit(100));
-        return { responses: snapshot.docs.map(doc => ({ id: doc.id, ...(doc.get("department") ? { department: doc.get("department") } : {}), rating: doc.get("rating"), returnVisit: doc.get("returnVisit"), comment: doc.get("comment"), createdAt: doc.get("createdAt"), ...(doc.get("callNumber") ? { callNumber: doc.get("callNumber") } : {}) })) };
+        return { responses: snapshot.docs.map(doc => ({ id: doc.id, ...(doc.get("department") ? { department: doc.get("department") } : {}), rating: doc.get("rating"), reasons: doc.get("reasons") ?? [], reasonOther: doc.get("reasonOther") ?? "", returnVisit: doc.get("returnVisit"), comment: doc.get("comment"), createdAt: doc.get("createdAt"), ...(doc.get("callNumber") ? { callNumber: doc.get("callNumber") } : {}) })) };
       });
     }
     const data = surveySchema.parse(input);
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       if (existing.exists) return { ok: true, alreadySubmitted: true };
       const order = orderId ? await tx.get(db.collection("orders").doc(orderId)) : null;
       if (orderId && !order?.exists) throw new HttpError(404, "この番号札の注文が見つかりません。");
-      tx.create(ref, { department: data.department, rating: data.rating, returnVisit: data.returnVisit, comment: data.comment, createdAt: Date.now(), ...(order ? { orderId, callNumber: order.get("callNumber") } : {}) });
+      tx.create(ref, { department: data.department, rating: data.rating, reasons: data.reasons, reasonOther: data.reasonOther, returnVisit: data.returnVisit, comment: data.comment, createdAt: Date.now(), ...(order ? { orderId, callNumber: order.get("callNumber") } : {}) });
       return { ok: true };
     });
   });

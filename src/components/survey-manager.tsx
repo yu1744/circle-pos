@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useCurrentStaff } from "@/hooks/use-staff";
-import { DEPARTMENTS, VISIT_LABELS, type SurveyResponse } from "@/lib/surveys/domain";
+import { DEPARTMENTS, REASONS, VISIT_LABELS, type SurveyResponse } from "@/lib/surveys/domain";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { Toast } from "./toast";
@@ -25,6 +25,7 @@ export function SurveyManager() {
     {!responses.length && !busy && <p className="empty">まだ回答はありません。</p>}
     <div className="survey-response-list">{responses.map(response => <article key={response.id}>
       <h3>{response.department ? `${DEPARTMENTS[response.department]}・` : ""}{response.rating} / 5 ・{VISIT_LABELS[response.returnVisit]}</h3><p className="fine-print">{new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(response.createdAt)}{response.callNumber ? ` ・${response.callNumber}` : ""}</p>
+      {!!response.reasons?.length && <p>理由：{response.reasons.map(reason => reason === "other" ? `その他（${response.reasonOther ?? ""}）` : REASONS[reason]).join("、")}</p>}
       {response.comment && <p className="survey-comment">{response.comment}</p>}
     </article>)}</div>
   </section>}
