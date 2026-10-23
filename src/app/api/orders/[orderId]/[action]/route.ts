@@ -6,6 +6,7 @@ import { applyDiscount, issueReceipt, issueSaleReceipt, reprintTicket, transitio
 import { reconcileSquare, startSquare } from "@/lib/square/service";
 import { applyCoupon } from "@/lib/coupons/service";
 import { completeSquareManually } from "@/lib/square/manual";
+import { editOrder } from "@/lib/orders/edit-service";
 export const runtime = "nodejs";
 export async function POST(request: Request, context: { params: Promise<{ orderId: string; action: string }> }) {
   return api(async () => {
@@ -36,6 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       const data = z.object({ platform: z.enum(["ios", "android"]), staffToken: staffTokenSchema }).parse(await body(request));
       return startSquare(orderId, data.platform, user.uid, data.staffToken);
     }
+    if (action === "edit") return editOrder(orderId, user.uid, await body(request));
     if (action === "square-manual") return completeSquareManually(orderId, user.uid, await body(request));
     if (action === "square-reconcile") {
       const data = z.object({ transactionId: z.string().regex(/^[a-zA-Z0-9_-]{1,192}$/).optional(), confirmNoCharge: z.boolean().optional(), staffToken: staffTokenSchema.optional() }).parse(await body(request));
