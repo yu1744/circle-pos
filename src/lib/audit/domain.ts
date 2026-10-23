@@ -10,6 +10,7 @@ export const AUDIT_ACTIONS = {
   "payment.square-relay": "Square決済をスマホへ送る",
   "payment.square-complete": "Square決済を確定",
   "payment.square-no-charge": "Square決済なしで未会計に戻す",
+  "payment.square-manual": "Square決済を手動で確定（アプリで直接決済）",
   "order.discount": "割引",
   "order.refund": "会計取消（現金返金）",
   "order.cancel": "注文キャンセル",
