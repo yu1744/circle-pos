@@ -28,13 +28,20 @@ test("切り替えの入力は合言葉を大文字にそろえ、担当者カ�
   assert.equal(staffBadgeSignInSchema.safeParse({ badge, staffId: "x" }).success, false);
 });
 
-test("担当者カードの印刷：名前とID、QR に合言葉を入れ、合言葉は字では出さない。再発行は帯で分かる", () => {
+test("担当者カードの印刷：山折りの名札。表に店名と名前、裏に180度回した QR。合言葉と ID は字では出さない", () => {
   const data = { storeName: "模擬店", name: "山田", code: "0001", badge, issuedAt: Date.parse("2026-10-22T10:00:00+09:00"), reissue: false };
   const xml = staffBadgeXml(data, { columns: 48 });
   assert.match(xml, /担当者カード/);
-  assert.match(xml, /山田&#10;/);
-  assert.match(xml, /ID 0001&#10;/);
-  assert.ok(xml.includes(`<symbol type="qrcode_model_2" level="level_m" width="6">${badge}</symbol>`));
+  assert.match(xml, />模擬店</);
+  assert.match(xml, /width="3" height="3" em="true">山田</, "名前は大きく");
+  assert.ok(!xml.includes("0001"), "名札として人に見えるので ID は出さない");
+  // 表は普通の向き、裏は180度回す（山折りにして裏返したとき、上下が正しく読める）。QR は裏の面にある。
+  const [front, back] = xml.split("</page>");
+  assert.match(front, /<direction dir="left_to_right"\/>/);
+  assert.match(back, /<direction dir="right_to_left"\/>/);
+  assert.ok(front.includes("山田") && !front.includes("<symbol"));
+  assert.ok(back.includes(`<symbol type="qrcode_model_2" level="level_m" width="6">${badge}</symbol>`));
+  assert.match(staffBadgeXml({ ...data, name: "とても長い名前の担当者さん" }), /width="1" height="1" em="true">とても長い名前の担当者さん</, "幅に収まらない名前は小さくする");
   assert.equal(xml.split(badge).length - 1, 1, "合言葉は QR の中だけ");
   assert.match(staffBadgeXml({ ...data, reissue: true }), /担当者カード（再発行）/);
   const job = { kind: "staffBadge" as const, data };

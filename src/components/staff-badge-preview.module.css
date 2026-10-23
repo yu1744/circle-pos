@@ -1,0 +1,12 @@
+/* 担当者カード（名札）の見本：表と裏を、印刷する1面の形（約72mm×55mm）で横に並べる。 */
+.preview { display: grid; gap: 8px; margin: 0; }
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+.panel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 576 / 440; padding: 12px; border: 2px solid var(--ink); background: white; color: var(--ink); text-align: center; }
+.panel small { color: var(--muted); font-size: 10px; line-height: 1.4; }
+.side { position: absolute; top: 4px; left: 6px; color: var(--muted); font-size: 10px; }
+.store { padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.role { color: var(--muted); font-size: 11px; letter-spacing: .1em; }
+.name { max-width: 100%; overflow-wrap: anywhere; font-size: 26px; line-height: 1.2; }
+.qr { width: 42%; height: auto; color: var(--ink); }
+.preview figcaption { color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) { .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .name { font-size: 20px; } }

@@ -866,6 +866,15 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .staff-row-info .manager-badge, .staff-row-info .inactive-badge { margin-left: 0; }
 .staff-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .staff-row-actions button { min-height: 44px; padding: 8px 12px; }
+/*
+ * 一覧はページ送りのため行の高さが決まっている（staff.tsx の STAFF_ROW_HEIGHT）。ボタンが5つになり、iPad の幅では折り返して
+ * 下の行と重なっていたので、一覧の幅が狭いときはボタンを小さくして1行に収める（それでも収まらなければ横に送る）。
+ */
+.staff-list { container-type: inline-size; }
+@container (max-width: 460px) {
+  .staff-row-actions { flex-wrap: nowrap; gap: 5px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .staff-row-actions button { flex-shrink: 0; min-height: 40px; padding: 6px 7px; font-size: 12px; }
+}
 .staff-row.inactive .staff-row-info b { color: var(--muted); text-decoration: line-through; }
 .staff-row-note { width: 100%; margin: 0; font-size: 12px; }
 .management-form .checkbox, .modal-body .checkbox { margin: 0; }
@@ -976,13 +985,14 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .page-body.fill .management-layout > .management-panel > * { flex-shrink: 0; }
 .page-body.fill .management-products.paged { flex: 1; height: auto; min-height: 0; }
 .page-body.fill .management-layout > .management-panel > .staff-list { flex: 1; min-height: 0; overflow: hidden; }
-.page-body.fill .management-layout > form.management-panel { overflow: hidden; }
 /*
- * 枠の中の編集フォーム（メニュー管理）：入力欄が増えて画面の高さに収まらないときは、フォームの中だけを縦にスクロールし、
- * 保存のボタンは下端に留めて常に見せる（以前は収まらない分が切れて、「商品を保存」が見えなくなっていた）。
+ * 編集・登録のフォーム（メニュー管理・担当者管理）：入力欄や見本が増えて画面の高さに収まらないときは、フォームの中だけを
+ * 縦にスクロールし、保存・登録のボタンは下端に留めて常に見せる（以前は収まらない分が切れて、ボタンが見えなくなっていた）。
  */
+.page-body.fill .management-layout > form.management-panel { overflow: hidden auto; overscroll-behavior: contain; }
 .page-body.fill .management-layout > .management-panel > form.management-form { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding-right: 4px; }
-.page-body.fill .management-layout > .management-panel > form.management-form > button[type="submit"]:last-child { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -16px 12px -4px white, 0 12px 0 white; }
+.page-body.fill .management-layout > form.management-panel > button:last-child,
+.page-body.fill .management-layout > .management-panel > form.management-form > button:last-child { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -16px 12px -4px white, 0 12px 0 white; }
 .page-body.fill .keypad-dock { position: static; height: auto; min-height: 0; }
 /* 明細の下のボタン（割引・キャンセル）は高さと位置をそろえる */
 .cancel-order { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; align-items: stretch; }

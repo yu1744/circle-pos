@@ -120,7 +120,7 @@ test("レジ点検・精算（営業中）", async ({ mount, page }) => {
 });
 test("担当者管理", async ({ mount, page }) => {
   await mount(<Shell tabbed fill title="担当者管理" subtitle="担当者の登録・無効化" manual="staff"><StaffManager/></Shell>, { hooksConfig: { path: "/staff", staff, currentStaff: manager } satisfies Fixtures });
-  await check(page, "staff", { noScroll: !phone() });
+  await check(page, "staff", { noScroll: !phone(), scrollable: ["management-panel management-form"] });
 });
 test("メニュー管理", async ({ mount, page }) => {
   await mount(<Shell tabbed fill title="メニュー管理" subtitle="商品・価格・販売状態" manual="menu"><MenuManager/></Shell>, { hooksConfig: { path: "/menu", products, staff, currentStaff: manager } satisfies Fixtures });
