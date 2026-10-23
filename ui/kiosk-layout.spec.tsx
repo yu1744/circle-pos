@@ -13,6 +13,7 @@ test("写真と高額商品を含むカードで価格・操作が収まり、�
   await mount(<Shell title="商品を選択してください" subtitle="セルフ注文" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: menu, registerState: openState } satisfies Fixtures });
   const card = page.locator(".product-card").first();
   await expect(card).toBeVisible();
+  expect((await card.boundingBox())!.height, "商品数が少なくてもカードを縦に引き伸ばさない").toBeLessThanOrEqual(401);
   await card.click();
   await card.click();
   await expect(card.locator(".product-count")).toHaveText("選択中2点");
@@ -31,3 +32,23 @@ test("写真と高額商品を含むカードで価格・操作が収まり、�
   await expect(page.getByRole("heading", { name: "ご注文内容の確認" })).toBeVisible();
   await expect(page.locator(".cart-total")).toContainText("47,400");
 });
+
+for (const [width, height] of [[390, 844], [844, 390], [1180, 820]]) {
+  test(`タッチ用オプションは選択中と追加後の価格がわかる ${width}x${height}`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    const product = { ...products[0], price: 400, salePrice: null, options: [{ id: "large", name: "大盛り", price: 100 }, { id: "plain", name: "青のりなし", price: 0 }] };
+    await mount(<Shell title="セルフ注文" subtitle="" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: [product], registerState: openState } satisfies Fixtures });
+    await page.locator(".product-card").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("radio", { name: /大盛り/ }).check();
+    await expect(dialog.getByRole("radio", { name: /大盛り/ })).toBeChecked();
+    await expect(dialog.getByText("￥500", { exact: true })).toBeVisible();
+    const radio = dialog.getByRole("radio", { name: /大盛り/ });
+    expect((await radio.boundingBox())!.height).toBeGreaterThanOrEqual(70);
+    await expect(dialog.getByRole("button", { name: "この内容で追加" })).toBeInViewport();
+    await dialog.getByRole("button", { name: "この内容で追加" }).click();
+    await expect(page.locator(".cart-lines")).toContainText("大盛り");
+    await expect(page.locator(".cart-total")).toContainText("500");
+    await page.screenshot({ path: test.info().outputPath("options-added.png") });
+  });
+}

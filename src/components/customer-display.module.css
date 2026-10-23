@@ -12,6 +12,7 @@
   border: 1px solid var(--line);
   border-radius: 4px;
 }
+.screen[data-screen="idle"] { border: 0; background: transparent; border-radius: 12px; }
 
 .center {
   flex: 1;

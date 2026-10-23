@@ -17,6 +17,7 @@ import { CouponManager } from "../src/components/coupons";
 import { PermissionsManager } from "../src/components/permissions";
 import { StoreManager } from "../src/components/store-manager";
 import { CustomerDisplay } from "../src/components/customer-display";
+import { WaitStatusView } from "../src/components/wait-status";
 import type { Fixtures } from "./mocks/fixtures";
 import { summarizeCancellations, summarizeSales } from "../src/lib/sales/domain";
 import { businessDate } from "../src/lib/orders/domain";
@@ -152,4 +153,74 @@ test("kitchen-tickets", async ({ mount, page }) => {
 test("monitor-calls", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
   await shoot(page, "monitor-calls", [page.getByRole("status", { name: /通知音：/ })]);
+});
+
+test("customer-samples-kiosk", async ({ mount, page }) => {
+  await page.clock.install();
+  const menu = products.map((product, index) => index ? product : { ...product, options: [{ id: "large", name: "大盛り", price: 100 }, { id: "plain", name: "青のりなし", price: 0 }] });
+  await mount(<Shell title="セルフ注文" subtitle="" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: menu, registerState: openState, waitMinutes: 12, store: { name: "そらカフェ" }, responses: { "/api/orders": { id: "sample", callNumber: "A-12", printing: false } } } satisfies Fixtures });
+  await page.clock.fastForward(61_000); await page.clock.resume();
+  await expect(page.locator(".kiosk-attract")).toBeVisible();
+  await shoot(page, "kiosk-welcome");
+  await page.getByRole("button", { name: "タッチして注文をはじめる" }).click();
+  await page.locator(".product-card:not(:disabled)").first().click();
+  await shoot(page, "kiosk-options");
+  await page.getByRole("button", { name: "この内容で追加" }).click();
+  await shoot(page, "kiosk-order");
+  await page.getByRole("button", { name: "注文内容を確認する" }).click();
+  await shoot(page, "kiosk-confirm");
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  await expect(page.getByText("ご注文を受け付けました", { exact: true })).toBeVisible();
+  await shoot(page, "kiosk-done");
+});
+test("customer-samples-kiosk-closed", async ({ mount, page }) => {
+  await mount(<Shell title="セルフ注文" subtitle="" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: closedState } satisfies Fixtures });
+  await shoot(page, "kiosk-closed");
+});
+test("customer-samples-kiosk-error", async ({ mount, page }) => {
+  await mount(<Shell title="セルフ注文" subtitle="" fill customerFacing manual="kiosk"><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products, registerState: openState, responses: { "/api/orders": { id: "sample", callNumber: "A-12", printing: true, printProblem: "プリンタからの問い合わせがありません。電源・ネットワークを確認してください。" } } } satisfies Fixtures });
+  await page.locator(".product-card:not(:disabled)").first().click();
+  await page.getByRole("button", { name: "注文内容を確認する" }).click();
+  await page.getByRole("button", { name: "注文を確定する" }).click();
+  await expect(page.getByText("番号札を印刷できませんでした", { exact: true })).toBeVisible();
+  await shoot(page, "kiosk-print-error");
+});
+test("customer-samples-display", async ({ mount, page }) => {
+  await mount(<Shell title="お会計" subtitle="" monitor fill><CustomerDisplay/></Shell>, { hooksConfig: { role: "cashier", store: { name: "そらカフェ" }, customerDisplay: { phase: "idle", updatedAt: Date.now() } } satisfies Fixtures });
+  await shoot(page, "customer-display-idle");
+  const state = { phase: "order", callNumber: "A-12", items: [{ name: "焼きそば", quantity: 2, amount: 800 }, { name: "ラムネ", quantity: 1, amount: 150 }], subtotal: 950, total: 950, discount: 0, received: 1000, change: 50, updatedAt: Date.now() };
+  await page.evaluate(state => (window as unknown as { __updateFixtures: (p: object) => void }).__updateFixtures({ customerDisplay: state }), state);
+  await shoot(page, "customer-display");
+  await page.evaluate(state => (window as unknown as { __updateFixtures: (p: object) => void }).__updateFixtures({ customerDisplay: { ...state, phase: "paid", updatedAt: Date.now() } }), state);
+  await shoot(page, "customer-display-thanks");
+});
+test("customer-samples-monitor", async ({ mount, page }) => {
+  await mount(<Shell title="呼出表示" subtitle="" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
+  await shoot(page, "monitor-calls");
+  await page.evaluate(() => (window as unknown as { __updateFixtures: (p: object) => void }).__updateFixtures({ calls: [] }));
+  await shoot(page, "monitor-empty");
+});
+test("customer-samples-phone", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let status = "queued";
+  await page.route("**/api/wait/**", route => route.fulfill({ json: { status, callNumber: "A-12", ahead: 3, waitMinutes: 8 } }));
+  await mount(<Shell title="待ち状況" subtitle="番号札の QR から" customerFacing><WaitStatusView ticket="sample-order"/></Shell>, { hooksConfig: { role: null } satisfies Fixtures });
+  await expect(page.getByRole("dialog", { name: "アンケートにご協力ください" })).toBeVisible();
+  await shoot(page, "customer-survey-invitation");
+  await page.getByRole("button", { name: "アンケートに回答する" }).click();
+  await shoot(page, "customer-survey");
+  await page.keyboard.press("Escape");
+  await shoot(page, "customer-wait");
+  status = "ready";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("heading", { name: "調理が完了しました" })).toBeVisible();
+  await shoot(page, "customer-ready");
+  status = "completed";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("heading", { name: "お受け取り済みです" })).toBeVisible();
+  await shoot(page, "customer-completed");
+  status = "cancelled";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("heading", { name: "この注文は取り消されました" })).toBeVisible();
+  await shoot(page, "customer-cancelled");
 });

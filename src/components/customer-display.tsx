@@ -7,6 +7,9 @@ import { DEFAULT_DISPLAY_ID, DISPLAY_OFF, THANKS_MS, screenOf, type CustomerDisp
 import { useWakeLock } from "./payment-terminal";
 import { useNow, yen } from "./ui";
 import styles from "./customer-display.module.css";
+import { WelcomeScreen } from "./welcome-screen";
+import { StaffExit } from "./staff-exit";
+import { EnvironmentBadge } from "./environment-badge";
 
 /**
  * お客様表示。お客様に向けて横向きに置いたスマホ・タブレットに、受付・会計で選んでいる注文の合計金額などを出す。
@@ -32,21 +35,19 @@ export function CustomerDisplay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paidKey]);
   const screen = now ? screenOf(state, now, paidSince) : "idle";
-  return <section className={styles.screen} data-screen={screen} aria-live="polite">
+  return <><div className="monitor-toolbar"><EnvironmentBadge/><div className="monitor-controls"><StaffExit/></div></div><section className={styles.screen} data-screen={screen} aria-live="polite">
     {screen === "order" && state && state.phase === "order" && <OrderView state={state}/>}
     {screen === "thanks" && state && state.phase === "paid" && <div className={styles.center}>
       <p className={styles.thanks}>ありがとうございました</p>
       {state.change !== null && <p className={styles.thanksChange}>お釣り <strong>{yen(state.change)}</strong></p>}
       <p className={styles.note}>お呼び出しまで、番号札をお持ちになってお待ちください。</p>
     </div>}
-    {screen === "idle" && <div className={styles.center}>
-      {store.name && <p className={styles.store}>{store.name}</p>}
-      <p className={styles.welcome}>いらっしゃいませ</p>
+    {screen === "idle" && <WelcomeScreen mode="checkout" storeName={store.name}>
       {/* 接続できないときだけ、スタッフが気づけるよう小さく出す（お客様向けの画面なので目立たせない）。 */}
       {live.error && <p className={styles.note} role="alert">{live.error}</p>}
       {displayId && displayId !== DEFAULT_DISPLAY_ID && <p className={styles.note}>表示ID：{displayId}</p>}
-    </div>}
-  </section>;
+    </WelcomeScreen>}
+  </section></>;
 }
 
 function OrderView({ state }: { state: Extract<CustomerDisplayState, { phase: "order" | "paid" }> }) {

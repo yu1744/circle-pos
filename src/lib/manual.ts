@@ -15,7 +15,7 @@ export const MANUAL_IMAGES: Partial<Record<ManualKey, Record<string, string>>> =
   coupons: { "発行": "coupons-issue", "購入時の発券": "coupons-campaign" },
   permissions: { "切り替え": "permissions-edit" },
   store: { "店舗の情報": "store-info" },
-  customerDisplay: { "表示": "customer-display" },
+  customerDisplay: { "表示": "customer-display", "待機画面の見本": "customer-display-idle", "会計完了の見本": "customer-display-thanks" },
   cashier: { "会計": "cashier-pay", "割引・領収書": "cashier-receipt" },
   register: { "レジ開け": "register-open", "点検（中間点検）": "register-check", "精算（レジ締め）": "register-close" },
   menu: { "商品の登録・編集": "menu-edit" },
@@ -23,9 +23,9 @@ export const MANUAL_IMAGES: Partial<Record<ManualKey, Record<string, string>>> =
   staff: { "登録": "staff-list", "担当者カード（QR）": "staff-badge" },
   audit: { "見る": "audit-list" },
   devices: { "接続の確認": "devices-status" },
-  kiosk: { "お客様の操作": "kiosk-order" },
+  kiosk: { "お客様の操作": "kiosk-order", "待機画面の見本": "kiosk-welcome", "オプション選択の見本": "kiosk-options", "注文確認の見本": "kiosk-confirm", "注文完了の見本": "kiosk-done", "受付開始前の見本": "kiosk-closed", "番号札を印刷できなかったとき": "kiosk-print-error" },
   kitchen: { "調理": "kitchen-tickets" },
-  monitor: { "表示": "monitor-calls" },
+  monitor: { "表示": "monitor-calls", "番号がないときの見本": "monitor-empty", "番号札QRの待ち状況": "customer-wait", "呼び出し中の見本": "customer-ready", "お受け取り後の見本": "customer-completed", "取消時の見本": "customer-cancelled", "アンケート案内の見本": "customer-survey-invitation", "アンケート回答の見本": "customer-survey" },
 };
 export const manualImage = (key: ManualKey, heading: string) => { const name = MANUAL_IMAGES[key]?.[heading]; return name ? `/manual/${name}.jpg` : null; };
 
@@ -219,6 +219,11 @@ export const MANUALS: Record<ManualKey, Manual> = {
   kiosk: {
     title: "セルフ注文（お客様用タブレット）", account: "お客様用タブレットアカウント",
     sections: [
+      { heading: "オプション選択の見本", steps: ["商品にオプションがある場合は、追加する前に無料・有料の選択肢から1つ選べます。"] },
+      { heading: "待機画面の見本", steps: ["未操作のまま60秒経過すると待機画面になります。黄色のボタンから商品選択へ進みます。"] },
+      { heading: "注文確認の見本", steps: ["商品・数量・金額を確かめて注文を確定する画面です。"] },
+      { heading: "注文完了の見本", steps: ["受付完了後の呼出番号と、番号札・お会計の案内を確認できます。"] },
+      { heading: "受付開始前の見本", steps: ["営業を開始していないときは注文を受け付けません。"] },
       { heading: "お客様の操作", steps: [
         "商品カードを押すと1点ずつ追加される。数量は右のカートで増減し、「すべて取消」で空にできる。商品が多いときは「前へ」「次へ」でページを切り替える。",
         "オプションのある商品は、押すとオプションを選ぶ画面が出る。選んで「この内容で追加」を押す（追加料金があれば価格に足して出る）。",
@@ -245,6 +250,8 @@ export const MANUALS: Record<ManualKey, Manual> = {
   customerDisplay: {
     title: "お客様表示", account: "受付・会計アカウント",
     sections: [
+      { heading: "待機画面の見本", steps: ["会計する注文が選ばれていないときの表示です。店名と番号札の案内を表示します。"] },
+      { heading: "会計完了の見本", steps: ["会計完了時にはお礼とお釣りを表示してから待機画面へ戻ります。"] },
       { heading: "準備", steps: [
         "余ったスマホ・タブレットを受付・会計アカウントでログインし、端末メニューの「お客様表示」を開く。お客様から見える向きに横向きで置く。",
         "なくても会計はできる。使わない日は開かなくてよい（受付・会計の操作は変わらない）。",
@@ -266,6 +273,13 @@ export const MANUALS: Record<ManualKey, Manual> = {
   monitor: {
     title: "呼出表示（店頭モニター）", account: "店頭モニターアカウント",
     sections: [
+      { heading: "お受け取り後の見本", steps: ["商品を受け取って注文が完了した後の番号札QR画面です。"] },
+      { heading: "取消時の見本", steps: ["取り消された注文の番号札QRには、取消の案内を表示します。"] },
+      { heading: "番号がないときの見本", steps: ["注文がないときの呼出表示です。"] },
+      { heading: "番号札QRの待ち状況", steps: ["お客様が番号札のQRから開く、調理中の待ち状況の画面です。"] },
+      { heading: "呼び出し中の見本", steps: ["調理が完了すると、受付への案内に切り替わります。"] },
+      { heading: "アンケート案内の見本", steps: ["待ち状況を開いた方に表示する任意のアンケート案内です。"] },
+      { heading: "アンケート回答の見本", steps: ["お客様が回答するアンケートの入力画面です。"] },
       { heading: "表示", steps: [
         "左に調理中、右にお呼び出し中の番号を表示する。新しい番号は強調表示される。",
         "番号が多いときは8秒ごとに自動でページが切り替わる。操作は不要。",

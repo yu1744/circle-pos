@@ -770,7 +770,10 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .form-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .form-heading button { min-height: 48px; padding: 8px 16px; }
 /* 厨房の伝票：高さ固定でページ送り */
-.page-body.fill > .kitchen-grid.paged { overflow: hidden; align-content: stretch; }
+.page-body.fill > .kitchen-grid.paged { overflow: hidden; align-content: stretch; min-height: 440px; flex-shrink: 0; }
+.kitchen-grid.paged .ticket header { padding: 10px 12px; }
+.kitchen-grid.paged .ticket footer { padding: 10px 12px; gap: 6px; }
+.kitchen-grid.paged .ticket footer button { min-height: 48px; }
 .kitchen-grid.paged .ticket { height: 100%; min-height: 0; overflow: hidden; }
 .kitchen-grid.paged .ticket-items { overflow: hidden; min-height: 0; }
 .ticket-more { width: 100%; min-height: 44px; margin-top: 6px; background: #eef3f8; color: var(--accent); border: 1px dashed #afc9e0; font-size: 14px; }
@@ -1450,22 +1453,6 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 @media (prefers-reduced-motion: reduce) {
   .kiosk-app *, .kiosk-app :before, .kiosk-app :after { transition: none !important; animation: none !important; }
   .kiosk-app .product-card:active:not(:disabled), .kiosk-app .product-card:active:not(:disabled) .product-add, .kiosk-app .payment-actions button:active:not(:disabled), .kiosk-app .cart-panel > .wide:active:not(:disabled), .kiosk-app .stepper button:active:not(:disabled), .kiosk-app .cart-panel > .wide:hover:not(:disabled) svg { transform: none; }
-}
-.kiosk-app .page-body.fill > .kiosk-attract { flex: 1; min-height: 0; }
-.kiosk-attract { color: #fff; text-align: center; background: #204d63; border-radius: 28px; flex-direction: column; justify-content: center; align-items: center; gap: 20px; padding: 36px 24px; display: flex; overflow: auto; }
-.kiosk-attract-symbol { color: #f4c34f; background: #ffffff12; border-radius: 50%; place-items: center; width: 112px; height: 112px; display: grid; }
-.kiosk-attract-label { color: #d1e3ea; font-size: 16px; }
-.kiosk-attract h2 { letter-spacing: .06em; font-size: clamp(30px, 5vw, 60px); line-height: 1.4; }
-.kiosk-attract > p { max-width: 36em; }
-.kiosk-attract-wait { border: 1px solid #ffffff35; border-radius: 40px; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 12px 22px; display: flex; }
-.kiosk-attract-wait span { font-size: 12px; }
-.kiosk-attract .kiosk-start { color: #203c49; background: #f4c34f; border-radius: 16px; min-height: 76px; margin-top: 12px; padding: 20px 36px; font-size: clamp(16px, 2vw, 24px); transition: transform .18s, background-color .18s; }
-.kiosk-attract-payment { color: #d1e3ea; font-size: 14px; }
-@media (max-width: 760px), (max-height: 700px) {
-  .kiosk-attract { gap: 16px; padding: 24px 16px; }
-  .kiosk-attract-symbol { width: 80px; height: 80px; }
-  .kiosk-attract-symbol svg { width: 44px; height: 44px; }
-  .kiosk-attract .kiosk-start { width: 100%; max-width: 460px; padding: 16px; }
 }
 /* スマホの決済待機画面。待機中は静かに、依頼が届いたら番号札と金額を大きく出し、ボタンを指の届く下に置く。 */
 .pay-terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: white; border: 1px solid var(--line); text-align: center; overflow: hidden auto; }

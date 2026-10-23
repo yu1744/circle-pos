@@ -5,8 +5,27 @@ import { StaffManager } from "../src/components/staff";
 import Home from "../src/app/page";
 import type { Fixtures } from "./mocks/fixtures";
 import { manager, staff } from "./data";
+import { MANUAL_IMAGES, MANUALS } from "../src/lib/manual";
 
 const printerOk = { printers: [{ id: "default", lastSeenAt: Date.now() + 3_600_000, waiting: 0 }], devices: { printer: true } } satisfies Partial<Fixtures>;
+
+test("使い方から顧客画面18種類のスクリーンショットを確認できる", async ({ mount, page }) => {
+  await page.route("**/manual/*.jpg", route => route.fulfill({ path: `public${new URL(route.request().url()).pathname}` }));
+  await mount(<Home/>, { hooksConfig: { role: "cashier" } satisfies Fixtures });
+  await page.getByRole("button", { name: "使い方", exact: true }).click();
+  const dialog = page.locator("dialog.manual-modal");
+  let count = 0;
+  for (const key of ["kiosk", "customerDisplay", "monitor"] as const) {
+    await dialog.getByRole("navigation").getByRole("button", { name: MANUALS[key].title, exact: true }).click();
+    for (const heading of Object.keys(MANUAL_IMAGES[key]!)) {
+      const image = dialog.getByRole("img", { name: `${MANUALS[key].title}：${heading}の画面`, exact: true });
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      count++;
+    }
+  }
+  expect(count).toBe(18);
+});
 
 /** 使い方は、別のページ（/manual）へ移らずにモーダルの中で完結する。左の目次でほかの画面の使い方も読める。 */
 test("使い方：大きなモーダルで開き、目次でほかの画面に切り替えられる。/manual へのリンクは出さない", async ({ mount, page }) => {
