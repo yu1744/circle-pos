@@ -1038,7 +1038,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .page-body.fill .management-layout > .management-panel > .staff-list { flex: 1; min-height: 0; overflow: hidden; }
 /*
  * 編集・登録のフォーム（メニュー管理・担当者管理）：入力欄や見本が増えて画面の高さに収まらないときは、フォームの中だけを
- * 縦にスクロールし、保存・登録のボタンは下端に留めて常に見せる（以前は収まらない分が切れて、ボタンが見えなくなっていた）。
+ * 縦にスクロールし、保存・登録のボタンは下端に留めて常に見せる。
  */
 .page-body.fill .management-layout > form.management-panel { overflow: hidden auto; }
 .page-body.fill .management-layout > .management-panel > form.management-form { flex: 1 1 auto; min-height: 0; overflow: hidden auto; padding-right: 4px; }

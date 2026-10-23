@@ -446,8 +446,7 @@ export function staffBadgeXml(b: StaffBadgeData, options: PrintOptions = {}) {
 
 /**
  * 印刷予約を Firestore に保存する形と、印刷するときの形の変換。Firestore は配列の中に配列を入れられないので、
- * レポートの行（[項目, 値]）は { label, value } にして保存し、印刷するときに戻す（以前はそのまま保存しようとして、
- * 点検・精算・売上の印刷で「処理できませんでした」になっていた）。
+ * レポートの行（[項目, 値]）は { label, value } にして保存し、印刷するときに戻す。
  */
 export function storedJobData(job: PrintJob) {
   return job.kind === "report" ? { ...job.data, rows: job.data.rows.map(([label, value]) => ({ label, value })) } : job.data;
