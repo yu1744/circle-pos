@@ -18,7 +18,9 @@ const update = (page: Page, calls: Call[]) => page.evaluate(value => (window as 
 const paging = (page: Page) => page.locator(".call-section.ready .monitor-paging");
 
 test("新しい番号が出たら外周を黄色で点滅させ、点滅が終わるまでそのページに留める", async ({ mount, page }) => {
+  // 時計は止めて、テストの中で進める（スクリーンショットなどにかかる本物の時間で、強調の12秒を越えないように）。
   await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1);
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls: many } satisfies Fixtures });
   await expect(paging(page)).toContainText("1 /");
   await expect(page.locator(".monitor-alert")).toHaveCount(0);
@@ -29,7 +31,6 @@ test("新しい番号が出たら外周を黄色で点滅させ、点滅が終�
   await expect(page.locator(".monitor-alert")).toBeVisible();
   await expect(paging(page)).toContainText("新しい番号を表示中");
   const shown = await paging(page).innerText();
-  await page.screenshot({ path: "test-results/monitor-alert.png" });
   // ふだんは8秒で次のページへ移るが、強調している間（12秒）は留まる。
   await page.clock.runFor(11_000);
   await expect(card).toBeVisible();
@@ -43,7 +44,9 @@ test("新しい番号が出たら外周を黄色で点滅させ、点滅が終�
 });
 
 test("番号が続けて出たときは、外周の点滅を最初からやり直す", async ({ mount, page }) => {
+  // 時計は止めて、テストの中で進める（スクリーンショットなどにかかる本物の時間で、強調の12秒を越えないように）。
   await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1);
   const few = [ready(0), { ...queued, id: "q1" }, { ...queued, id: "q2", callNumber: "A-62" }];
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls: few } satisfies Fixtures });
   await update(page, few.map(c => c.id === "q1" ? { ...c, status: "ready", readyAt: now } : c));

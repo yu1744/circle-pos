@@ -12,6 +12,7 @@ const PAGE_INTERVAL = 8_000;
 const HIGHLIGHT_INTERVAL = 12_000;
 const CARD_GAP = 12;
 // 調理中は件数を見せたいので小さく詰め、お呼び出し中は遠くから読めるように大きく取る。
+// width・height はカードの最小の大きさ（何枚並べるかの目安）で、その比率（横:縦）はどの大きさでも保つ（件数でカードの形を変えない）。
 const SECTION = {
   waiting: { width: 200, height: 132, maxColumns: 5, maxRows: 5 },
   ready: { width: 240, height: 170, maxColumns: 4, maxRows: 4 },
@@ -77,7 +78,7 @@ export function PickupMonitor() {
 function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { tone: "waiting" | "ready"; title: string; note: string; blank: string; calls: Call[]; highlighted?: string[] }) {
   const area = useRef<HTMLDivElement>(null);
   const known = useRef<Set<string> | null>(null);
-  const [fit, setFit] = useState({ columns: 2, rows: 2 });
+  const [fit, setFit] = useState({ columns: 2, rows: 2, width: 0, height: 0 });
   const [page, setPage] = useState(0);
   // 触れない画面なのでスクロールさせない。枠に収まる枚数を測り、あふれた分はページ送りで見せる。
   useEffect(() => {
@@ -88,7 +89,8 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
     const measure = () => setFit(previous => {
       const columns = Math.max(1, Math.min(maxColumns, fits(element.clientWidth, width)));
       const rows = Math.max(1, Math.min(maxRows, fits(element.clientHeight, height)));
-      return previous.columns === columns && previous.rows === rows ? previous : { columns, rows };
+      const next = { columns, rows, width: element.clientWidth, height: element.clientHeight };
+      return (Object.keys(next) as (keyof typeof next)[]).every(key => previous[key] === next[key]) ? previous : next;
     });
     measure();
     const observer = new ResizeObserver(measure);
@@ -100,16 +102,19 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
   // 1ページに収まるうちは、番号が大きく見えるように必要な数だけの枠にする。
   const columns = pageCount > 1 ? fit.columns : Math.max(1, Math.min(fit.columns, calls.length));
   const rows = pageCount > 1 ? fit.rows : Math.max(1, Math.ceil(Math.max(1, calls.length) / columns));
-  const current = Math.min(page, pageCount - 1);
+  const card = cardSize(SECTION[tone], fit, columns, rows);
+  // 新しい番号を強調している間は、その番号のあるページに留める（強調が終わってから、また自動で切り替える）。
+  // ページは覚えておかず、表示するたびに番号の位置から計算する（枠を測り直して1ページの枚数が変わっても、その番号を出し続ける）。
+  const focused = [...highlighted].reverse().map(id => calls.findIndex(call => call.id === id)).find(index => index >= 0) ?? -1;
+  const holding = focused >= 0;
+  const current = holding ? Math.floor(focused / capacity) : Math.min(page, pageCount - 1);
   const visible = calls.slice(current * capacity, current * capacity + capacity);
-  // 新しい番号を強調している間は、そのページに留める（強調が終わってから、また自動で切り替える）。
-  const holding = highlighted.some(id => calls.some(call => call.id === id));
   useEffect(() => {
     if (pageCount < 2) { setPage(0); return; }
-    if (holding) return;
+    if (holding) { setPage(current); return; }
     const timer = setInterval(() => setPage(value => (value + 1) % pageCount), PAGE_INTERVAL);
     return () => clearInterval(timer);
-  }, [pageCount, holding]);
+  }, [pageCount, holding, current]);
   // 増えた番号が必ず画面に出ているよう、その番号のあるページへ移す。
   useEffect(() => {
     const previous = known.current;
@@ -125,7 +130,7 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
     </header>
     <div className="call-area" ref={area}>
       {calls.length
-        ? <div className="call-grid" aria-label={title} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+        ? <div className="call-grid" aria-label={title} style={card ? { gridTemplateColumns: `repeat(${columns}, ${card.width}px)`, gridAutoRows: `${card.height}px` } : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
           {visible.map(call => <div className={`call-card ${tone}${highlighted.includes(call.id) ? " is-new" : ""}`} key={call.id}>
             {/* 番号を大きく見せるため、カードの中は番号だけにする（「お受け取りください」は見出しにある）。 */}
             <strong>{call.callNumber}</strong>
@@ -134,4 +139,16 @@ function CallSection({ tone, title, note, blank, calls, highlighted = [] }: { to
         : <p className="call-blank">{blank}</p>}
     </div>
   </section>;
+}
+
+/**
+ * カードの大きさ。枠（width × height）に columns × rows 枚が収まる最大の大きさで、横:縦の比率は SECTION の値に保つ。
+ * まだ枠を測っていないときは null（そのときは枠いっぱいに並べる）。
+ */
+export function cardSize(section: { width: number; height: number }, area: { width: number; height: number }, columns: number, rows: number) {
+  if (area.width <= 0 || area.height <= 0) return null;
+  const ratio = section.width / section.height;
+  const byWidth = (area.width - CARD_GAP * (columns - 1)) / columns, byHeight = (area.height - CARD_GAP * (rows - 1)) / rows;
+  const width = Math.max(1, Math.floor(Math.min(byWidth, byHeight * ratio)));
+  return { width, height: Math.max(1, Math.floor(width / ratio)) };
 }
