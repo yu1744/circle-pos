@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
-import { CircleHelp, LayoutGrid, LogOut, Printer, QrCode, ReceiptText, WifiOff, X } from "lucide-react";
+import { CircleHelp, LayoutGrid, LogOut, Printer, QrCode, WifiOff, X } from "lucide-react";
 import { useOnline } from "@/hooks/use-live";
 import { useRegisterState } from "@/hooks/use-register";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
@@ -10,6 +10,7 @@ import { printerState } from "@/lib/printer/epson";
 import { KeypadProvider } from "./keypad";
 import { MANUALS, MANUAL_ORDER, manualImage, type Manual, type ManualKey } from "@/lib/manual";
 import { firebaseClient } from "@/lib/firebase/client";
+import { StaffExit } from "./staff-exit";
 import { useSession } from "./session";
 
 export const yen = (amount: number) => new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(amount);
@@ -65,7 +66,7 @@ function SignOut() {
   const [confirming, setConfirming] = useState(false);
   if (!session.user) return null;
   return <>
-    <button type="button" className="topbar-action" onClick={() => setConfirming(true)}><LogOut size={18}/><span>ログアウト</span></button>
+    <button type="button" className="topbar-action" aria-label="ログアウト" onClick={() => setConfirming(true)}><LogOut size={18}/><span>ログアウト</span></button>
     <ConfirmDialog open={confirming} title="ログアウトしますか？" confirmLabel="ログアウト" compact
       onCancel={() => setConfirming(false)}
       onConfirm={() => { setConfirming(false); void signOut(firebaseClient().auth); }}>
@@ -86,7 +87,7 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
   const [manualOpen, setManualOpen] = useState(false);
   const showManual = manual && !monitor && !customerFacing;
   return <div className={monitor ? "app monitor-app" : "app"}>
-    <header className="topbar"><div className="brand"><span className="brand-icon"><ReceiptText size={22}/></span><b>POS</b></div><div className="topbar-right">{showManual && <DeviceStatus/>}{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" aria-label="使い方" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}<SignOut/></div></div></header>
+    <header className={monitor || customerFacing ? "topbar compact" : "topbar"}><div className="topbar-right">{showManual && <DeviceStatus/>}{showManual && <RegisterStatus/>}{!online && <span className="connection offline"><WifiOff size={15}/><span>オフライン</span></span>}<Clock/><div className="topbar-actions">{showManual && <button type="button" className="topbar-action" aria-label="使い方" onClick={() => setManualOpen(true)}><CircleHelp size={18}/><span>使い方</span></button>}{!monitor && !customerFacing && <a className="topbar-action" href="/" aria-label="端末メニュー"><LayoutGrid size={18}/><span>メニュー</span></a>}{/* お客様に見える端末は、ログアウトの代わりに「従業員」（ID とパスを確かめてから端末メニューへ戻る・ログアウト）。 */}{monitor || customerFacing ? <StaffExit/> : <SignOut/>}</div></div></header>
     {!online && <div className="network-warning" role="alert">接続が切れています。操作を止めて、接続の復旧をお待ちください。</div>}
     <KeypadProvider><main className={tabbed ? "main tabbed" : "main"}>{tabbed || monitor ? <h1 className="sr-only">{title}</h1> : <div className="page-heading"><h1>{title}</h1><span className="screen-label">{subtitle}</span></div>}<div className={fill ? "page-body fill" : "page-body"}>{children}</div></main></KeypadProvider>
     {showManual && <ManualDialog open={manualOpen} initial={manual} onClose={() => setManualOpen(false)}/>}

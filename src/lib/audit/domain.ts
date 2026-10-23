@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = {
   "staff.sign-in": "担当者の切り替え",
   "staff.sign-in-failed": "切り替えの失敗",
   "staff.locked": "切り替えのロック",
+  "staff.terminal-unlock": "お客様用の端末で従業員を確認",
   "staff.badge-issue": "担当者カード（QR）の発行",
   "product.save": "商品の登録・変更",
   "product.stock": "残数の変更",

@@ -21,6 +21,8 @@ export const staffInputSchema = z.object({
 /** 本人によるパス変更。 */
 export const staffPinChangeSchema = z.object({ staffToken: staffTokenSchema, currentPin: staffPinSchema, newPin: staffPinSchema }).strict();
 export const staffSignInSchema = z.object({ code: staffCodeSchema, pin: staffPinSchema, newPin: staffPinSchema.optional() }).strict();
+/** お客様に見える端末の「従業員」で、ID とパスだけを確かめる。 */
+export const staffVerifySchema = z.object({ code: staffCodeSchema, pin: staffPinSchema }).strict();
 /**
  * 責任者のパスとして弱すぎるもの（同じ数字の繰り返し・1ずつ増える／減る連番）。
  * 責任者は会計の取消や現金の出し入れができるため、最初に試される値は使わせない。
