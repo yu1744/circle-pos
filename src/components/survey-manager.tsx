@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useCurrentStaff } from "@/hooks/use-staff";
-import { VISIT_LABELS, type SurveyResponse } from "@/lib/surveys/domain";
+import { DEPARTMENTS, VISIT_LABELS, type SurveyResponse } from "@/lib/surveys/domain";
 import { post } from "./session";
 import { CashierNav } from "./section-nav";
 import { Toast } from "./toast";
@@ -24,7 +24,7 @@ export function SurveyManager() {
     {error && <Toast tone="error" onClose={() => setError("")}>{error}</Toast>}
     {!responses.length && !busy && <p className="empty">まだ回答はありません。</p>}
     <div className="survey-response-list">{responses.map(response => <article key={response.id}>
-      <h3>{response.rating} / 5 ・{VISIT_LABELS[response.returnVisit]}</h3><p className="fine-print">{new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(response.createdAt)}{response.callNumber ? ` ・${response.callNumber}` : ""}</p>
+      <h3>{response.department ? `${DEPARTMENTS[response.department]}・` : ""}{response.rating} / 5 ・{VISIT_LABELS[response.returnVisit]}</h3><p className="fine-print">{new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(response.createdAt)}{response.callNumber ? ` ・${response.callNumber}` : ""}</p>
       {response.comment && <p className="survey-comment">{response.comment}</p>}
     </article>)}</div>
   </section>}

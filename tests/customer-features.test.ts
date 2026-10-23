@@ -41,9 +41,9 @@ test("複数条件はそれぞれの金額・対象商品・上限で判定し�
   assert.equal(campaignRulesSaveSchema.safeParse({ staffToken: "a".repeat(64), rules: [{ id: "a", name: "条件", campaign: { enabled: false, minTotal: 0, productIds: [], minQuantity: 2, coupon: DEFAULT_CAMPAIGN.coupon, limit: 0 } }] }).success, true);
 });
 test("アンケートは評価・再来意向・長さを検証し、印刷案内のURLを作る", () => {
-  const input = { requestId: crypto.randomUUID(), rating: 5, returnVisit: "yes", comment: "ありがとう" };
+  const input = { requestId: crypto.randomUUID(), department: "it", rating: 5, returnVisit: "yes", comment: "ありがとう" };
   assert.ok(surveySchema.safeParse(input).success);
-  for (const change of [{ rating: 0 }, { rating: 6 }, { returnVisit: "unknown" }, { comment: "a".repeat(1001) }, { staffToken: "secret" }]) assert.equal(surveySchema.safeParse({ ...input, ...change }).success, false);
+  for (const change of [{ department: undefined }, { department: "other" }, { rating: 0 }, { rating: 6 }, { returnVisit: "unknown" }, { comment: "a".repeat(1001) }, { staffToken: "secret" }]) assert.equal(surveySchema.safeParse({ ...input, ...change }).success, false);
   assert.equal(surveyUrl("https://pos.example.com/"), "https://pos.example.com/survey");
   assert.equal(surveyUrl("javascript:bad"), "");
 });
