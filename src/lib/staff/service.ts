@@ -1,8 +1,8 @@
 import "server-only";
-import type { Transaction } from "firebase-admin/firestore";
+import type { DocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import { HttpError } from "@/lib/http";
-import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffBadgeCode, staffBadgeSignInSchema, staffIdSchema, staffInputSchema, staffPinChangeSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
+import { STAFF_LOCK_MS, STAFF_MAX_FAILURES, STAFF_SESSION_MS, staffBadgeCode, staffBadgeSignInSchema, staffIdSchema, staffVerifySchema, staffInputSchema, staffPinChangeSchema, staffSignInSchema, staffTokenSchema, weakPin } from "./domain";
 import { hashPin, hashStaffToken, newStaffToken, verifyPin } from "./pin";
 import { audit } from "@/lib/audit/service";
 import { randomBytes } from "node:crypto";
@@ -133,27 +133,39 @@ export async function deleteStaff(staffId: string, staffToken: unknown, uid: str
   });
 }
 
+type PinFailure = { error: string; status?: number };
+/**
+ * ID とパスを照合する（切り替えと、セルフ注文・呼出表示の「従業員」で使う）。続けて間違えるとそのIDをしばらく止め、失敗を操作ログに残す。
+ * 失敗回数は記録してから断る。トランザクション内で例外を投げると記録も取り消されるため、結果を返して呼び出し側が外で判定する。
+ */
+async function checkPin(tx: Transaction, staffCode: string, pin: string, uid: string): Promise<PinFailure | { staffId: string; staffDoc: DocumentSnapshot; now: number }> {
+  const { staff, secret, code } = refs();
+  const wrong = "IDまたはパスが違います。";
+  const codeDoc = await tx.get(code(staffCode));
+  if (!codeDoc.exists) return { error: wrong };
+  const staffId = codeDoc.get("staffId") as string;
+  const [staffDoc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
+  if (!staffDoc.exists || !secretDoc.exists) return { error: wrong };
+  const now = Date.now();
+  if ((secretDoc.get("lockedUntil") ?? 0) > now) return { error: `パスの入力に${STAFF_MAX_FAILURES}回失敗したため、このIDはしばらく使えません。${Math.ceil((secretDoc.get("lockedUntil") - now) / 60_000)}分ほど待ってください。`, status: 429 };
+  if (!verifyPin(pin, secretDoc.get("salt"), secretDoc.get("hash"))) {
+    const failures = (secretDoc.get("failures") ?? 0) + 1;
+    tx.update(secret(staffId), failures >= STAFF_MAX_FAILURES ? { failures: 0, lockedUntil: now + STAFF_LOCK_MS } : { failures });
+    audit(tx, failures >= STAFF_MAX_FAILURES ? "staff.locked" : "staff.sign-in-failed", { uid, target: { type: "staff", id: staffId, label: staffDoc.get("name") }, details: { code: staffCode, failures } });
+    return { error: wrong };
+  }
+  if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。" };
+  return { staffId, staffDoc, now };
+}
+
 export async function signInStaff(uid: string, input: unknown) {
   const { code: staffCode, pin, newPin } = staffSignInSchema.parse(input);
-  const { db, staff, secret, code, session } = refs();
-  const wrong = "IDまたはパスが違います。";
-  // 失敗回数は記録してから断る。トランザクション内で例外を投げると記録も取り消されるため、結果を返して外で判定する。
-  type Result = { error: string; status?: number } | { pinChangeRequired: true } | { token: string; staffId: string; staffName: string; expiresAt: number };
+  const { db, staff, secret, session } = refs();
+  type Result = PinFailure | { pinChangeRequired: true } | { token: string; staffId: string; staffName: string; expiresAt: number };
   const result = await db.runTransaction(async (tx): Promise<Result> => {
-    const codeDoc = await tx.get(code(staffCode));
-    if (!codeDoc.exists) return { error: wrong };
-    const staffId = codeDoc.get("staffId") as string;
-    const [staffDoc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
-    if (!staffDoc.exists || !secretDoc.exists) return { error: wrong };
-    const now = Date.now();
-    if ((secretDoc.get("lockedUntil") ?? 0) > now) return { error: `パスの入力に${STAFF_MAX_FAILURES}回失敗したため、このIDはしばらく使えません。${Math.ceil((secretDoc.get("lockedUntil") - now) / 60_000)}分ほど待ってください。`, status: 429 };
-    if (!verifyPin(pin, secretDoc.get("salt"), secretDoc.get("hash"))) {
-      const failures = (secretDoc.get("failures") ?? 0) + 1;
-      tx.update(secret(staffId), failures >= STAFF_MAX_FAILURES ? { failures: 0, lockedUntil: now + STAFF_LOCK_MS } : { failures });
-      audit(tx, failures >= STAFF_MAX_FAILURES ? "staff.locked" : "staff.sign-in-failed", { uid, target: { type: "staff", id: staffId, label: staffDoc.get("name") }, details: { code: staffCode, failures } });
-      return { error: wrong };
-    }
-    if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。" };
+    const checked = await checkPin(tx, staffCode, pin, uid);
+    if ("error" in checked) return checked;
+    const { staffId, staffDoc, now } = checked;
     // 初期パスのまま使わせない。正しいパスを確かめたうえで、新しいパスを受け取るまでトークンを出さない。
     let pinChange = {};
     if (staffDoc.get("mustChangePin")) {
@@ -221,6 +233,25 @@ export async function signInStaffWithBadge(uid: string, input: unknown) {
   });
   if ("error" in result) throw new HttpError(result.status, result.error);
   return result;
+}
+
+/**
+ * お客様に見える端末（セルフ注文・呼出表示）の「従業員」。ID とパスを確かめるだけで、切り替えのトークンは出さない
+ * （確かめたあと、その端末でログアウトや端末メニューへ戻る操作をさせる）。確かめたことを操作ログに残す。
+ */
+export async function verifyStaffForTerminal(uid: string, input: unknown) {
+  const { code: staffCode, pin } = staffVerifySchema.parse(input);
+  const { db, secret } = refs();
+  const result = await db.runTransaction(async (tx): Promise<PinFailure | { staffName: string }> => {
+    const checked = await checkPin(tx, staffCode, pin, uid);
+    if ("error" in checked) return checked;
+    const staffName = checked.staffDoc.get("name") as string;
+    tx.update(secret(checked.staffId), { failures: 0, lockedUntil: 0 });
+    audit(tx, "staff.terminal-unlock", { uid, staffId: checked.staffId, staffName, target: { type: "staff", id: checked.staffId, label: staffName } });
+    return { staffName };
+  });
+  if ("error" in result) throw new HttpError(result.status ?? 401, result.error);
+  return { ok: true, staffName: result.staffName };
 }
 
 export async function signOutStaff(input: unknown) {
