@@ -1,0 +1,30 @@
+import { test, expect } from "@playwright/experimental-ct-react";
+import { Shell } from "../src/components/ui";
+import { PickupMonitor } from "../src/components/monitor";
+import type { Fixtures } from "./mocks/fixtures";
+import type { Call } from "../src/types/order";
+
+/** 呼出表示：件数が変わってもカードの形（横:縦）は変えない（大きさだけ変える）。 */
+const now = Date.parse("2026-10-23T12:00:00+09:00");
+const call = (i: number, ready: boolean): Call => ({ id: `c${i}`, callNumber: `A-${String(i + 1).padStart(2, "0")}`, status: ready ? "ready" : "queued", queuedAt: now - 3_600_000 + i, readyAt: ready ? now - 60_000 + i : null });
+
+for (const [label, waiting, ready] of [["少ない", 1, 1], ["5件と10件", 5, 10], ["多い（ページ送り）", 40, 40]] as const) {
+  test(`カードの形は件数で変わらない（${label}）`, async ({ mount, page }) => {
+    const calls = [...Array.from({ length: waiting }, (_, i) => call(i, false)), ...Array.from({ length: ready }, (_, i) => call(100 + i, true))];
+    await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });
+    // 枠を測ってからカードの大きさが決まるので、そろうまで待つ。
+    for (const [tone, expected] of [["waiting", 200 / 132], ["ready", 240 / 170]] as const) {
+      await expect.poll(async () => {
+        const ratios = await page.locator(`.call-card.${tone}`).evaluateAll(cards => cards.map(card => { const r = card.getBoundingClientRect(); return r.width / r.height; }));
+        return ratios.length > 0 && ratios.every(ratio => Math.abs(ratio - expected) < 0.05);
+      }, { message: tone }).toBe(true);
+    }
+    // 番号は1行で出す（3けたの番号でも折り返さない）。
+    const lines = await page.locator(".call-card strong").evaluateAll(numbers => numbers.map(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))));
+    expect(lines.every(count => count <= 1)).toBe(true);
+    // カードは枠からはみ出さない。
+    const overflow = await page.locator(".call-area").evaluateAll(areas => areas.some(area => area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1));
+    expect(overflow).toBe(false);
+    await page.screenshot({ path: `test-results/monitor-layout-${test.info().project.name}-${waiting}.png` });
+  });
+}

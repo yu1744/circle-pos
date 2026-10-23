@@ -288,7 +288,7 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 /* 調理中は「受け付けている」ことが伝わればよいので、お呼び出し中より弱く見せる。 */
 .call-card.waiting { background: #e7ebef; border-color: #c3ccd5; }
 .call-card > span:first-child { color: var(--muted); font-size: 14px; }
-.call-card strong { font-size: clamp(48px, 7vw, 112px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.call-card strong { font-size: clamp(48px, 7vw, 112px); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* カードの実寸に合わせる。非対応ブラウザは上のビューポート基準のままにする。 */
 @supports (font-size: 1cqh) { .call-card strong { font-size: clamp(40px, min(32cqw, 44cqh), 128px); } }
 .call-ready { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--accent); }
