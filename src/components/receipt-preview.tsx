@@ -17,6 +17,7 @@ export function ReceiptPreview({ store, logo, poweredBy = true }: { store: Store
       <dl>{SAMPLE.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}<div className="total"><dt>合計</dt><dd>¥950</dd></div></dl>
       <div className="receipt-preview-store">
         {store.name && <b>{store.name}</b>}
+        {store.seller && <span>{store.seller}</span>}
         {store.address.filter(Boolean).map((line, i) => <span key={i}>{line}</span>)}
         {store.tel && <span>TEL {store.tel}</span>}
         {store.email && <span>{store.email}</span>}

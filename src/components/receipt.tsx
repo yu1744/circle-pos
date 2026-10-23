@@ -27,6 +27,7 @@ export function StoreNameMissing() {
 export function Issuer({ staffName = "" }: { staffName?: string }) {
   const store = useStoreSettings();
   return <p className="receipt-issuer"><b>{store.name || "（店舗名未設定）"}</b>
+    {store.seller && <><br/>{store.seller}</>}
     {store.address.map(line => <span key={line}><br/>{line}</span>)}
     {store.tel && <><br/>TEL {store.tel}</>}
     {store.registrationNumber && <><br/>登録番号 {store.registrationNumber}</>}

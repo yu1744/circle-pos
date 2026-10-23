@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EMPTY_STORE, storeFieldsSchema, storeSettingsOf, storeSettingsSchema } from "../src/lib/store/domain";
 import { jobXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
 
-const store = { name: "サンプル店", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", poweredBy: true };
+const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", poweredBy: true };
 
 test("店舗の情報の入力：空欄でもよく、URL は https、電話は数字とハイフン、登録番号は T と13桁", () => {
   assert.deepEqual(storeFieldsSchema.parse({ ...store, address: ["", "見本ビル2F", ""] }).address, ["見本ビル2F"], "空の行は詰める");
@@ -16,7 +16,7 @@ test("店舗の情報の入力：空欄でもよく、URL は https、電話は�
 
 test("Firestore の値の読み取り：ないときは空、形の違う値は捨てる", () => {
   assert.deepEqual(storeSettingsOf(undefined), EMPTY_STORE);
-  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true });
+  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true });
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {
@@ -33,9 +33,10 @@ test("印刷の直前に、今の店舗の情報で店名と登録番号を入�
 test("店舗の情報が何もなければ、末尾の店舗の欄を出さない", () => {
   assert.equal(toStoreInfo(EMPTY_STORE), null);
   assert.deepEqual(toStoreInfo({ ...EMPTY_STORE, name: "サンプル店" }), { name: "サンプル店", address: [], url: "" });
-  assert.deepEqual(toStoreInfo(store), { name: "サンプル店", address: store.address, url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田" });
+  assert.deepEqual(toStoreInfo(store), { name: "サンプル店", seller: "〇〇高校 3年A組", address: store.address, url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田" });
   assert.deepEqual(toStoreInfo({ ...EMPTY_STORE, email: "shop@example.com" }), { name: "", address: [], url: "", email: "shop@example.com" }, "メールだけでも出す");
   const xml = jobXml({ kind: "test", data: { storeName: "", requestedAt: 0 } }, { columns: 48, store: toStoreInfo(store) });
+  assert.ok(xml.indexOf("サンプル店") < xml.indexOf("〇〇高校 3年A組") && xml.indexOf("〇〇高校 3年A組") < xml.indexOf("〒000-0000"), "店名の下に販売者名");
   assert.ok(xml.indexOf("TEL 03-0000-0000") < xml.indexOf("shop@example.com") && xml.indexOf("shop@example.com") < xml.indexOf("担当 模擬店係 山田"), "電話・メール・URL・担当の順");
 });
 
@@ -46,4 +47,5 @@ test("「Powered by SoLaLabs」は既定で印字し、印字しない設定に�
   assert.equal(old.poweredBy, true, "項目がなければ印字する");
   assert.equal(old.email, "", "担当・メールを足す前の形でも保存できる");
   assert.equal(old.contact, "");
+  assert.equal(old.seller, "", "販売者名を足す前の形でも保存できる");
 });
