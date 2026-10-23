@@ -12,5 +12,5 @@ export function CampaignBadge({ productId }: { productId: string }) {
 
 /** 注文完了の画面で、クーポンを受け取り忘れないように知らせる。 */
 export function CampaignCouponNotice({ label }: { label: string }) {
-  return <p className="campaign-notice" role="status"><Gift size={22}/><span><b>{label}のクーポンが出ます。</b>番号札と一緒にお受け取りください。</span></p>;
+  return <p className="campaign-notice" role="status"><Gift size={22}/><span><b>{label}のクーポンが出ます。</b>番号札と一緒にお受け取りください。次回以降のお買い上げで使えます（今回のお会計には使えません）。</span></p>;
 }

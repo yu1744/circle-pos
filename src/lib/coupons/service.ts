@@ -76,6 +76,8 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     if (state === "used") throw new HttpError(409, coupon.orderId === orderId ? "このクーポンはこの注文に使用済みです。" : `このクーポンは使用済みです（${coupon.callNumber ?? "別の注文"}）。`);
     if (state === "expired") throw new HttpError(409, `このクーポンは有効期限（${coupon.validUntil}）が過ぎています。`);
     if (order.fulfillmentStatus !== "pending" || order.paymentStatus !== "unpaid") throw new HttpError(409, "クーポンは未会計の注文だけに使えます。");
+    // 購入時の発券は「次に来てもらう」ための券なので、発券した注文そのものの割引には使わせない。
+    if (coupon.issuedOrderId === orderId) throw new HttpError(409, "このクーポンはこの注文で発券したものです。次回以降のお買い上げで使えます。");
     if ((order.discountAmount ?? 0) > 0) throw new HttpError(409, "この注文にはすでに割引があります。クーポンはほかの割引と重ねて使えません。");
     const staff = await requireStaff(tx, input.staffToken);
     // クーポンの対象外の商品（メニュー管理で指定）は割り引かない。今の商品の設定で判断する（削除した商品は対象にする）。

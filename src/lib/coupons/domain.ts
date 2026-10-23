@@ -16,6 +16,8 @@ export type Coupon = {
   validUntil: string;
   status: "active" | "used";
   issuedAt: number; issuedStaffName?: string;
+  /** 購入時に自動で発券した注文。その注文の会計には使えない（次回以降のお買い上げ用）。 */
+  issuedOrderId?: string;
   usedAt?: number | null; orderId?: string | null; callNumber?: string | null; usedStaffName?: string | null;
 };
 export const COUPON_RETENTION_DAYS = 30;

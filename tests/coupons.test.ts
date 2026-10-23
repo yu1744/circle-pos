@@ -50,6 +50,11 @@ test("最低購入金額は、指定しなければ条件なし（0）で、券�
   const xml = couponsXml({ storeName: "", label: "¥100引き", note: "", validUntil: "2026-10-25", condition: couponCondition({ minSubtotal: 1000 }), codes: ["CPN-AAAA-BBBB-CCCC"] }, { columns: 48 });
   assert.match(xml, /¥1,000以上のお買い上げで使えます/);
 });
+test("購入時に発券した券には、今回のお会計には使えず次回以降に使えることを入れる", () => {
+  const base = { storeName: "", label: "¥100引き", note: "", validUntil: "2026-10-25", codes: ["CPN-AAAA-BBBB-CCCC"] };
+  assert.match(couponsXml({ ...base, nextVisit: true }, { columns: 48 }), /次回以降のお買い上げでご利用ください/);
+  assert.doesNotMatch(couponsXml(base, { columns: 48 }), /次回以降/, "手で発行した券には入れない");
+});
 
 test("クーポンの割引額：対象の品目の合計にかけ、率のクーポンは最大割引額までにする", () => {
   assert.equal(couponDiscount(1000, { type: "percent", value: 10 }), 100);
