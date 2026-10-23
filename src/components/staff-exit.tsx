@@ -8,6 +8,7 @@ import { CameraQrButton } from "./camera-qr";
 import { Keypad, KeypadProvider, NumericInput } from "./keypad";
 import { post, useSession } from "./session";
 import { ConfirmDialog, Dialog } from "./ui";
+import { ReloadButton } from "./reload-button";
 
 /**
  * お客様に見える端末（セルフ注文・呼出表示）の右上の「従業員」。お客様が端末から出られないよう、
@@ -46,6 +47,7 @@ export function StaffExit() {
     </ConfirmDialog>
     <Dialog open={open && !!verified} title={`${verified ?? ""}さん、操作を選んでください`} onClose={close}>
       <div className="staff-exit-actions">
+        <ReloadButton inMenu/>
         <a className="button" href="/"><LayoutGrid size={20}/>端末メニューに戻る</a>
         <button type="button" className="secondary" onClick={() => { close(); void signOut(firebaseClient().auth); }}><LogOut size={20}/>この端末からログアウト</button>
         <button type="button" className="secondary" onClick={close}>閉じる（この画面に戻る）</button>
