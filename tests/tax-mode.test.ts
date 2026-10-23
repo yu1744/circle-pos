@@ -47,7 +47,7 @@ test("お客様に見せる1点の税込価格（外税は切り捨て）と、�
 
 test("外税の印刷：小計（税抜）と消費税を合計の前に出し、税率ごとの行は税抜の対象額と消費税にする", () => {
   const { subtotal, taxes, total } = orderAmounts(items, 0, "exclusive");
-  const base = { to: "", note: "", reissue: false, items: [], subtotal, discount: 0, discountReason: "", total, taxes, paidAt: 0, method: "現金", reference: "x", staffName: "" };
+  const base = { to: "", note: "", reissue: false, items: [], subtotal, discount: 0, discountReason: "", total, taxes, paidAt: 0, method: "現金", reference: "x", staffCode: "" };
   const xml = receiptXml({ ...base, exclusive: true }, { columns: 48 });
   assert.ok(xml.indexOf("小計（税抜）") < xml.indexOf("消費税") && xml.indexOf("消費税") < xml.indexOf("合計"));
   assert.match(xml, /8%対象（軽減）\s+¥800（消費税 ¥64）/);

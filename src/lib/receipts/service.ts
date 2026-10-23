@@ -1,6 +1,6 @@
 import "server-only";
 import { firebaseAdmin } from "@/lib/firebase/admin";
-import { requireStaff } from "@/lib/staff/service";
+import { requireStaff, staffCodeOf } from "@/lib/staff/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, requirePrinter } from "@/lib/printer/service";
 import { MANUAL_RECEIPT_METHODS, manualReceiptReference, manualReceiptSchema, manualTaxes } from "./domain";
@@ -16,12 +16,13 @@ export async function issueManualReceipt(uid: string, input: unknown) {
   return db.runTransaction(async tx => {
     if (print) await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
+    const staffCode = await staffCodeOf(tx, staff.staffId);
     const now = Date.now(), total = amount10 + amount8, taxes = manualTaxes(amount10, amount8), reference = manualReceiptReference(ref.id);
     tx.create(ref, { to, note, amount10, amount8, total, taxes, method, reference, issuedAt: now, issuedBy: uid, staffId: staff.staffId, staffName: staff.staffName, printed: print });
     if (print) enqueue(tx, { kind: "receipt", data: {
       ...(layout === "landscape" ? { layout: "landscape" as const } : {}),
       to, note: note || "お品代として", reissue: false, items: [], subtotal: total, discount: 0, discountReason: "", total, taxes, paidAt: now,
-      method: MANUAL_RECEIPT_METHODS[method], reference, staffName: staff.staffName,
+      method: MANUAL_RECEIPT_METHODS[method], reference, staffCode,
     } });
     audit(tx, "order.receipt-manual", { uid, ...staff, target: { type: "receipt", id: ref.id, label: reference }, details: { amount: total, amount10, amount8, to, note, method, printer: print, layout } });
     return { ok: true, id: ref.id, reference, issuedAt: now, printing: print };

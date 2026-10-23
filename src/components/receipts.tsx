@@ -123,7 +123,7 @@ function Manual({ staffToken, printer, online }: { staffToken: string | null; pr
     <section className="management-panel">
       <h2>見本</h2>
       <ReceiptPaper ref={ref} format={format} reissue={false} to={form.to} note={form.note} total={total} taxes={taxes} reducedMark={false}
-        at={issued?.at ?? Date.now()} method={MANUAL_RECEIPT_METHODS[form.method]} reference={issued?.reference ?? "（発行時に決まります）"} staffName=""/>
+        at={issued?.at ?? Date.now()} method={MANUAL_RECEIPT_METHODS[form.method]} reference={issued?.reference ?? "（発行時に決まります）"} staffCode=""/>
     </section>
   </div>;
 }

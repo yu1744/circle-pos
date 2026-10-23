@@ -51,7 +51,7 @@ test("左右に並べる行は、全角を2文字分として48桁にそろえ�
 test("領収書には宛名・金額・税率ごとの内訳・登録番号を入れ、再発行はわかるようにする", () => {
   const receipt = { storeName: "模擬店", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: true,
     items: [{ name: "焼きそば", quantity: 2, amount: 800, reduced: true }], subtotal: 800, discount: 100, discountReason: "クーポン", total: 700,
-    taxes: [{ rate: 8, amount: 700, tax: 51 }], paidAt: Date.parse("2026-10-19T12:00:00+09:00"), method: "現金", reference: "A-25／abcdefghij", staffName: "相澤" };
+    taxes: [{ rate: 8, amount: 700, tax: 51 }], paidAt: Date.parse("2026-10-19T12:00:00+09:00"), method: "現金", reference: "A-25／abcdefghij", staffCode: "0001" };
   const xml = receiptXml(receipt);
   assert.match(xml, /領収書（再発行）/);
   assert.match(xml, /上様 様/);
@@ -255,7 +255,7 @@ test("お客様に渡す紙には、店舗の名前・住所・URL を入れ、�
   for (const text of ["サンプル店", "〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F", "https://example.com"]) assert.ok(xml.includes(`${text}&#10;`), text);
   assert.ok(!xml.includes("TEL"), "電話は指定したときだけ");
   assert.match(ticketXml({ ...ticket, total: 800 }, { store: { ...store, tel: "03-0000-0000" } }), /TEL 03-0000-0000/);
-  const receipt = receiptXml({ storeName: "サンプル店", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: false, items: [], subtotal: 0, discount: 0, discountReason: "", total: 0, taxes: [], paidAt: 0, method: "現金", reference: "A-25", staffName: "" }, { store });
+  const receipt = receiptXml({ storeName: "サンプル店", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: false, items: [], subtotal: 0, discount: 0, discountReason: "", total: 0, taxes: [], paidAt: 0, method: "現金", reference: "A-25", staffCode: "" }, { store });
   assert.ok(receipt.indexOf("見本ビル2F") < receipt.indexOf("登録番号"), "領収書は発行元の住所のあとに登録番号");
   // 点検・精算・売上のレポートとテスト印刷も、末尾をそろえて店舗の情報を入れる（店名は重ねない）。
   for (const paper of [reportXml({ storeName: "サンプル店", title: "点検レポート", rows: [], printedAt: 0 }, { store, image: RECEIPT_LOGO }), jobXml({ kind: "test", data: { storeName: "サンプル店", requestedAt: 0 } }, { store, image: RECEIPT_LOGO })]) {

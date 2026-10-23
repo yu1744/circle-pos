@@ -23,6 +23,16 @@ const refs = () => {
 };
 
 /** お金を扱う操作の前に呼ぶ。トランザクション内の読み取りなので、書き込みより前に呼ぶこと。 */
+/**
+ * レシート・領収書に印字する担当者の ID（名前はお客様に渡す紙に出さない）。担当者が消されていれば空。
+ * トランザクションの読み取りなので、書き込みより前に呼ぶ。
+ */
+export async function staffCodeOf(tx: Transaction, staffId: string | undefined) {
+  if (!staffId) return "";
+  const doc = await tx.get(refs().staff(staffId));
+  return (doc.get("code") as string | undefined) ?? "";
+}
+
 export async function requireStaff(tx: Transaction, staffToken: unknown, options: { manager?: boolean } = {}) {
   const token = staffTokenSchema.safeParse(staffToken);
   if (!token.success) throw new HttpError(400, "担当者のIDとパスを入力してください。");
