@@ -24,7 +24,7 @@ export function StoreNameMissing() {
   return <p className="alert" role="status">店舗名が未設定です。発行者の分からない領収書にならないよう、責任者が「機器設定」の「店舗の情報」で入れてください。</p>;
 }
 /** 発行者の欄（店名・住所・電話・登録番号。登録番号は登録しているときだけ）。 */
-function Issuer({ staffName = "" }: { staffName?: string }) {
+export function Issuer({ staffName = "" }: { staffName?: string }) {
   const store = useStoreSettings();
   return <p className="receipt-issuer"><b>{store.name || "（店舗名未設定）"}</b>
     {store.address.map(line => <span key={line}><br/>{line}</span>)}

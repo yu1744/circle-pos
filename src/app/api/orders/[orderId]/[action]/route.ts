@@ -2,7 +2,7 @@ import { z } from "zod";
 import { api, authorize, body, HttpError } from "@/lib/http";
 import { idSchema } from "@/lib/orders/domain";
 import { staffTokenSchema } from "@/lib/staff/domain";
-import { applyDiscount, issueReceipt, reprintTicket, transition } from "@/lib/orders/service";
+import { applyDiscount, issueReceipt, issueSaleReceipt, reprintTicket, transition } from "@/lib/orders/service";
 import { reconcileSquare, startSquare } from "@/lib/square/service";
 import { applyCoupon } from "@/lib/coupons/service";
 export const runtime = "nodejs";
@@ -20,7 +20,8 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       const data = z.object({ readyAt: z.number().int().nonnegative() }).parse(await body(request));
       return transition(orderId, action, user.uid, data);
     }
-    if (action === "cash-payment") return transition(orderId, action, user.uid, z.object({ staffToken: staffTokenSchema }).parse(await body(request)));
+    if (action === "cash-payment") return transition(orderId, action, user.uid, z.object({ staffToken: staffTokenSchema, received: z.number().int().min(0).max(10_000_000).optional() }).parse(await body(request)));
+    if (action === "sale-receipt") return issueSaleReceipt(orderId, user.uid, z.object({ staffToken: staffTokenSchema, print: z.boolean().optional() }).parse(await body(request)));
     if (action === "ready" || action === "complete") return transition(orderId, action, user.uid);
     if (action === "discount") {
       const data = z.object({ type: z.enum(["amount", "percent"]), value: z.number().int().min(0).max(100_000), reason: z.string().trim().max(200), staffToken: staffTokenSchema })

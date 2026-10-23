@@ -55,7 +55,7 @@ export async function createOrder(uid: string, input: unknown) {
   });
 }
 
-export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete" | "refund", uid: string, details: { reason?: string; readyAt?: number; staffToken?: string } = {}) {
+export async function transition(id: string, action: "ready" | "undo-ready" | "cancel" | "cash-payment" | "complete" | "refund", uid: string, details: { reason?: string; readyAt?: number; staffToken?: string; received?: number } = {}) {
   const { db } = firebaseAdmin();
   const ref = db.collection("orders").doc(id);
   return db.runTransaction(async tx => {
@@ -116,7 +116,9 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       tx.set(waitRef, { samples: addWaitSample(samples, { orderId: id, readyAt: now, duration: now - order.createdAt }) });
       tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "ready", queuedAt: order.createdAt, readyAt: now });
     } else if (action === "cash-payment") {
-      tx.update(ref, { paymentStatus: "paid", paymentMethod: "cash", paidAt: now, paidBy: uid, paidSessionId: session!.id, paidStaffId: staff!.staffId, paidStaffName: staff!.staffName });
+      // 受け取った金額はレシートのお預かり・お釣りに使う。足りない額では会計しない（画面でも止めている）。
+      if (details.received !== undefined && details.received < order.totalAmount) throw new HttpError(400, "お預かりがお会計金額より少ないため、会計できません。");
+      tx.update(ref, { paymentStatus: "paid", paymentMethod: "cash", paidAt: now, paidBy: uid, paidSessionId: session!.id, paidStaffId: staff!.staffId, paidStaffName: staff!.staffName, ...(details.received !== undefined ? { cashReceived: details.received } : {}) });
       tx.update(session!, { cashSales: FieldValue.increment(order.totalAmount), salesCount: FieldValue.increment(1) });
       audit(tx, "payment.cash", { uid, ...staff!, target: { type: "order", id, label: order.callNumber }, details: { amount: order.totalAmount } });
     } else {
@@ -187,6 +189,40 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
       } }, id, count > 1);
     }
     audit(tx, "order.receipt", { uid, ...staff, target: { type: "order", id, label: doc.get("callNumber") }, details: { count, amount: doc.get("totalAmount"), reissue: count > 1, printer: Boolean(input.print) } });
+    return { ok: true, count, printing: Boolean(input.print) };
+  });
+}
+
+/** 注文から、レシート・領収書に載せる品目・金額・税・お支払い方法を作る。 */
+function paperOf(order: Order, id: string) {
+  const discount = order.discountAmount ?? 0;
+  return {
+    items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
+    subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
+    taxes: taxBreakdown(order.items, discount), paidAt: order.paidAt ?? order.createdAt,
+    method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
+    reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
+  };
+}
+
+/**
+ * レシート（お買上げ明細）を出す。print のときは同じトランザクションでレシートプリンタに予約し、そうでなければ回数だけ記録する
+ * （端末の印刷で画面のレシートを出す）。2回目以降は再発行と印字する。担当者を確かめ、操作ログに残す。
+ */
+export async function issueSaleReceipt(id: string, uid: string, input: { staffToken: string; print?: boolean }) {
+  const { db } = firebaseAdmin();
+  const ref = db.collection("orders").doc(id);
+  return db.runTransaction(async tx => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
+    if (doc.get("paymentStatus") !== "paid") throw new HttpError(409, "レシートは会計済みの注文だけに出せます。");
+    if (input.print) await requirePrinter(tx);
+    const staff = await requireStaff(tx, input.staffToken);
+    const order = { ...doc.data(), id } as Order;
+    const count = (order.saleReceiptCount ?? 0) + 1;
+    tx.update(ref, { saleReceiptCount: count });
+    if (input.print) enqueue(tx, { kind: "sale", data: { ...paperOf(order, id), reissue: count > 1, ...(order.paymentMethod === "cash" && typeof order.cashReceived === "number" ? { received: order.cashReceived } : {}) } }, id, count > 1);
+    audit(tx, "order.sale-receipt", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { count, amount: order.totalAmount, reissue: count > 1, printer: Boolean(input.print) } });
     return { ok: true, count, printing: Boolean(input.print) };
   });
 }
