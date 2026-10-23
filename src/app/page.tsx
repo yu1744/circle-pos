@@ -15,7 +15,8 @@ import styles from "./home.module.css";
  */
 const GROUP_ENTRIES: Screen[] = CASHIER_GROUPS.map(g => {
   const screens = screensOf(g.key);
-  return { ...screens[0], label: g.label, text: screens.map(s => s.label).join("／") };
+  // 画面の名前の途中で折り返さないよう、「／」のあとでだけ折り返す（ゼロ幅スペース＋CSS の keep-all）。
+  return { ...screens[0], label: g.label, text: screens.map(s => s.label).join("／\u200b") };
 });
 const GROUP_ICONS: Record<ScreenGroup, typeof CreditCard> = { sales: CreditCard, products: SlidersHorizontal, admin: UsersRound, settings: Settings };
 const ICONS: Record<string, typeof CreditCard> = {
@@ -48,12 +49,12 @@ export default function Home() {
     );
   };
   return (
-    <Shell manual="overview" title="端末メニュー" subtitle="端末の用途を選択">
-      <section className={`terminal-group ${styles.section}`} aria-labelledby="home-cashier">
+    <Shell manual="overview" title="端末メニュー" subtitle="端末の用途を選択" fill>
+      <section className={`terminal-group ${styles.section} ${styles.main}`} aria-labelledby="home-cashier">
         <h2 id="home-cashier" className={styles.heading}>受付・会計アカウント<small>開いたあと、画面上部のタブで中の画面を切り替えます</small></h2>
         <div className={`terminal-grid ${styles.groups}`}>{GROUP_ENTRIES.map(screen => card(screen, false))}</div>
       </section>
-      <section className={`terminal-group ${styles.section}`} aria-labelledby="home-terminals">
+      <section className={`terminal-group ${styles.section} ${styles.other}`} aria-labelledby="home-terminals">
         <h2 id="home-terminals" className={styles.heading}>ほかの端末</h2>
         <div className={`terminal-grid ${styles.terminals}`}>{TERMINAL_SCREENS.map(screen => card(screen, true))}</div>
       </section>
