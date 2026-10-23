@@ -1,25 +1,14 @@
-/* 端末メニュー：受付・会計アカウントのまとまりの行と、ほかの端末の行。カードが9枚になっても PC・iPad で1画面に収める。 */
+/* 端末メニュー：本日の営業の下に、受付・会計アカウントのまとまりの行と、ほかの端末の行。カードは詰めて PC・iPad で1画面に収める。 */
 .section { margin-bottom: 18px; }
-/*
- * PC・iPad では画面の高さいっぱいに使う：2つの行が残りの高さを分け合い（受付・会計アカウント 2：ほかの端末 3）、
- * カードはその高さまで伸ばす（字の大きさはほかの画面とそろえ、画面の高さでは変えない）。
- */
-@media (min-width: 701px) {
-  .section { display: flex; flex-direction: column; min-height: 0; }
-  .main { flex: 2 1 0; }
-  .other { flex: 3 1 0; }
-  .section > :global(.terminal-grid) { flex: 1; min-height: 0; grid-auto-rows: 1fr; }
-  .section :global(.terminal-card) { height: 100%; }
-}
 .heading { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; color: var(--ink); font-size: 16px; }
 .heading small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .terminals { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.groups :global(.terminal-card), .terminals :global(.terminal-card) { min-height: 150px; gap: 10px; padding: 20px 40px 18px 22px; }
+.groups :global(.terminal-card), .terminals :global(.terminal-card) { min-height: 128px; gap: 8px; padding: 18px 40px 16px 22px; }
 .groups :global(.terminal-card h2), .terminals :global(.terminal-card h2) { font-size: 22px; }
 .groups :global(.terminal-card p) { word-break: keep-all; }
 /* まとまりのカードは中の画面の名前だけなので、端末のカードより低くする。 */
-.groups :global(.terminal-card) { min-height: 120px; }
+.groups :global(.terminal-card) { min-height: 96px; }
 /* iPad の横向き（1180px）でも、ほかの端末は1行に並べて1画面に収める（名前が折り返さないよう字と余白を詰める）。 */
 @media (max-width: 1200px) {
   .terminals :global(.terminal-card) { padding: 18px 32px 16px 18px; }
