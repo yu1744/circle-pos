@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useRef, useState } from "react";
 import { Clock3, Minus, Plus, ShoppingBag, ArrowRight, Store, Ticket, Trash2 } from "lucide-react";
 import { useLive, useOnline } from "@/hooks/use-live";
@@ -117,7 +118,7 @@ export function Kiosk() {
     finally { guard.current = false; setBusy(false); }
   }
   if (receipt) return <section className="receipt order-done" aria-live="polite"><DoneMark/><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number fuda fuda-bold">{receipt.callNumber}</strong>{receipt.coupon && <CampaignCouponNotice label={receipt.coupon}/>}{print === "failed" ? <TicketTrouble order={{ id: receipt.id, callNumber: receipt.callNumber }} problem={receipt.printProblem} onReprinted={printJobId => setReceipt({ ...receipt, printJobId, printProblem: null })} onFinished={finish}/>
-    : print === "printing" ? <p className="ticket-notice" role="status"><Ticket size={26}/><b>番号札を印刷しています…</b></p>
+    : print === "printing" ? <LoadingIndicator description="番号札を印刷しています…" overlay={false}/>
     : receipt.printing ? <><p className="ticket-notice"><Ticket size={26}/><b>番号札をお取りになり、お呼出しまでお待ちください</b></p><p>番号札の QR をスマートフォンで読み取ると、待ち状況を確認できます。<br/><b>お会計（{yen(total)}）は商品のお受け取り時です。</b></p></> : <p>番号を覚えて、お呼出しまでお待ちください。<br/><b>お会計（{yen(total)}）は商品のお受け取り時です。</b></p>}{waitMinutes !== null && print !== "failed" && <p className="wait-estimate"><Clock3 size={20}/>調理完了まで 約{waitMinutes}分（目安）</p>}{!waiting && <div className="return-timer"><span className="pill">{Math.max(0, remaining)}秒後に注文画面へ戻ります</span><span className="return-bar" aria-hidden="true"><i/></span></div>}</section>;
   // 結果未確認の注文があるときは、その確認を優先する（サーバー側で同じ注文として扱われる）。
   if (!register.loading && !register.data?.sessionId && !pending) return <section className="kiosk-closed" role="status"><Store size={72} strokeWidth={1.5}/><h2>ただいま準備中です</h2><p>{register.error ? "受付状況を確認できません。スタッフにお声がけください。" : "注文の受付開始まで、しばらくお待ちください。"}</p></section>;
