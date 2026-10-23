@@ -1533,6 +1533,13 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .survey-response-list article { padding: 12px; border: 1px solid var(--line); }
 .survey-comment { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
 .survey-receipt-note { overflow-wrap: anywhere; }
+/* アンケートの回答（左）と、お客様が見る回答ページの見本（右）。狭い画面では縦に並べる。 */
+.survey-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 20px; align-items: start; }
+.survey-layout > .management-panel { margin: 0; }
+.survey-preview-panel { position: sticky; top: 0; }
+.survey-preview { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.survey-preview h3 { margin: 0 0 12px; }
+@media (max-width: 900px) { .survey-layout { grid-template-columns: 1fr; } .survey-preview-panel { position: static; } }
 .toast-stack { max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-enter .18s ease-out; } }
 @keyframes toast-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
