@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Order, OrderItem, Product } from "@/types/order";
 import { rateOf } from "./tax";
+import { salePriceOf } from "@/lib/products/domain";
 
 export const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 export const cartSchema = z.object({
@@ -14,7 +15,9 @@ export function priceCart(items: {productId: string; quantity: number}[], produc
     if (!product?.isAvailable || product.isHidden) throw new Error("販売を終了した商品があります。カートを確認してください。");
     if (typeof product.stock === "number" && product.stock < item.quantity) throw new Error(product.stock === 0 ? `「${product.name}」は売り切れました。カートを確認してください。` : `「${product.name}」は残り${product.stock}個です。数量を減らしてください。`);
     if (!Number.isSafeInteger(product.price) || product.price < 1 || product.price > 100_000) throw new Error("商品価格が不正です。");
-    return { ...item, name: product.name, price: product.price, taxRate: rateOf(product) };
+    // セール中はセール価格で受け、元の価格を listPrice に残す（レシート・売上で元の価格を見せられるように）。
+    const sale = salePriceOf(product);
+    return { ...item, name: product.name, price: sale ?? product.price, taxRate: rateOf(product), ...(sale === null ? {} : { listPrice: product.price }) };
   });
 }
 export function businessDate(now: Date) {

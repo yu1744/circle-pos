@@ -17,9 +17,10 @@ export async function authorize(request: Request, roles: Role[]) {
   if (role !== "admin" && !roles.includes(role)) throw new HttpError(403, "この操作の権限がありません。");
   return user;
 }
-export async function body(request: Request) {
+/** JSON の本文を読む。ふつうは 16KB まで。画像を送るAPIだけ、そのAPIの上限を maxLength で渡す。 */
+export async function body(request: Request, maxLength = 16_384) {
   const raw = await request.text();
-  if (raw.length > 16_384) throw new HttpError(413, "リクエストが大きすぎます。");
+  if (raw.length > maxLength) throw new HttpError(413, "リクエストが大きすぎます。");
   try { return JSON.parse(raw); } catch { throw new HttpError(400, "入力形式が不正です。"); }
 }
 export async function api(action: () => Promise<unknown>) {
