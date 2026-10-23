@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
 import { CircleHelp, LayoutGrid, LogOut, Printer, QrCode, WifiOff, X } from "lucide-react";
@@ -93,9 +94,9 @@ export function Shell({ title, subtitle, children, monitor = false, fill = false
     {showManual && <ManualDialog open={manualOpen} initial={manual} onClose={() => setManualOpen(false)}/>}
   </div>;
 }
-export function LiveStatus({ loading, error, fresh }: { loading: boolean; error: string; fresh: boolean }) {
+export function LiveStatus({ loading, error, fresh, loadingMessage = "注文データを読み込んでいます…" }: { loading: boolean; error: string; fresh: boolean; loadingMessage?: string }) {
   if (error) return <p className="alert" role="alert">{error}</p>;
-  if (loading) return <p className="empty" role="status">注文データを読み込んでいます…</p>;
+  if (loading) return <LoadingIndicator description={loadingMessage}/>;
   if (!fresh) return <p className="alert" role="status">サーバーとの同期を待っています。表示が最新でない可能性があります。</p>;
   return null;
 }

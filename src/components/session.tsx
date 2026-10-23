@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { onIdTokenChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
@@ -39,7 +40,7 @@ export async function post<T = { ok: boolean }>(path: string, data: unknown = {}
 export function RoleGate({ role, children }: { role: TerminalRole; children: ReactNode }) {
   const session = useSession();
   if (!firebaseConfigured) return <div className="setup-card"><ShieldCheck size={40}/><p className="eyebrow">初期設定</p><h1>端末設定が必要です</h1><p>Firebaseの接続設定が必要です。<br/>READMEに従って環境変数を設定すると、この画面を利用できます。</p><a className="button secondary" href="/">画面一覧へ</a></div>;
-  if (session.loading) return <div className="empty" role="status">認証を確認しています…</div>;
+  if (session.loading) return <LoadingIndicator description="認証を確認しています…" fullPage/>;
   if (!session.user) return <Login role={role}/>;
   if (session.role !== role && session.role !== "admin") return <div className="setup-card"><ShieldCheck size={40}/><h1>この端末の権限を確認してください</h1><p>この画面には「{role}」の権限が必要です。</p><button onClick={() => signOut(firebaseClient().auth)}>別のアカウントでログイン</button><a href="/">画面一覧へ</a></div>;
   return <>{children}</>;

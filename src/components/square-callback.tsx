@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./loading-indicator";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, CreditCard } from "lucide-react";
@@ -44,5 +45,5 @@ export function SquareCallback() {
     }
     void verify();
   }, [verify]);
-  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><p role="status">{message}</p>{status === "error" && <button onClick={verify}>もう一度確認する</button>}{returnTo === "/pay" ? <Link className="button secondary" href="/pay">決済待機に戻る</Link> : <Link className="button secondary" href={`/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`}>受付・お渡しへ戻る</Link>}</section>;
+  return <section className="setup-card"><div className="success-icon">{status === "paid" ? <Check size={32}/> : <CreditCard size={32}/>}</div><h2>{status === "paid" ? "決済を確認しました" : status === "loading" ? "確認しています" : "決済の確認が必要です"}</h2><>{status === "loading" ? <LoadingIndicator description="Squareの決済結果を照合しています…"/> : <p role="status">{message}</p>}</>{status === "error" && <button onClick={verify}>もう一度確認する</button>}{returnTo === "/pay" ? <Link className="button secondary" href="/pay">決済待機に戻る</Link> : <Link className="button secondary" href={`/cashier${orderId ? `?order=${encodeURIComponent(orderId)}` : ""}`}>受付・お渡しへ戻る</Link>}</section>;
 }
