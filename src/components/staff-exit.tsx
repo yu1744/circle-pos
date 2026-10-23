@@ -35,7 +35,7 @@ export function StaffExit() {
     <button type="button" className="topbar-action" aria-label="従業員" onClick={() => setOpen(true)}><UserRound size={18}/><span>従業員</span></button>
     <ConfirmDialog open={open && !verified} title="従業員のIDとパスを入力してください" confirmLabel={busy ? "確かめています…" : "確かめる"} busy={busy} confirmDisabled={!valid} onCancel={close} onConfirm={() => void verify()}>
       <p>お客様用の画面を離れるときは、従業員が ID とパスを入れてください。</p>
-      <CameraQrButton label="担当者QRをカメラで読み取る" title="担当者カードを読み取る" parse={staffBadgeFromQr} disabled={busy} onRead={badge => void verify(badge)}/>
+      <CameraQrButton label="担当者QRをカメラで読み取る" title="担当者カードを読み取る" facingMode="user" parse={staffBadgeFromQr} disabled={busy} onRead={badge => void verify(badge)}/>
       <form className="staff-sign-in" onSubmit={e => { e.preventDefault(); void verify(); }}>
         <label className="modal-field">ID<NumericInput label="ID" kind="code" value={code} onChange={setCode} autoFocus/></label>
         <label className="modal-field">パス<NumericInput label="パス" kind="code" value={pin} onChange={setPin} password/></label>

@@ -5,6 +5,7 @@ import type { PrinterStatus } from "@/hooks/use-printer";
 import { PRINTER_STALE_MS } from "@/lib/printer/epson";
 import { failureReason } from "@/lib/printer/failure";
 import { Toast } from "./toast";
+import { useNotificationSound } from "@/lib/sound";
 
 /** 印刷の失敗を知らせる時間（これより前の失敗は出さない）。 */
 const FAILURE_SHOW_MS = 10 * 60_000;
@@ -17,6 +18,7 @@ export function CashierNotices({ registerClosed, registerError, scanError, messa
   registerClosed: boolean; registerError: string; scanError: string; message: string; printers: PrinterStatus[];
   onDismissScan: () => void; onDismissMessage: () => void; onOpenOrder: (orderId: string) => void;
 }) {
+  useNotificationSound(registerError ? [`register:${registerError}`] : []);
   return <>
     {registerClosed && <Toast tone="warning">レジ開け前、または精算後のため会計できません。<Link href="/register">レジ点検・精算</Link>でレジ開けしてください。</Toast>}
     {registerError && <Toast tone="error">{registerError}</Toast>}
@@ -35,6 +37,10 @@ function PrinterNotices({ printers, onOpenOrder }: { printers: PrinterStatus[]; 
   const stale = printers.filter(p => now - p.lastSeenAt > PRINTER_STALE_MS);
   const offlineKey = `offline:${stale.map(p => p.id).join(",")}`;
   const failures = printers.flatMap(p => p.lastFailure && now - p.lastFailure.at < FAILURE_SHOW_MS ? [{ printer: p.id, ...p.lastFailure }] : []);
+  useNotificationSound([
+    ...(stale.length > 0 && !dismissed.includes(offlineKey) ? [offlineKey] : []),
+    ...failures.map(f => `failure:${f.printer}:${f.at}`).filter(key => !dismissed.includes(key)),
+  ]);
   return <>
     {stale.length > 0 && !dismissed.includes(offlineKey) && <Toast tone="warning" onClose={() => dismiss(offlineKey)}>番号札プリンタ{stale.map(p => p.id !== "default" ? `（${p.id}）` : "").join("")}がつながっていません。電源・用紙・ネットワークを確認してください。</Toast>}
     {failures.map(f => {

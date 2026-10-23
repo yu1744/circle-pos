@@ -50,11 +50,20 @@ test("スタッフ確認後にプリンタ状態が見え、確認前には問�
 });
 test("お客様画面のエラー通知を表示し、閉じると同じ通知は再表示しない", async ({ mount, page }) => {
   await page.clock.install();
-  await mount(<CustomerAlertNotices/>, { hooksConfig: { role: "cashier", responses: { "/api/customer-alerts": { alerts: [{ id: "t", eventId: "event-1", source: "kiosk", message: "番号札を印刷できませんでした", callNumber: "A-01", updatedAt: Date.now() }] } } } satisfies Fixtures });
+  const alerts = [{ id: "t", eventId: "event-1", source: "kiosk", message: "番号札を印刷できませんでした", callNumber: "A-01", updatedAt: Date.now() }];
+  const config = { role: "cashier", responses: { "/api/customer-alerts": { alerts } } } satisfies Fixtures;
+  const component = await mount(<CustomerAlertNotices/>, { hooksConfig: config });
   await expect(page.getByRole("alert")).toContainText("A-01");
   await page.getByRole("button", { name: "お知らせを閉じる" }).click();
   await page.clock.runFor(5500);
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await component.unmount();
+  await mount(<CustomerAlertNotices/>, { hooksConfig: config });
+  await page.clock.runFor(5500);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.evaluate(alerts => (window as unknown as { __updateFixtures: (value: unknown) => void }).__updateFixtures({ responses: { "/api/customer-alerts": { alerts } } }), [{ ...alerts[0], eventId: "event-2" }]);
+  await page.clock.runFor(5500);
+  await expect(page.getByRole("alert")).toContainText("A-01");
 });
 test("発券条件を追加して別のクーポンを設定できる", async ({ mount, page }) => {
   await mount(<Shell title="クーポン" subtitle=""><CampaignPanel staffToken={manager.token} allowed online/></Shell>, { hooksConfig: { products: [product] } satisfies Fixtures });

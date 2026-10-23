@@ -1,14 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * 画面の効果音。読み上げは周りの騒がしさで聞き取れないので、注意を引く短い音だけを鳴らす。
  * 音はその場で合成する（音声ファイルを持たない）。ブラウザは画面に一度触れるまで音を出させないので、
  * 最初の操作で鳴らせるようにする（useSoundUnlock）。鳴らせない間は何もしない。
  */
-export type SoundKind = "chime" | "complete" | "scan" | "coupon" | "error" | "relay";
+export type SoundKind = "chime" | "complete" | "scan" | "coupon" | "error" | "relay" | "alert";
 /** [周波数(Hz), 鳴り始め(秒), 長さ(秒)] の並び。 */
 const TONES: Record<SoundKind, { wave: OscillatorType; volume: number; notes: [number, number, number][] }> = {
+  // 機器の異常・お客様端末のエラー：読み取り音と区別できる、はっきりした3音。
+  alert: { wave: "square", volume: 0.6, notes: [[880, 0, 0.25], [660, 0.35, 0.25], [880, 0.7, 0.4]] },
   // 呼出表示：「ピンポーン」（ミ→ド）。遠くでも気づけるよう長めに響かせる。
   chime: { wave: "sine", volume: 0.7, notes: [[659.25, 0, 1.1], [523.25, 0.5, 1.6]] },
   // 注文完了：明るい3音（ド→ミ→ソ）。
@@ -92,4 +94,17 @@ export function useSoundUnlock() {
     return () => { window.removeEventListener("pointerdown", unlock, true); window.removeEventListener("keydown", unlock, true); context()?.removeEventListener("statechange", update); };
   }, []);
   return ready;
+}
+
+/** 表示中の重要通知は1回だけ鳴らす。解消後に再発した通知はもう一度知らせる。 */
+export function useNotificationSound(keys: string[]) {
+  const ready = useSoundUnlock();
+  const sounded = useRef(new Set<string>());
+  useEffect(() => {
+    const active = new Set(keys);
+    for (const key of sounded.current) if (!active.has(key)) sounded.current.delete(key);
+    if (ready && keys.some(key => !sounded.current.has(key)) && playSound("alert")) {
+      keys.forEach(key => sounded.current.add(key));
+    }
+  }, [keys, ready]);
 }
