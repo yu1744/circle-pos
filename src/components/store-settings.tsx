@@ -12,7 +12,7 @@ const blankAddress = (lines: string[]) => Array.from({ length: STORE_ADDRESS_LIN
  * 店舗の情報（レシート・領収書の発行者）。店名・住所などはリポジトリに置かず Firestore（settings/store）に持つ。
  * すべてのレシートに効くので、保存は責任者だけができる（サーバーで確かめ、操作ログに残す）。
  */
-export function StoreSettingsPanel({ staffToken, isManager, online }: { staffToken: string | null; isManager: boolean; online: boolean }) {
+export function StoreSettingsPanel({ staffToken, isManager, online, onChange }: { staffToken: string | null; isManager: boolean; online: boolean; onChange?: (draft: Form) => void }) {
   const store = useStoreSettings();
   const canEdit = online && !!staffToken && isManager && !store.loading;
   const reason = !staffToken ? "担当者を設定すると変えられます。" : !isManager ? "店舗の情報はすべてのレシートに効くため、責任者だけが変えられます。" : !online ? "オフラインのため保存できません。" : "";
@@ -23,6 +23,8 @@ export function StoreSettingsPanel({ staffToken, isManager, online }: { staffTok
   // 入力していない間は、ほかの端末で変えた内容に追従する。
   useEffect(() => { if (!dirty && !store.loading) setForm({ name: store.name, address: blankAddress(store.address), url: store.url, tel: store.tel, registrationNumber: store.registrationNumber }); },
     [store.loading, store.name, store.address, store.url, store.tel, store.registrationNumber, dirty]);
+  // 入力中の内容を、レシートの見本に映す。
+  useEffect(() => { onChange?.(form); }, [form, onChange]);
   const set = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setDirty(true); setMessage(""); };
   const parsed = storeFieldsSchema.safeParse(form);
   const problem = parsed.success ? "" : parsed.error.issues[0]?.message ?? "入力を確かめてください。";
@@ -35,7 +37,7 @@ export function StoreSettingsPanel({ staffToken, isManager, online }: { staffTok
   }
   return <form className="management-panel device-panel store-panel" onSubmit={e => { e.preventDefault(); void save(); }}>
     <h2><Store size={20}/>店舗の情報</h2>
-    <p className="device-note">レシート・領収書の発行者として、末尾に印字します（画面から印刷する領収書にも使います）。登録番号は適格請求書発行事業者として登録しているときだけ入れてください。</p>
+    <p className="device-note">レシート・領収書の発行者として、末尾に印字します（画面から印刷する領収書にも使います）。登録番号は適格請求書発行事業者として登録しているときだけ入れてください。右の見本に、入力中の内容が映ります。</p>
     <fieldset disabled={!canEdit || busy} className="store-fields">
       {/* 3列：店名・電話・ホームページ／住所の3行／登録番号。 */}
       <label>店名<input value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} placeholder="例：模擬店 そらカフェ"/></label>

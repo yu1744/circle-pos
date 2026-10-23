@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { columns, createThrottle, jobFromStored, jobXml, storedJobData, type PrintJob, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGOS } from "../src/lib/printer/logo";
-const RECEIPT_LOGO = RECEIPT_LOGOS.shop;
+/** テスト用の店舗ロゴ（本物の店舗ロゴはリポジトリに置かず、店舗情報でアップロードする）。 */
+const RECEIPT_LOGO = { width: 16, height: 2, data: "//8AAA==" };
 import { checkRows, closeReceiptRows } from "../src/lib/register/domain";
 import { salesRows, summarizeSales } from "../src/lib/sales/domain";
 import { PAYMENT_BRANDS } from "../src/lib/printer/payments";
@@ -229,7 +230,7 @@ test("印刷予約は Firestore に保存できる形にする（配列の中に
   assert.equal(jobXml(jobFromStored("report", { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 })), jobXml({ kind: "report", data: { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 } }));
 });
 test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロゴ・URL を入れ、先頭は店舗のロゴにする", () => {
-  const options = { image: RECEIPT_LOGOS.shop, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, columns: 48 };
+  const options = { image: RECEIPT_LOGO, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, columns: 48 };
   const xmls = [
     ticketXml({ ...ticket, total: 800, qr: "https://x/wait/A-25-KRCabc" }, options),
     reportXml({ storeName: "模擬店", title: "点検レポート", rows: [], printedAt: 0 }, options),
@@ -237,7 +238,7 @@ test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロ
     jobXml({ kind: "coupons", data: { storeName: "", label: "¥100引き", note: "", validUntil: "2026-10-25", codes: ["CPN-AAAA-BBBB-CCCC", "CPN-DDDD-EEEE-FFFF"] } }, options),
   ];
   for (const xml of xmls) {
-    assert.match(xml, new RegExp(`^<epos-print[^>]*><text align="center"/><image width="${RECEIPT_LOGOS.shop.width}" height="${RECEIPT_LOGOS.shop.height}"`), "先頭は店舗のロゴ");
+    assert.match(xml, new RegExp(`^<epos-print[^>]*><text align="center"/><image width="${RECEIPT_LOGO.width}" height="${RECEIPT_LOGO.height}"`), "先頭は店舗のロゴ");
     assert.match(xml, new RegExp(`<text font="font_b"/><text [^>]*>Powered by&#10;</text><image width="${RECEIPT_LOGOS.poweredBy.width}"[^>]*>[^<]*</image><text [^>]*>solalabs\\.jp&#10;</text><text font="font_a"/>`));
     assert.ok(xml.lastIndexOf("Powered by") > xml.lastIndexOf("<symbol") , "QR より後（いちばん下）");
   }
@@ -256,7 +257,7 @@ test("お客様に渡す紙には、店舗の名前・住所・URL を入れ、�
   const receipt = receiptXml({ storeName: "サンプル店", registrationNumber: "T1234567890123", to: "上様", note: "お品代として", reissue: false, items: [], subtotal: 0, discount: 0, discountReason: "", total: 0, taxes: [], paidAt: 0, method: "現金", reference: "A-25", staffName: "" }, { store });
   assert.ok(receipt.indexOf("見本ビル2F") < receipt.indexOf("登録番号"), "領収書は発行元の住所のあとに登録番号");
   // 点検・精算・売上のレポートとテスト印刷も、末尾をそろえて店舗の情報を入れる（店名は重ねない）。
-  for (const paper of [reportXml({ storeName: "サンプル店", title: "点検レポート", rows: [], printedAt: 0 }, { store, image: RECEIPT_LOGOS.shop }), jobXml({ kind: "test", data: { storeName: "サンプル店", requestedAt: 0 } }, { store, image: RECEIPT_LOGOS.shop })]) {
+  for (const paper of [reportXml({ storeName: "サンプル店", title: "点検レポート", rows: [], printedAt: 0 }, { store, image: RECEIPT_LOGO }), jobXml({ kind: "test", data: { storeName: "サンプル店", requestedAt: 0 } }, { store, image: RECEIPT_LOGO })]) {
     for (const text of ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F", "https://example.com"]) assert.ok(paper.includes(`${text}&#10;`), text);
     assert.equal(paper.match(/サンプル店&#10;/g)?.length, 1, "店名は末尾の1回だけ（先頭はロゴ）");
   }

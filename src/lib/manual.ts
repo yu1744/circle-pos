@@ -2,7 +2,7 @@
  * 画面内に表示する操作マニュアル。各画面の上部バー「使い方」と、/manual の一覧ページで同じ内容を使う。
  * 画面の文言・ボタン名を変えたら、ここも合わせて直すこと。
  */
-export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts";
+export type ManualKey = "overview" | "staff" | "audit" | "register" | "cashier" | "kitchen" | "kiosk" | "monitor" | "menu" | "sales" | "devices" | "coupons" | "receipts" | "store";
 export type Manual = { title: string; account: string; sections: { heading: string; steps: string[] }[] };
 /**
  * 節に添える画面の画像（public/manual/<名前>.jpg）。`npm run manual:images` で、テスト用のデータを入れた画面を撮って作り直す。
@@ -304,6 +304,24 @@ export const MANUALS: Record<ManualKey, Manual> = {
       ] },
     ],
   },
+  store: {
+    title: "店舗情報", account: "受付・会計アカウント（保存は責任者）",
+    sections: [
+      { heading: "店舗の情報", steps: [
+        "レシート・領収書の発行者として印字する店名・電話・ホームページ・住所（3行まで）・登録番号を入れて「店舗の情報を保存」を押す。右の「レシートの見本」に入力中の内容が映る。",
+        "登録番号は、適格請求書発行事業者として登録しているときだけ入れる（T と13桁の数字）。空なら登録番号は印字しない。",
+        "店名が空のままだと、領収書の画面に「店舗名が未設定です」と出る。",
+      ] },
+      { heading: "店舗ロゴ", steps: [
+        "「画像を選ぶ」で店舗ロゴの画像（PNG・JPEG など）を選ぶ。余白は自動で切り詰め、レシートに印字される白黒の見た目でプレビューされる。",
+        "よければ「このロゴを保存」。次に印刷するレシートから先頭に入る。「ロゴを外す」と、先頭には店名を印字する。",
+        "色の薄いロゴは白黒にすると薄くなることがある。見本で読みにくいときは、濃い色の画像を選び直す。",
+      ] },
+      { heading: "決まり", steps: [
+        "保存・ロゴの変更は責任者だけができ、操作ログに残る。店舗の情報とロゴはアプリのコードには入っておらず、このシステムのデータ（Firestore）に保存される。",
+      ] },
+    ],
+  },
   devices: {
     title: "機器設定", account: "受付・会計アカウント（切り替えは責任者）",
     sections: [
@@ -319,13 +337,8 @@ export const MANUALS: Record<ManualKey, Manual> = {
         "QRリーダーをオフにすると、会計画面で読み取りを受け付けない。注文は呼出番号で検索する。番号札の QR はお客様の待ち状況の確認にも使うので、印刷は続く。",
         "直ったら「オン（使う）」に戻す。",
       ] },
-      { heading: "店舗の情報", steps: [
-        "レシート・領収書の発行者として印字する店名・電話・ホームページ・住所（3行まで）・登録番号を、責任者が「店舗の情報」に入れて「店舗の情報を保存」を押す。次に印刷するレシートから使われ、操作ログに残る。",
-        "登録番号は、適格請求書発行事業者として登録しているときだけ入れる（T と13桁の数字）。空なら登録番号は印字しない。",
-        "店名が空のままだと、領収書の画面に「店舗名が未設定です」と出る。",
-      ] },
     ],
   },
 };
 /** 端末メニュー・タブと同じ順番（受付・会計の画面 → ほかの端末）。 */
-export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "devices", "kiosk", "kitchen", "monitor"];
+export const MANUAL_ORDER: ManualKey[] = ["overview", "cashier", "receipts", "register", "menu", "sales", "staff", "coupons", "audit", "store", "devices", "kiosk", "kitchen", "monitor"];

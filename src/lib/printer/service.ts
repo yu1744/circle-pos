@@ -10,6 +10,7 @@ import { RECEIPT_LOGOS } from "./logo";
 import { PAYMENT_BRANDS } from "./payments";
 import { PRINTER_STALE_MS, PRINT_MAX_ATTEMPTS, PRINT_RETRY_MS, createThrottle, jobFromStored, jobXml, storedJobData, logoKeyOf, paperColumns, printRequestXml, toStoreInfo, withStore, type PrintJob, type TicketData } from "./epson";
 import { readStoreSettings } from "@/lib/store/service";
+import { readStoreLogo } from "@/lib/store/logo";
 import { EMPTY_STORE } from "@/lib/store/domain";
 
 /**
@@ -118,7 +119,7 @@ export async function nextPrint(printerId: string) {
     const stale = sent.docs.filter(doc => now - (doc.get("sentAt") ?? 0) > PRINT_RETRY_MS);
     const candidates = [...queued.docs, ...stale].sort((a, b) => a.get("createdAt") - b.get("createdAt"));
     // 店舗の情報（店名・住所・登録番号）は、印刷する直前に今の設定を入れる。読み取りは書き込みより前に、印刷するものがあるときだけ。
-    const store = candidates.length ? await readStoreSettings(tx) : null;
+    const [store, logo] = candidates.length ? await Promise.all([readStoreSettings(tx), readStoreLogo(tx)]) : [null, null];
     let picked: (typeof candidates)[number] | null = null;
     for (const doc of candidates) {
       if ((doc.get("attempts") ?? 0) >= PRINT_MAX_ATTEMPTS) { tx.update(doc.ref, { status: "failed", finishedAt: now, code: "no-response" }); continue; }
@@ -131,7 +132,7 @@ export async function nextPrint(printerId: string) {
       lastWaiting.set(key, waiting);
     }
     // 以前の番号札の予約は、内容を ticket に入れていた。
-    return picked ? printRequestXml(picked.id, jobXml(withStore(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), store ?? EMPTY_STORE), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: RECEIPT_LOGOS.shop, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: toStoreInfo(store ?? EMPTY_STORE), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
+    return picked ? printRequestXml(picked.id, jobXml(withStore(jobFromStored(picked.get("kind") ?? "ticket", picked.get("data") ?? picked.get("ticket")), store ?? EMPTY_STORE), { logo: logoKeyOf(process.env.EPSON_LOGO_KEY), image: logo, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, store: toStoreInfo(store ?? EMPTY_STORE), columns: paperColumns(process.env.EPSON_PAPER_MM), payments: Object.values(PAYMENT_BRANDS) })) : "";
   });
 }
 

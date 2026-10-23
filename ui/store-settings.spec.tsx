@@ -1,38 +1,82 @@
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { Shell } from "../src/components/ui";
+import { StoreManager } from "../src/components/store-manager";
 import { DeviceSettingsManager } from "../src/components/devices";
 import { ReceiptIssuer } from "../src/components/receipts";
 import type { Fixtures } from "./mocks/fixtures";
 import { clerk, manager, orders, staff } from "./data";
 
-/** 店舗の情報（settings/store）：機器設定で責任者が入れ、レシート・領収書の発行者に使う。 */
+/** 店舗情報のタブ：店舗の情報とロゴを入れ、レシートの見本で確かめる。どちらも Firestore に置き、保存は責任者だけ。 */
 const posts = (page: Page) => page.evaluate(() => (window as unknown as { __posts?: { path: string; body: Record<string, unknown> }[] }).__posts ?? []);
 const store = { name: "サンプル店", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", registrationNumber: "" };
+const mountStore = (mount: (jsx: React.JSX.Element, options: { hooksConfig: Fixtures }) => Promise<unknown>, fixtures: Partial<Fixtures>) =>
+  mount(<Shell tabbed fill title="店舗情報" subtitle="レシートに印字する店舗の情報とロゴ" manual="store"><StoreManager/></Shell>, { hooksConfig: { path: "/store", staff, currentStaff: manager, store, ...fixtures } });
+/** テストの中で、白地に黒い四角の PNG を作る（アップロードする画像の代わり）。 */
+async function samplePng(page: Page) {
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas"); canvas.width = 400; canvas.height = 200;
+    const context = canvas.getContext("2d")!; context.fillStyle = "#fff"; context.fillRect(0, 0, 400, 200);
+    context.fillStyle = "#000"; context.fillRect(100, 50, 200, 100);
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(dataUrl.split(",")[1], "base64");
+}
 
-test("機器設定：責任者は店舗の情報を入れて保存でき、間違った登録番号では保存できない", async ({ mount, page }) => {
-  await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: manager, store } satisfies Fixtures });
-  const panel = page.locator(".store-panel");
+test("店舗情報：入力した内容がレシートの見本に映り、責任者は保存でき、間違った登録番号では保存できない", async ({ mount, page }) => {
+  await mountStore(mount, {});
+  const panel = page.locator(".store-panel"), preview = page.locator(".receipt-preview-paper");
   await expect(panel.getByLabel("店名")).toHaveValue("サンプル店");
-  await expect(panel.getByLabel(/住所（2行目/)).toHaveValue("見本ビル2F");
+  await expect(preview).toContainText("見本ビル2F");
+  await expect(preview.locator(".receipt-preview-name")).toHaveText("サンプル店");
   const save = panel.getByRole("button", { name: "店舗の情報を保存" });
   await expect(save).toBeDisabled();
+  await panel.getByLabel("店名").fill("そらカフェ");
+  await expect(preview).toContainText("そらカフェ");
   await panel.getByLabel(/登録番号/).fill("T123");
   await expect(panel.getByText("登録番号は T と13桁の数字です。")).toBeVisible();
   await expect(save).toBeDisabled();
   await panel.getByLabel(/登録番号/).fill("t1234567890123");
-  await expect(panel.getByLabel(/登録番号/)).toHaveValue("T1234567890123");
-  await page.screenshot({ path: "test-results/store-settings.png", fullPage: true });
+  await expect(preview).toContainText("登録番号 T1234567890123");
   await save.click();
   await expect(panel.getByRole("status")).toHaveText(/店舗の情報を保存しました/);
-  expect((await posts(page)).find(p => p.path === "/api/settings/store")?.body).toMatchObject({ name: "サンプル店", address: [...store.address, ""], registrationNumber: "T1234567890123", staffToken: manager.token });
+  expect((await posts(page)).find(p => p.path === "/api/settings/store")?.body).toMatchObject({ name: "そらカフェ", registrationNumber: "T1234567890123", staffToken: manager.token });
 });
 
-test("機器設定：責任者でなければ店舗の情報は変えられない", async ({ mount, page }) => {
-  await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: clerk, store } satisfies Fixtures });
-  const panel = page.locator(".store-panel");
-  await expect(panel.getByLabel("店名")).toBeDisabled();
-  await expect(panel.getByRole("button", { name: "店舗の情報を保存" })).toBeDisabled();
+test("店舗ロゴ：画像を選ぶと白黒のプレビューと見本に映り、保存すると印刷用の点を送る", async ({ mount, page }) => {
+  await mountStore(mount, {});
+  await expect(page.locator(".logo-panel")).toContainText("登録されていません");
+  await page.getByLabel("店舗ロゴの画像").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await samplePng(page) });
+  await expect(page.getByRole("img", { name: "保存前の店舗ロゴ" })).toBeVisible();
+  await expect(page.locator(".receipt-preview-logo")).toBeVisible();
+  await page.screenshot({ path: "test-results/store-manager.png" });
+  await page.getByRole("button", { name: "このロゴを保存" }).click();
+  await expect(page.locator(".logo-panel").getByRole("status")).toHaveText(/店舗ロゴを保存しました/);
+  const body = (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body as { logo: { raster: { width: number; height: number; data: string }; preview: string } };
+  // 黒い四角だけが残るよう余白を切り詰め、幅 256 ドット以内に縮める（200×100 → 200×100）。
+  expect(body.logo.raster.width % 8).toBe(0);
+  expect(body.logo.raster.width).toBeLessThanOrEqual(256);
+  expect(body.logo.raster.height).toBe(100);
+  expect(body.logo.preview).toMatch(/^data:image\/png;base64,/);
+});
+
+test("店舗ロゴ：登録済みのロゴを外せる。責任者でなければ店舗の情報もロゴも変えられない", async ({ mount, page }) => {
+  const logo = { raster: { width: 8, height: 1, data: "/w==" }, preview: "data:image/png;base64,iVBORw0KGgo=" };
+  const component = await mountStore(mount, { storeLogo: logo });
+  await page.getByRole("button", { name: "ロゴを外す" }).click();
+  await page.getByRole("button", { name: "外す", exact: true }).click();
+  await expect.poll(async () => (await posts(page)).find(p => p.path === "/api/settings/store-logo")?.body).toEqual({ staffToken: manager.token, logo: null });
+  await (component as { unmount: () => Promise<void> }).unmount();
+  await mountStore(mount, { currentStaff: clerk, storeLogo: logo });
+  await expect(page.locator(".store-panel").getByLabel("店名")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "画像を選ぶ" })).toBeDisabled();
+  await expect(page.getByText("責任者だけが変えられます").first()).toBeVisible();
+});
+
+test("機器設定の画面には店舗の情報を出さない（店舗情報のタブに分けた）", async ({ mount, page }) => {
+  await mount(<Shell tabbed fill title="機器設定" subtitle="レシートプリンタ・QRリーダー" manual="devices"><DeviceSettingsManager/></Shell>, { hooksConfig: { path: "/devices", staff, currentStaff: manager, store } satisfies Fixtures });
+  await expect(page.locator(".device-panel").first()).toBeVisible();
+  await expect(page.locator(".store-panel")).toHaveCount(0);
 });
 
 test("領収書：発行者に店舗の情報（店名・住所・電話）を出し、未設定なら警告する", async ({ mount, page }) => {

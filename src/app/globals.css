@@ -555,10 +555,33 @@ label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
 .info-list.device-info dt { white-space: nowrap; }
 .info-list.device-info dd { font-size: 14px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .info-list.device-info .device-info-name dt { color: var(--ink); font-weight: 700; }
-/* 店舗の情報は項目が多いので、機器の枠の下に横いっぱいの1段で置き、入力欄を横に並べる。 */
-.devices-layout > .store-panel { grid-column: 1 / -1; }
-.store-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, calc((100% - 32px) / 3)), 1fr)); gap: 10px 16px; margin: 0; padding: 0; border: 0; }
+/* 店舗情報のタブ：左に入力（店舗の情報・ロゴ）、右にレシートの見本。見本は入力中の内容を映し、スクロールしても見えるように右に留める。 */
+.store-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 20px; align-items: start; }
+.store-forms { display: grid; gap: 16px; min-width: 0; }
+.store-forms > .management-panel { margin: 0; }
+.store-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; margin: 0; padding: 0; border: 0; }
 .store-panel > .device-action { align-self: flex-start; min-width: 240px; }
+.store-preview-panel { position: sticky; top: 0; margin: 0; }
+.logo-images figure { display: grid; gap: 8px; margin: 0; }
+.logo-images figcaption { color: var(--muted); font-size: 13px; }
+.logo-images img { max-width: 100%; width: 256px; image-rendering: pixelated; border: 1px dashed var(--line); background: white; }
+.logo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* レシートの見本：80mm 紙（印字幅 576 ドット）を縮めた見た目。ロゴは 256 ドット＝紙の幅の 44% で出す。 */
+.receipt-preview { display: grid; gap: 8px; margin: 0; }
+.receipt-preview figcaption { color: var(--muted); font-size: 12px; }
+.receipt-preview-paper { display: grid; gap: 10px; padding: 18px 16px 22px; background: white; border: 1px solid var(--line); box-shadow: 0 6px 18px rgb(22 48 73 / .12); font-size: 13px; text-align: center; }
+.receipt-preview-logo { justify-self: center; width: 44%; image-rendering: pixelated; }
+.receipt-preview-name { margin: 0; font-size: 22px; font-weight: 700; }
+.receipt-preview-band { margin: 0; padding: 4px; background: #111; color: white; font-weight: 700; letter-spacing: .2em; }
+.receipt-preview-paper dl { display: grid; gap: 2px; margin: 0; padding: 8px 0; border-top: 2px solid #111; border-bottom: 2px solid #111; text-align: left; }
+.receipt-preview-paper dl div { display: flex; justify-content: space-between; gap: 8px; }
+.receipt-preview-paper dd { margin: 0; font-variant-numeric: tabular-nums; }
+.receipt-preview-paper dl .total { font-size: 16px; font-weight: 700; }
+.receipt-preview-store { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.receipt-preview-store b { font-size: 14px; }
+.receipt-preview-powered { display: grid; justify-items: center; gap: 2px; color: var(--muted); }
+.receipt-preview-powered-logo { width: 39%; image-rendering: pixelated; }
+@media (max-width: 900px) { .store-layout { grid-template-columns: 1fr; } .store-preview-panel { position: static; } }
 .store-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
 .device-panel h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 0; }
 .device-note { margin: 0; font-size: 13px; color: var(--muted); }

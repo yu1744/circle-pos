@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS = {
   "product.stock": "残数の変更",
   "settings.devices": "機器設定の変更",
   "settings.store": "店舗の情報の変更",
+  "settings.store-logo": "店舗ロゴの変更",
   "coupon.issue": "クーポンの発行",
   "coupon.apply": "クーポンの使用",
   "coupon.reprint": "クーポンの再印刷",
