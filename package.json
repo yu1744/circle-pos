@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "set-role": "tsx --env-file=.env.local scripts/set-role.ts",
+    "create-user": "node --import tsx scripts/create-user.ts",
     "test:ui": "PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts",
     "manual:images": "MANUAL_IMAGES=1 PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test -c playwright-ct.config.ts ui/manual.spec.tsx --project=ipad",
     "create-staff": "node --env-file=.env.local --import tsx scripts/create-staff.ts",

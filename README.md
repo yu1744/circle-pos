@@ -170,6 +170,29 @@ JSONの内容を環境変数へ分解・転記する必要はありません。�
 
 ## 端末アカウントと権限
 
+### CLIで初期ログインユーザーを作る
+
+Firebase Authentication のメール／パスワード認証を有効にしたうえで、プロジェクト直下で実行します。既存のAdmin SDKを使うため、Firebase CLIへのログインや `.env.local` は不要です。対象プロジェクトのサービスアカウントJSONと、ユーザー作成・権限設定を実行できる権限が必要です。
+
+```sh
+npm run create-user -- \
+  --project YOUR_PROJECT_ID \
+  --service-account ./service-account.local.json \
+  --email admin@example.com \
+  --role admin
+```
+
+パスワードは端末で非表示入力します。`--password` で直接指定することもできますが、シェル履歴やプロセス一覧に残り得るため、通常は非表示入力を使ってください。自動化用には `--password-stdin`（標準入力をEOFまで読み、末尾の改行1つだけを除く）も使えます。詳細は `npm run create-user -- --help`。
+
+- `--project` は必須で、秘密鍵の `project_id` と一致しない場合は何も作成しません。`firebase use` や `.env.local` のプロジェクトは自動では参照しません。
+- `--role` は `admin` / `cashier` / `kiosk` / `kitchen` / `monitor` のいずれかを指定します。`admin` は初期設定・運営用です。
+- ユーザー作成、端末権限の付与、有効化を順に行い、UIDを表示します。メールアドレスが登録済みの場合は既存ユーザーを変更せず終了します。
+- 権限付与または有効化に失敗した場合は、表示されたUIDをFirebase Consoleで確認してください。自動で削除・上書きはしません。
+- アプリ内の「担当者」とは別です。初期ユーザーでログイン後、「担当者管理」で最初の責任者を登録してください。
+- スクリプトに固定のメールアドレス・パスワード・プロジェクトIDは含めません。秘密鍵や実際の認証情報はGitに追加しないでください（`service-account*.json` は既存の除外対象）。
+
+### Firebase Consoleで作成する場合
+
 Firebase ConsoleのAuthenticationで端末またはスタッフごとのアカウントを作成し、UIDを確認します。以下のスクリプトは対象Firebaseアカウントのカスタムクレームを変更します。対象を確認してから実行してください。
 
 ```sh
