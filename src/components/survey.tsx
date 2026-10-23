@@ -3,17 +3,19 @@ import { useEffect, useRef, useState } from "react";
 import { VISIT_LABELS, surveySchema } from "@/lib/surveys/domain";
 import { Dialog } from "./ui";
 
-export function SurveyForm({ ticket, onDone }: { ticket?: string; onDone?: () => void }) {
+/** preview は管理画面に出す見本：送信せず、端末に回答済みの印も残さない（その端末のお客様の回答を妨げないため）。 */
+export function SurveyForm({ ticket, onDone, preview = false }: { ticket?: string; onDone?: () => void; preview?: boolean }) {
   const [rating, setRating] = useState(0), [visit, setVisit] = useState("");
   const [comment, setComment] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(false), [error, setError] = useState("");
   const requestId = useRef<string | null>(null), guard = useRef(false);
   const storageKey = `krc-survey-completed:${ticket ?? new Date().toISOString().slice(0, 10)}`;
-  useEffect(() => { try { setDone(localStorage.getItem(storageKey) === "yes"); } catch { /* 保存できない場合も回答できる。 */ } }, [storageKey]);
+  useEffect(() => { if (preview) return; try { setDone(localStorage.getItem(storageKey) === "yes"); } catch { /* 保存できない場合も回答できる。 */ } }, [storageKey, preview]);
   async function submit() {
     if (guard.current) return;
     requestId.current ??= crypto.randomUUID();
     const parsed = surveySchema.safeParse({ requestId: requestId.current, ...(ticket ? { ticket } : {}), rating, returnVisit: visit, comment });
     if (!parsed.success) { setError("満足度と、また利用したいかを選んでください。"); return; }
+    if (preview) { setDone(true); return; }
     guard.current = true; setBusy(true); setError("");
     try {
       const response = await fetch("/api/surveys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.data), signal: AbortSignal.timeout(15_000) });
@@ -23,14 +25,16 @@ export function SurveyForm({ ticket, onDone }: { ticket?: string; onDone?: () =>
     } catch (cause) { setError(cause instanceof Error ? cause.message : "送信できませんでした。"); }
     finally { guard.current = false; setBusy(false); }
   }
-  if (done) return <div className="survey-thanks" role="status"><h2>ご協力ありがとうございました</h2><p>いただいたご意見は、今後の改善に活用します。</p>{onDone && <button type="button" onClick={onDone}>待ち状況に戻る</button>}</div>;
+  if (done) return <div className="survey-thanks" role="status"><h2>ご協力ありがとうございました</h2><p>いただいたご意見は、今後の改善に活用します。</p>{onDone && <button type="button" onClick={onDone}>待ち状況に戻る</button>}
+    {preview && <button type="button" className="secondary" onClick={() => { setDone(false); setRating(0); setVisit(""); setComment(""); }}>見本を最初から</button>}</div>;
   return <form className="survey-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
     <p>1分ほどのアンケートです。お名前などの個人情報は不要です。</p>
-    <fieldset disabled={busy}><legend>満足度を教えてください</legend><div className="survey-ratings">{[1, 2, 3, 4, 5].map(value => <label key={value}><input type="radio" name="rating" value={value} checked={rating === value} onChange={() => setRating(value)}/>{value}</label>)}</div><p className="fine-print">1：不満 ／ 5：満足</p></fieldset>
-    <fieldset disabled={busy}><legend>また利用したいですか？</legend>{Object.entries(VISIT_LABELS).map(([value, label]) => <label className="survey-choice" key={value}><input type="radio" name="visit" value={value} checked={visit === value} onChange={() => setVisit(value)}/>{label}</label>)}</fieldset>
+    <fieldset disabled={busy}><legend>満足度を教えてください</legend><div className="survey-ratings">{[1, 2, 3, 4, 5].map(value => <label key={value}><input type="radio" name={preview ? "preview-rating" : "rating"} value={value} checked={rating === value} onChange={() => setRating(value)}/>{value}</label>)}</div><p className="fine-print">1：不満 ／ 5：満足</p></fieldset>
+    <fieldset disabled={busy}><legend>また利用したいですか？</legend>{Object.entries(VISIT_LABELS).map(([value, label]) => <label className="survey-choice" key={value}><input type="radio" name={preview ? "preview-visit" : "visit"} value={value} checked={visit === value} onChange={() => setVisit(value)}/>{label}</label>)}</fieldset>
     <label>ご意見・ご感想（任意）<textarea rows={4} maxLength={1000} value={comment} disabled={busy} onChange={event => setComment(event.target.value)}/></label>
     {error && <p className="alert" role="alert">{error}</p>}
     <button type="submit" disabled={busy || !rating || !visit}>{busy ? "送信しています…" : "回答を送信"}</button>
+    {preview && <p className="fine-print">見本です。押しても送信しません。</p>}
   </form>;
 }
 

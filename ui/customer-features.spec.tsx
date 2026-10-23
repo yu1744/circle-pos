@@ -8,6 +8,7 @@ import { CampaignPanel } from "../src/components/coupon-campaign";
 import { CustomerAlertNotices } from "../src/components/customer-alert-notices";
 import { SurveyForm } from "../src/components/survey";
 import { SurveyInvitation } from "../src/components/survey";
+import { SurveyManager } from "../src/components/survey-manager";
 import { manager, products, staff, openState } from "./data";
 import type { Fixtures } from "./mocks/fixtures";
 
@@ -89,6 +90,27 @@ test("アンケートを送信し、同じ番号札では回答済みを表示�
   await component.unmount();
   await mount(<SurveyForm ticket="A-01-KRCorder1"/>);
   await expect(page.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
+});
+
+test("アンケートの回答の横に回答ページの見本を出し、見本は送信も回答済みの記録もしない", async ({ mount, page }) => {
+  let sent = 0;
+  await page.route("**/api/surveys", route => { sent++; return route.fulfill({ json: { ok: true } }); });
+  await mount(<Shell tabbed manual="overview" title="アンケート" subtitle="お客様からの回答"><SurveyManager/></Shell>, { hooksConfig: { path: "/surveys", staff, currentStaff: manager,
+    responses: { "/api/surveys": { responses: [{ id: "r1", rating: 4, returnVisit: "yes", comment: "おいしかった", createdAt: 0, callNumber: "A-01" }] } } } satisfies Fixtures });
+  await expect(page.locator(".survey-response-list")).toContainText("おいしかった");
+  const preview = page.getByRole("region", { name: "回答ページの見本" });
+  await expect(preview.getByText("満足度を教えてください")).toBeVisible();
+  await expect(preview.getByText("また利用したいですか？")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("survey-preview.png"), fullPage: true });
+  await preview.getByRole("radio", { name: "5", exact: true }).check();
+  await preview.getByRole("radio", { name: "利用したい", exact: true }).check();
+  await preview.getByRole("button", { name: "回答を送信" }).click();
+  await expect(preview.getByRole("heading", { name: "ご協力ありがとうございました" })).toBeVisible();
+  expect(sent, "見本からは送信しない").toBe(0);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("krc-survey-completed")))).toEqual([]);
+  await preview.getByRole("button", { name: "見本を最初から" }).click();
+  await expect(preview.getByRole("radio", { name: "5", exact: true })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test("アンケートの案内は閉じられ、同じセッションでは繰り返し開かない", async ({ mount, page }) => {
