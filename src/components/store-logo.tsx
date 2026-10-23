@@ -2,12 +2,16 @@
 import { useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { useStoreLogo } from "@/hooks/use-store";
-import { LOGO_MAX_HEIGHT, LOGO_WIDTH, contentBounds, rasterPixels, toRaster, type RasterImage } from "@/lib/printer/raster";
+import { LOGO_MAX_HEIGHT, LOGO_WIDTH, contentBounds, toRaster, type RasterImage } from "@/lib/printer/raster";
+import { RasterCanvas } from "./raster-canvas";
 import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 
-/** 選んだ画像を、印刷用の白黒の点と、画面のプレビュー用の PNG にする（端末の中だけで変換する）。 */
-export async function imageToLogo(file: Blob): Promise<{ raster: RasterImage; preview: string }> {
+/**
+ * 選んだ画像を、印刷用の白黒の点にする（端末の中だけで変換する）。大きな写真でも、送るのは幅 256 ドットまでの白黒の点だけなので小さい。
+ * 画面のプレビューは、この点をそのまま描く（RasterCanvas）。
+ */
+export async function imageToLogo(file: Blob): Promise<RasterImage> {
   const bitmap = await createImageBitmap(file);
   // 大きな写真でも重くならないよう、いったん長い辺 1024px までに縮めてから余白を探す。
   const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
@@ -28,34 +32,20 @@ export async function imageToLogo(file: Blob): Promise<{ raster: RasterImage; pr
   smallContext.fillStyle = "#fff"; smallContext.fillRect(0, 0, width, height);
   smallContext.imageSmoothingQuality = "high";
   smallContext.drawImage(work, bounds.left, bounds.top, bounds.width, bounds.height, 0, 0, width, height);
-  const raster = toRaster(lightOf(smallContext.getImageData(0, 0, width, height).data), width, height);
-  return { raster, preview: rasterPreview(raster) };
+  return toRaster(lightOf(smallContext.getImageData(0, 0, width, height).data), width, height);
 }
-/** 印刷する点をそのまま白黒の PNG にする（プレビューは実際に印字される見た目にする）。 */
-function rasterPreview(raster: RasterImage) {
-  const canvas = document.createElement("canvas");
-  canvas.width = raster.width; canvas.height = raster.height;
-  const context = canvas.getContext("2d")!, image = context.createImageData(raster.width, raster.height), black = rasterPixels(raster);
-  for (let y = 0; y < raster.height; y++) for (let x = 0; x < raster.width; x++) {
-    const i = (y * raster.width + x) * 4, value = black(x, y) ? 0 : 255;
-    image.data[i] = value; image.data[i + 1] = value; image.data[i + 2] = value; image.data[i + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  return canvas.toDataURL("image/png");
-}
-
 /**
  * 店舗ロゴ。レシートの先頭に印刷する。画像を選ぶと、印字される白黒の見た目でプレビューし、責任者が保存する。
- * onDraft で、保存前のロゴをレシートのプレビューに渡す。
+ * onDraft で、保存前のロゴをレシートの見本に渡す。
  */
-export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staffToken: string | null; canEdit: boolean; reason: string; onDraft: (preview: string | null) => void }) {
+export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staffToken: string | null; canEdit: boolean; reason: string; onDraft: (logo: RasterImage | null) => void }) {
   const logo = useStoreLogo();
-  const [draft, setDraft] = useState<{ raster: RasterImage; preview: string } | null>(null);
+  const [draft, setDraft] = useState<RasterImage | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [message, setMessage] = useState("");
   const [removing, setRemoving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const guard = useRef(false);
-  const showDraft = (value: typeof draft) => { setDraft(value); onDraft(value?.preview ?? null); };
+  const showDraft = (value: RasterImage | null) => { setDraft(value); onDraft(value); };
   async function pick(file: File | undefined) {
     setError(""); setMessage("");
     if (!file) return;
@@ -64,11 +54,11 @@ export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staff
     try { showDraft(await imageToLogo(file)); }
     catch (e) { setError((e as Error).message || "画像を読み込めませんでした。"); }
   }
-  async function save(value: typeof draft) {
+  async function save(value: RasterImage | null) {
     if (guard.current || !staffToken) return;
     guard.current = true; setBusy(true); setError(""); setMessage("");
     try {
-      await post("/api/settings/store-logo", { staffToken, logo: value });
+      await post("/api/settings/store-logo", { staffToken, raster: value });
       showDraft(null); setRemoving(false);
       setMessage(value ? "店舗ロゴを保存しました。次に印刷するレシートから使います。" : "店舗ロゴを外しました。レシートの先頭には店名を印字します。");
     } catch (e) { setError((e as Error).message); }
@@ -80,7 +70,7 @@ export function StoreLogoPanel({ staffToken, canEdit, reason, onDraft }: { staff
     <p className="device-note">レシートの先頭に印刷します。画像を選ぶと、白黒の点（レシートに印字される見た目）に変えてプレビューします。余白は自動で切り詰め、幅 {LOGO_WIDTH} ドット（約32mm）までに縮めます。</p>
     <div className="logo-images">
       <figure><figcaption>{draft ? "保存前のロゴ" : "いまのロゴ"}</figcaption>
-        {draft ? <img src={draft.preview} alt="保存前の店舗ロゴ"/> : current ? <img src={current.preview} alt="いまの店舗ロゴ"/> : <p className="empty">登録されていません（レシートの先頭には店名を印字します）。</p>}
+        {draft ? <RasterCanvas image={draft} label="保存前の店舗ロゴ"/> : current ? <RasterCanvas image={current} label="いまの店舗ロゴ"/> : <p className="empty">登録されていません（レシートの先頭には店名を印字します）。</p>}
       </figure>
     </div>
     <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="visually-hidden" aria-label="店舗ロゴの画像" onChange={e => void pick(e.target.files?.[0])}/>

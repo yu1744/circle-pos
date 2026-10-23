@@ -68,6 +68,6 @@ test("レシート（お買上げ明細）：品目・合計・税率ごとの�
   assert.ok(!xml.includes("様") && !xml.includes("但し"), "宛名・但し書きはない");
   assert.ok(!saleReceiptXml({ ...sale, received: undefined }, { columns: 48 }).includes("お釣り"), "受け取った額が分からなければお釣りを出さない");
   assert.match(saleReceiptXml({ ...sale, reissue: true }, { columns: 48 }), /レシート（再発行）/);
-  const filled = withStore({ kind: "sale", data: sale }, { name: "サンプル店", address: [], url: "", tel: "", registrationNumber: "T1234567890123" });
+  const filled = withStore({ kind: "sale", data: sale }, { name: "サンプル店", address: [], url: "", tel: "", registrationNumber: "T1234567890123", poweredBy: true });
   assert.ok(jobXml(filled, { columns: 48 }).includes("登録番号 T1234567890123"), "登録番号は印刷するときに入れる");
 });
