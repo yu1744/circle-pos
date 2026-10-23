@@ -14,3 +14,8 @@ test("設定不足・認証モードの誤記は拒否する", () => {
   assert.throws(() => adminConfig({}));
   assert.throws(() => adminConfig({ FIREBASE_PROJECT_ID: "example", FIREBASE_ADMIN_AUTH_MODE: "adcc" }));
 });
+test("App Hostingでプロジェクトを指定していなければ、デプロイ先のプロジェクト（FIREBASE_CONFIG）を使う", () => {
+  assert.equal(adminConfig({ K_SERVICE: "backend", FIREBASE_CONFIG: '{"projectId":"deployed","storageBucket":""}' }).projectId, "deployed");
+  assert.equal(adminConfig({ FIREBASE_PROJECT_ID: "explicit", FIREBASE_CONFIG: '{"projectId":"deployed"}' }).projectId, "explicit", "指定があればそちら");
+  assert.throws(() => adminConfig({ FIREBASE_CONFIG: "{壊れた" }));
+});
