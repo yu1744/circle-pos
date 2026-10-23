@@ -16,6 +16,7 @@ import { Toast } from "./toast";
 import { ProductImage } from "./product-image";
 import { ProductPrice } from "./product-price";
 import { InfoButton } from "./manual-dialog";
+import { useStoreSettings } from "@/hooks/use-store";
 
 /** テンキーで入力する数字欄。フォームは FormData で読むので、値は hidden の入力にも写す。 */
 function NumericField({ name, label, defaultValue, maxLength = 6, placeholder }: { name: string; label: string; defaultValue: number | null | undefined; maxLength?: number; placeholder?: string }) {
@@ -30,6 +31,8 @@ export function MenuManager() {
   const live = useLive("products");
   // 商品の編集と残数の変更は、権限タブの設定に合わせて押せるかを決める（守りはサーバー）。
   const { staff, can } = usePermissions();
+  // 外税の店舗では、価格は税抜で登録する（お客様の画面とお会計で消費税を足す）。
+  const { taxMode } = useStoreSettings();
   const canEdit = can("menuEdit");
   const online = useOnline();
   const [selected, setSelected] = useState<Product | null>(null);
@@ -90,7 +93,7 @@ export function MenuManager() {
         <div className="form-heading"><h2>{saved ? "商品を編集" : "商品を追加"}<InfoButton manual="menu" section="商品の登録・編集"/></h2>{saved && canToggle && <button type="button" className={saved.isAvailable ? "secondary danger" : "secondary"} disabled={busy || !live.fresh || !online || !canEdit} onClick={() => void toggleSoldOut(saved)}>{saved.isAvailable ? "売り切れにする" : "販売を再開する"}</button>}</div>
         <fieldset disabled={busy}>
           <label>商品名<input name="name" defaultValue={selected.name} required maxLength={100}/></label>
-          <NumericField name="price" label="税込価格（円）" defaultValue={selected.price}/>
+          <NumericField name="price" label={taxMode === "exclusive" ? "税抜価格（円）" : "税込価格（円）"} defaultValue={selected.price}/>
           <NumericField name="salePrice" label="セール価格（円・空欄でなし）" defaultValue={selected.salePrice} placeholder="なし"/>
           <label>カテゴリ<input name="category" defaultValue={selected.category ?? ""} maxLength={50} list="menu-categories"/></label>
           <datalist id="menu-categories">{[...new Set(live.data.map(p => p.category).filter(Boolean))].map(c => <option key={c} value={c}/>)}</datalist>

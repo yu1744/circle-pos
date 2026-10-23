@@ -7,6 +7,7 @@ import type { Order } from "@/types/order";
 import { Issuer } from "./receipt";
 import { post } from "./session";
 import { Dialog, yen } from "./ui";
+import { ExclusiveTaxRow, TaxRows } from "./tax-rows";
 
 const date = (at: number) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(at);
 
@@ -50,15 +51,18 @@ export function SaleReceiptButton({ order, staffToken, printer }: { order: Order
 /** 画面に出すレシート（端末の印刷でもこのまま出す）。レシートプリンタの saleReceiptXml と同じ項目。 */
 export function SaleReceiptPaper({ ref, order, reissue }: { ref?: React.Ref<HTMLDivElement>; order: Order; reissue: boolean }) {
   const discount = order.discountAmount ?? 0, subtotal = order.subtotal ?? subtotalOf(order.items);
-  const taxes = taxBreakdown(order.items, discount).filter(t => t.amount);
+  const exclusive = order.taxMode === "exclusive";
+  const taxes = taxBreakdown(order.items, discount, order.taxMode).filter(t => t.amount);
   const received = order.paymentMethod === "cash" && typeof order.cashReceived === "number" && order.cashReceived >= order.totalAmount ? order.cashReceived : null;
   return <div className="receipt-paper" ref={ref}>
     <h3>レシート{reissue && <span className="receipt-reissue">（再発行）</span>}</h3>
     <table className="receipt-lines"><tbody>
       {order.items.map(item => <tr key={item.productId}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
-      {discount > 0 && <><tr className="receipt-sub"><th>小計</th><td>{yen(subtotal)}</td></tr><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
+      {(discount > 0 || exclusive) && <tr className="receipt-sub"><th>{exclusive ? "小計（税抜）" : "小計"}</th><td>{yen(subtotal)}</td></tr>}
+      {discount > 0 && <><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
+      <ExclusiveTaxRow taxes={taxes} exclusive={exclusive}/>
       <tr className="receipt-sub"><th>合計</th><td>{yen(order.totalAmount)}</td></tr>
-      {taxes.map(t => <tr key={t.rate} className="receipt-tax"><th>{t.rate}%対象{t.rate === 8 && "（軽減税率）"}</th><td>{yen(t.amount)}（内消費税 {yen(t.tax)}）</td></tr>)}
+      <TaxRows taxes={taxes} exclusive={exclusive}/>
       {received !== null && <><tr><th>お預かり</th><td>{yen(received)}</td></tr><tr><th>お釣り</th><td>{yen(received - order.totalAmount)}</td></tr></>}
     </tbody></table>
     {order.items.some(i => rateOf(i) === 8) && <p className="receipt-fine">※は軽減税率（8%）対象です。</p>}

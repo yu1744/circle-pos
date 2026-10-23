@@ -7,6 +7,7 @@ import { MAX_QUANTITY } from "@/lib/orders/edit";
 import type { Order } from "@/types/order";
 import { post } from "./session";
 import { ConfirmDialog, yen } from "./ui";
+import { orderAmounts, rateOf } from "@/lib/orders/tax";
 import styles from "./order-edit.module.css";
 
 type Line = { productId: string; name: string; price: number; quantity: number };
@@ -24,7 +25,9 @@ export function OrderEditDialog({ order, open, staffToken, enabled, onClose, onS
   const change = (productId: string, delta: number) => setLines(list => list.map(l => l.productId === productId ? { ...l, quantity: Math.min(MAX_QUANTITY, Math.max(1, l.quantity + delta)) } : l));
   const remove = (productId: string) => setLines(list => list.filter(l => l.productId !== productId));
   const addable = products.data.filter(p => !p.isHidden && !soldOut(p) && !lines.some(l => l.productId === p.id));
-  const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
+  // 変更後の合計は、サーバーと同じ計算（外税の注文は税率ごとに消費税を足す）で見せる。税率は注文の品目か、足した商品から取る。
+  const rateFor = (productId: string) => rateOf(order.items.find(i => i.productId === productId) ?? products.data.find(p => p.id === productId) ?? {});
+  const total = orderAmounts(lines.map(l => ({ productId: l.productId, name: l.name, price: l.price, quantity: l.quantity, taxRate: rateFor(l.productId) })), 0, order.taxMode).total;
   const changed = lines.length !== order.items.length || lines.some(l => original.get(l.productId) !== l.quantity);
   const increased = lines.some(l => l.quantity > (original.get(l.productId) ?? 0));
   async function save() {

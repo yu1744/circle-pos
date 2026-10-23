@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/staff/service";
 import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { enqueue, printerAvailable } from "@/lib/printer/service";
-import { subtotalOf } from "@/lib/orders/tax";
+import { orderAmounts, subtotalOf } from "@/lib/orders/tax";
 import { couponCode, couponDiscount, couponPrintCondition, couponExpireAt, couponIssueSchema, couponLabel, couponState, type Coupon } from "./domain";
 import type { Order, OrderItem } from "@/types/order";
 
@@ -93,10 +93,12 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     const amount = couponDiscount(eligible, coupon);
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になるため、このクーポンは使えません。");
     const now = Date.now(), label = couponLabel(coupon);
-    tx.update(orderRef, { items, subtotal, discountAmount: amount, discountReason: `クーポン ${label}`, discountStaffName: staff.staffName, discountedAt: now, discountedBy: uid, totalAmount: subtotal - amount, couponCode: coupon.id });
+    // 外税の注文は、割引後の税抜の額に消費税を足し直して合計にする。
+    const total = orderAmounts(items, amount, order.taxMode).total;
+    tx.update(orderRef, { items, subtotal, discountAmount: amount, discountReason: `クーポン ${label}`, discountStaffName: staff.staffName, discountedAt: now, discountedBy: uid, totalAmount: total, couponCode: coupon.id });
     tx.update(couponRef, { status: "used", usedAt: now, orderId, callNumber: order.callNumber, usedStaffName: staff.staffName, expireAt: couponExpireAt(coupon, now) });
-    audit(tx, "coupon.apply", { uid, ...staff, target: { type: "order", id: orderId, label: order.callNumber }, details: { coupon: coupon.id, discount: amount, subtotal, eligible, total: subtotal - amount } });
-    return { ok: true, label, discount: amount, totalAmount: subtotal - amount, excluded: items.filter(i => i.discountExcluded).map(i => i.name) };
+    audit(tx, "coupon.apply", { uid, ...staff, target: { type: "order", id: orderId, label: order.callNumber }, details: { coupon: coupon.id, discount: amount, subtotal, eligible, total } });
+    return { ok: true, label, discount: amount, totalAmount: total, excluded: items.filter(i => i.discountExcluded).map(i => i.name) };
   });
 }
 

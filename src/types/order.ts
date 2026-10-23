@@ -31,7 +31,9 @@ export type Order = {
   sessionId?: string;
   /** 会計を記録したレジ営業（registerSessions）のID。この機能より前の注文にはない。 */
   paidSessionId?: string; paidStaffId?: string; paidStaffName?: string;
-  /** 割引前の合計。割引がない注文・この機能より前の注文にはない（明細の合計と同じ）。totalAmount は割引後。 */
+  /** 注文を受けたときの消費税の方式。外税（exclusive）では品目の価格・subtotal は税抜で、totalAmount に消費税を足している。ない注文は内税。 */
+  taxMode?: import("@/lib/orders/tax").TaxMode;
+  /** 割引前の合計。割引がない注文・この機能より前の注文にはない（明細の合計と同じ）。totalAmount は割引後（外税では消費税込み）。 */
   subtotal?: number; discountAmount?: number; discountReason?: string; discountStaffName?: string;
   /** 使ったクーポンのコード（割引をクーポンで付けたとき）。キャンセル・割引の変更で券を未使用に戻すのに使う。 */
   couponCode?: string | null;
