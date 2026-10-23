@@ -38,9 +38,21 @@ test("店舗情報：入力した内容がレシートの見本に映り、責�
   await expect(save).toBeDisabled();
   await panel.getByLabel(/登録番号/).fill("t1234567890123");
   await expect(preview).toContainText("登録番号 T1234567890123");
+  // 担当とメールも見本に映す。形の違うメールでは保存できない。
+  await panel.getByLabel(/メール/).fill("shop@");
+  await expect(panel.getByText("メールアドレスの形で入力してください。")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await panel.getByLabel(/メール/).fill("shop@example.com");
+  await panel.getByLabel(/担当/).fill("模擬店係 山田");
+  await expect(preview).toContainText("shop@example.com");
+  await expect(preview).toContainText("担当 模擬店係 山田");
+  // 末尾の Powered by の下に、SoLaLabs の住所とホームページを出す。
+  await expect(preview.locator(".receipt-preview-powered")).toContainText("東京都渋谷区道玄坂1丁目10番8号");
+  await expect(preview.locator(".receipt-preview-powered")).toContainText("solalabs.jp");
+  await page.screenshot({ path: "test-results/store-settings-contact.png" });
   await save.click();
   await expect(panel.getByRole("status")).toHaveText(/店舗の情報を保存しました/);
-  expect((await posts(page)).find(p => p.path === "/api/settings/store")?.body).toMatchObject({ name: "そらカフェ", registrationNumber: "T1234567890123", staffToken: manager.token });
+  expect((await posts(page)).find(p => p.path === "/api/settings/store")?.body).toMatchObject({ name: "そらカフェ", registrationNumber: "T1234567890123", email: "shop@example.com", contact: "模擬店係 山田", staffToken: manager.token });
 });
 
 test("店舗ロゴ：画像を選ぶと白黒のプレビューと見本に映り、保存すると印刷用の点を送る", async ({ mount, page }) => {

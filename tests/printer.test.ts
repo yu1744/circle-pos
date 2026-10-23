@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { columns, createThrottle, jobFromStored, jobXml, storedJobData, type PrintJob, logoKeyOf, paperColumns, wrapText, parsePrintResponse, printerState, printRequestXml, receiptXml, reportXml, ticketXml } from "../src/lib/printer/epson";
 import { callNumberFromQr, deviceSettingsOf, orderIdFromQr, scannedChar, ticketQr } from "../src/lib/devices/domain";
 import { RECEIPT_LOGOS } from "../src/lib/printer/logo";
+import { POWERED_BY } from "../src/lib/printer/powered-by";
 /** テスト用の店舗ロゴ（本物の店舗ロゴはリポジトリに置かず、店舗情報でアップロードする）。 */
 const RECEIPT_LOGO = { width: 16, height: 2, data: "//8AAA==" };
 import { checkRows, closeReceiptRows } from "../src/lib/register/domain";
@@ -229,8 +230,8 @@ test("印刷予約は Firestore に保存できる形にする（配列の中に
   // 以前の形（行が配列のまま）で残っている予約も印刷できる。
   assert.equal(jobXml(jobFromStored("report", { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 })), jobXml({ kind: "report", data: { storeName: "", title: "精算レポート", rows: [["過不足", "¥0"]], printedAt: 0 } }));
 });
-test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロゴ・URL を入れ、先頭は店舗のロゴにする", () => {
-  const options = { image: RECEIPT_LOGO, poweredBy: { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" }, columns: 48 };
+test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロゴ・住所・URL を入れ、先頭は店舗のロゴにする", () => {
+  const options = { image: RECEIPT_LOGO, poweredBy: POWERED_BY, columns: 48 };
   const xmls = [
     ticketXml({ ...ticket, total: 800, qr: "https://x/wait/A-25-KRCabc" }, options),
     reportXml({ storeName: "模擬店", title: "点検レポート", rows: [], printedAt: 0 }, options),
@@ -239,7 +240,7 @@ test("どのレシートも末尾に小さく「Powered by」と SoLaLabs のロ
   ];
   for (const xml of xmls) {
     assert.match(xml, new RegExp(`^<epos-print[^>]*><text align="center"/><image width="${RECEIPT_LOGO.width}" height="${RECEIPT_LOGO.height}"`), "先頭は店舗のロゴ");
-    assert.match(xml, new RegExp(`<text font="font_b"/><text [^>]*>Powered by&#10;</text><image width="${RECEIPT_LOGOS.poweredBy.width}"[^>]*>[^<]*</image><text [^>]*>solalabs\\.jp&#10;</text><text font="font_a"/>`));
+    assert.match(xml, new RegExp(`<text font="font_b"/><text [^>]*>Powered by&#10;</text><image width="${RECEIPT_LOGOS.poweredBy.width}"[^>]*>[^<]*</image><text [^>]*>〒150-0043 東京都渋谷区道玄坂1丁目10番8号&#10;</text><text [^>]*>渋谷道玄坂東急ビル2F−C&#10;</text><text [^>]*>solalabs\\.jp&#10;</text><text font="font_a"/>`));
     assert.ok(xml.lastIndexOf("Powered by") > xml.lastIndexOf("<symbol") , "QR より後（いちばん下）");
   }
   assert.equal(xmls[3].match(/Powered by/g)?.length, 2, "クーポン券は1枚ごとに入れる");
@@ -263,7 +264,7 @@ test("お客様に渡す紙には、店舗の名前・住所・URL を入れ、�
   }
 });
 test("Powered by の URL は、店舗の URL と同じなら重ねて出さない", () => {
-  const poweredBy = { logo: RECEIPT_LOGOS.poweredBy, url: "solalabs.jp" };
+  const poweredBy = POWERED_BY;
   const same = ticketXml({ ...ticket, total: 800 }, { poweredBy, store: { name: "サンプル店", address: [], url: "https://solalabs.jp" } });
   assert.equal(same.match(/solalabs\.jp/g)?.length, 1);
   const other = ticketXml({ ...ticket, total: 800 }, { poweredBy, store: { name: "模擬店", address: [], url: "https://example.com" } });
