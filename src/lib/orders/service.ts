@@ -13,7 +13,8 @@ import { prepareCampaignCoupon } from "@/lib/coupons/campaign-service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
 import { assertAction, businessDate, callNumber, cartSchema, priceCart } from "./domain";
-import { discountAmount, rateOf, subtotalOf, taxBreakdown } from "./tax";
+import { discountAmount, orderAmounts, rateOf, subtotalOf, taxBreakdown } from "./tax";
+import { readStoreSettings } from "@/lib/store/service";
 import type { Order, Product } from "@/types/order";
 
 export async function createOrder(uid: string, input: unknown) {
@@ -34,13 +35,17 @@ export async function createOrder(uid: string, input: unknown) {
     const printTicket = await prepareTicket(tx);
     // 購入時のクーポン発券（条件を満たし、番号札を印刷するときだけ、番号札に続けて印刷する）。
     const campaign = await prepareCampaignCoupon(tx);
+    // 内税・外税は店舗情報の設定で決め、注文に残す（あとで切り替えても、この注文の金額は変わらない）。
+    const { taxMode } = await readStoreSettings(tx);
     let items;
     try { items = priceCart(cart.items, productDocs.map(d => ({ ...d.data(), id: d.id }) as Product)); }
     catch (e) { throw new HttpError(409, (e as Error).message); }
     const sequence = (counterDoc.get("lastNumber") ?? 0) + 1;
     const order: Omit<Order, "id"> = {
       callNumber: callNumber(sequence), businessDate: date, items,
-      totalAmount: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      totalAmount: orderAmounts(items, 0, taxMode).total,
+      // 外税の注文は、税抜の小計（品目の合計）を残す（内税は合計と同じなので、今までどおり持たない）。
+      ...(taxMode === "exclusive" ? { taxMode, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}),
       kitchenStatus: "queued", paymentStatus: "unpaid", paymentMethod: null,
       fulfillmentStatus: "pending", createdAt: Date.now(), readyAt: null,
       paidAt: null, completedAt: null, activeAttemptId: null,
@@ -53,7 +58,7 @@ export async function createOrder(uid: string, input: unknown) {
     });
     const coupon = printTicket.print ? campaign.issue({ id, callNumber: order.callNumber, items: cart.items, total: order.totalAmount, uid }) : null;
     tx.create(ref, { ...order, sessionId: session.id, createdBy: uid, ...(coupon ? { campaignCoupon: coupon.code } : {}) });
-    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items) }, id) ?? null;
+    const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items, 0, taxMode), ...(taxMode === "exclusive" ? { exclusive: true, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}) }, id) ?? null;
     // 呼出表示の「調理中」側。monitorはordersを読めないので、番号と状態だけをここに写す。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
     return { id, callNumber: order.callNumber, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupon ? { coupon: coupon.label } : {}) };
@@ -151,16 +156,18 @@ export async function applyDiscount(id: string, uid: string, input: { type: "amo
     const coupon = await readCoupon(tx, order.couponCode);
     const subtotal = order.subtotal ?? subtotalOf(order.items);
     const amount = discountAmount(subtotal, input);
+    // 外税の注文は、割引後の税抜の額に消費税を足し直して合計にする。
+    const total = (discount: number) => orderAmounts(order.items, discount, order.taxMode).total;
     if (amount > 0 && !input.reason.trim()) throw new HttpError(400, "割引の理由を入力してください。");
     if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になる割引はできません。");
     // 手入力の割引は注文全体にかける（クーポンで付けた対象外の印は外す）。
     const items = order.items.map(({ discountExcluded: _, ...item }) => item);
     tx.update(ref, amount > 0
-      ? { items, subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal - amount, couponCode: null }
-      : { items, subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: subtotal, couponCode: null });
+      ? { items, subtotal, discountAmount: amount, discountReason: input.reason.trim(), discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: total(amount), couponCode: null }
+      : { items, subtotal, discountAmount: 0, discountReason: "", discountStaffName: staff.staffName, discountedAt: Date.now(), discountedBy: uid, totalAmount: total(0), couponCode: null });
     releaseCoupon(tx, coupon, id);
-    audit(tx, "order.discount", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { subtotal, discount: amount, total: subtotal - amount, reason: input.reason.trim() } });
-    return { ok: true, totalAmount: subtotal - amount };
+    audit(tx, "order.discount", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { subtotal, discount: amount, total: total(amount), reason: input.reason.trim() } });
+    return { ok: true, totalAmount: total(amount) };
   });
 }
 
@@ -188,7 +195,7 @@ export async function issueReceipt(id: string, uid: string, input: { staffToken:
         to: input.to?.trim() ?? "", note: input.note?.trim() || "お品代として", reissue: count > 1,
         items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
         subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
-        taxes: taxBreakdown(order.items, discount), paidAt: order.paidAt ?? order.createdAt,
+        taxes: taxBreakdown(order.items, discount, order.taxMode), exclusive: order.taxMode === "exclusive", paidAt: order.paidAt ?? order.createdAt,
         method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
         reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
       } }, id, count > 1);
@@ -204,7 +211,7 @@ function paperOf(order: Order, id: string) {
   return {
     items: order.items.map(i => ({ name: i.name, quantity: i.quantity, amount: i.price * i.quantity, reduced: rateOf(i) === 8 })),
     subtotal: order.subtotal ?? subtotalOf(order.items), discount, discountReason: order.discountReason ?? "", total: order.totalAmount,
-    taxes: taxBreakdown(order.items, discount), paidAt: order.paidAt ?? order.createdAt,
+    taxes: taxBreakdown(order.items, discount, order.taxMode), exclusive: order.taxMode === "exclusive", paidAt: order.paidAt ?? order.createdAt,
     method: order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : "",
     reference: `${order.callNumber}／${id.slice(0, 10)}`, staffName: order.paidStaffName ?? "",
   };
@@ -242,7 +249,7 @@ export async function reprintTicket(id: string, uid: string, staffToken: string)
     await requirePrinter(tx);
     const staff = await requireStaff(tx, staffToken);
     const order = doc.data() as Order;
-    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0), waitMinutes: null, qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
+    const printJobId = enqueue(tx, { kind: "ticket", data: { callNumber: order.callNumber, createdAt: order.createdAt, items: order.items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, discount: order.discountAmount ?? 0, reference: id.slice(0, 10), taxes: taxBreakdown(order.items, order.discountAmount ?? 0, order.taxMode), ...(order.taxMode === "exclusive" ? { exclusive: true, subtotal: order.subtotal ?? subtotalOf(order.items) } : {}), waitMinutes: null, qr: ticketQr(id, process.env.APP_ORIGIN, order.callNumber) } }, id, true);
     audit(tx, "order.ticket-reprint", { uid, ...staff, target: { type: "order", id, label: order.callNumber } });
     return { ok: true, printJobId };
   });

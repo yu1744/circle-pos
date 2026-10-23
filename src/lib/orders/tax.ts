@@ -25,13 +25,36 @@ export function allocateDiscount(items: OrderItem[], discount: number) {
   return groups.sort((a, b) => a.rate - b.rate).map(({ rate, gross, discount }) => ({ rate, gross, discount }));
 }
 
-/** 税率ごとの対象額（税込・割引後）と、その中の消費税額（切り捨て）。 */
-export function taxBreakdown(items: OrderItem[], discount = 0) {
+/**
+ * 内税（inclusive）：商品の価格は税込。合計は小計−割引で、消費税は合計の中に含まれる。
+ * 外税（exclusive）：商品の価格は税抜。税率ごとに（対象額−割引）×税率を求めて1円未満を切り捨て、合計に足す。
+ * 店舗情報で切り替え、注文には受けたときの方式を残す（あとで切り替えても、前の注文の金額は変わらない）。
+ */
+export type TaxMode = "inclusive" | "exclusive";
+export const taxModeOf = (value: unknown): TaxMode => value === "exclusive" ? "exclusive" : "inclusive";
+
+/**
+ * 税率ごとの対象額（税込・割引後）と、その中の消費税額（切り捨て）。外税では、税抜の対象額に税を足したものを対象額（税込）にする。
+ * どちらの方式でも amount は税込、tax は消費税額なので、売上・精算の集計はそのまま足せる。
+ */
+export function taxBreakdown(items: OrderItem[], discount = 0, mode: TaxMode = "inclusive") {
   return allocateDiscount(items, discount).map(g => {
-    const amount = g.gross - g.discount;
-    return { rate: g.rate, amount, tax: Math.floor(amount * g.rate / (100 + g.rate)) };
+    const base = g.gross - g.discount;
+    if (mode === "exclusive") { const tax = Math.floor(base * g.rate / 100); return { rate: g.rate, amount: base + tax, tax }; }
+    return { rate: g.rate, amount: base, tax: Math.floor(base * g.rate / (100 + g.rate)) };
   });
 }
+
+/** 注文の金額（小計・消費税・合計）。小計は品目の価格の合計（外税では税抜）、合計はお客様が払う額（税込）。 */
+export function orderAmounts(items: OrderItem[], discount = 0, mode: TaxMode = "inclusive") {
+  const subtotal = subtotalOf(items);
+  const taxes = taxBreakdown(items, discount, mode);
+  const tax = taxes.reduce((sum, t) => sum + t.tax, 0);
+  return { subtotal, taxes, tax, total: mode === "exclusive" ? subtotal - discount + tax : subtotal - discount };
+}
+
+/** 外税の商品を、税込でいくらに見せるか（1点・1円未満切り捨て）。内税ならそのまま。注文の合計は orderAmounts で計算する。 */
+export const displayPrice = (price: number, rate: TaxRate, mode: TaxMode) => mode === "exclusive" ? Math.floor(price * (100 + rate) / 100) : price;
 
 /** 割引額を決める。金額は円、率は%（1円未満切り捨て）。小計を超えない。 */
 export function discountAmount(subtotal: number, input: { type: "amount" | "percent"; value: number }) {

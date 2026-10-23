@@ -10,7 +10,7 @@ export type { RasterImage } from "./raster";
  * 番号札。price は単価（以前の印刷予約にはないので省略できる）。total を渡すと、品目の金額と合計（お受け取り時に払う額）を印字する。
  * discount は割引額（再印刷で割引を設定していたとき）。reference は問い合わせ用の注文番号、taxes は税率ごとの対象額と内消費税。
  */
-export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[] };
+export type TicketData = { callNumber: string; createdAt: number; items: { name: string; quantity: number; price?: number }[]; total?: number; discount?: number; waitMinutes: number | null; storeName?: string; qr?: string; reference?: string; taxes?: { rate: number; amount: number; tax: number }[]; exclusive?: boolean; subtotal?: number };
 /** お客様に渡す紙（番号札・領収書・クーポン券）の末尾に入れる店舗の情報。 */
 export type StoreInfo = { name: string; seller?: string; address: string[]; url: string; tel?: string; email?: string; contact?: string };
 /** 領収書。金額や税額はサーバーで計算した値をそのまま印字する。 */
@@ -21,6 +21,8 @@ export type ReceiptData = {
   storeName?: string; registrationNumber?: string; to: string; note: string; reissue: boolean;
   items: { name: string; quantity: number; amount: number; reduced: boolean }[];
   subtotal: number; discount: number; discountReason: string; total: number;
+  /** 外税の注文（小計は税抜、合計に消費税を足している）。 */
+  exclusive?: boolean;
   taxes: { rate: number; amount: number; tax: number }[];
   paidAt: number; method: string; reference: string; staffName: string;
 };
@@ -34,6 +36,7 @@ export type SaleReceiptData = {
   storeName?: string; registrationNumber?: string; reissue: boolean;
   items: { name: string; quantity: number; amount: number; reduced: boolean }[];
   subtotal: number; discount: number; discountReason: string; total: number;
+  exclusive?: boolean;
   taxes: { rate: number; amount: number; tax: number }[];
   paidAt: number; method: string; received?: number; reference: string; staffName: string;
 };
@@ -131,6 +134,17 @@ function writer(options: PrintOptions = {}) {
     section(title: string) { align("left"); feed(); text(`■ ${title}`, ' em="true"'); reset(); },
     /** 合計など、いちばん大事な金額。縦倍角・太字で、項目と金額を左右に並べる。 */
     total(label: string, value: string) { align("left"); text(cols(label, value), ' em="true" dh="true"'); reset(); },
+    /**
+     * 小計・割引・合計と、税率ごとの対象額・消費税。内税は合計の下に税率ごとの内税を出す。外税は「小計（税抜）」と「消費税」を
+     * 合計の前に出し、税率ごとの行は税抜の対象額と消費税にする（amount は税込なので、外税は税を引いて対象額にする）。
+     */
+    amounts(r: { subtotal: number; discount: number; discountReason: string; total: number; taxes: { rate: number; amount: number; tax: number }[]; exclusive?: boolean }, totalLabel = "合計") {
+      if (r.discount > 0 || r.exclusive) text(cols(r.exclusive ? "小計（税抜）" : "小計", yen(r.subtotal)));
+      if (r.discount > 0) text(cols(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount)));
+      if (r.exclusive) text(cols("消費税", yen(r.taxes.reduce((sum, t) => sum + t.tax, 0))));
+      align("left"); text(cols(totalLabel, yen(r.total)), ' em="true" dh="true"'); reset();
+      for (const t of r.taxes) if (t.amount) text(cols(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, r.exclusive ? `${yen(t.amount - t.tax)}（消費税 ${yen(t.tax)}）` : `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+    },
     /** 下部。店名と日時をそろえる（ロゴを出したときも、発行元が分かるよう店名を入れる）。 */
     footer(storeName = "", label: string, at: number) {
       align("left"); rule("=");
@@ -182,9 +196,12 @@ export function ticketXml(ticket: TicketData, options: PrintOptions = {}) {
     // 品目ごとに数量と金額、最後にお受け取り時に払う合計。
     for (const item of ticket.items) w.text(w.cols(`${item.name} ×${item.quantity}`, item.price === undefined ? "" : yen(item.price * item.quantity)));
     w.rule();
-    if (ticket.discount) { w.text(w.cols("小計", yen(ticket.total + ticket.discount))); w.text(w.cols("割引", yen(-ticket.discount))); }
-    w.total("合計（税込）", yen(ticket.total));
-    for (const t of ticket.taxes ?? []) if (t.amount) w.text(w.cols(`${t.rate}%対象`, `${yen(t.amount)}（内消費税 ${yen(t.tax)}）`));
+    if (ticket.exclusive) w.amounts({ subtotal: ticket.subtotal ?? ticket.total + (ticket.discount ?? 0), discount: ticket.discount ?? 0, discountReason: "", total: ticket.total, taxes: ticket.taxes ?? [], exclusive: true }, "合計（税込）");
+    else {
+      if (ticket.discount) { w.text(w.cols("小計", yen(ticket.total + ticket.discount))); w.text(w.cols("割引", yen(-ticket.discount))); }
+      w.total("合計（税込）", yen(ticket.total));
+      for (const t of ticket.taxes ?? []) if (t.amount) w.text(w.cols(`${t.rate}%対象`, `${yen(t.amount)}（内消費税 ${yen(t.tax)}）`));
+    }
   }
   w.rule("=");
   w.align("center");
@@ -224,9 +241,7 @@ export function receiptXml(r: ReceiptData, options: PrintOptions = {}) {
   w.rule("=");
   for (const item of r.items) w.text(w.cols(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
   w.rule();
-  if (r.discount > 0) { w.text(w.cols("小計", yen(r.subtotal))); w.text(w.cols(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
-  w.total("合計", yen(r.total));
-  for (const t of r.taxes) w.text(w.cols(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+  w.amounts(r);
   if (r.items.some(i => i.reduced)) w.text("※は軽減税率（8%）対象です。");
   w.rule();
   if (r.method) w.text(w.cols("お支払い", r.method));
@@ -286,7 +301,7 @@ export function receiptLandscapeXml(r: ReceiptData, options: PrintOptions = {}) 
   if (r.total - taxSum >= STAMP_THRESHOLD) { box(M, 406, M + 100, 546, "thin"); put(M + 26, 466, "収入"); put(M + 26, 496, "印紙"); left = M + 130; }
   let y = 430;
   put(left, y, "内訳");
-  for (const t of r.taxes) if (t.amount) { y += 28; put(left, y, `${t.rate}%対象 ${yen(t.amount)}  消費税 ${yen(t.tax)}`); }
+  for (const t of r.taxes) if (t.amount) { y += 28; put(left, y, `${t.rate}%対象 ${yen(r.exclusive ? t.amount - t.tax : t.amount)}  消費税 ${yen(t.tax)}`); }
   if (r.method) { y += 28; put(left, y, `お支払い ${r.method}`); }
   const store = options.store;
   const issuer = [store?.name || r.storeName || "（店舗名未設定）", ...(store?.seller ? [store.seller] : []), ...(store?.address ?? []), ...(store?.tel ? [`TEL ${store.tel}`] : []), ...(r.registrationNumber ? [`登録番号 ${r.registrationNumber}`] : []), ...(r.staffName ? [`担当 ${r.staffName}`] : [])];
@@ -308,9 +323,7 @@ export function saleReceiptXml(r: SaleReceiptData, options: PrintOptions = {}) {
   w.rule("=");
   for (const item of r.items) w.text(w.cols(`${item.name}${item.reduced ? " ※" : ""} ×${item.quantity}`, yen(item.amount)));
   w.rule();
-  if (r.discount > 0) { w.text(w.cols("小計", yen(r.subtotal))); w.text(w.cols(`割引${r.discountReason ? `（${r.discountReason}）` : ""}`, yen(-r.discount))); }
-  w.total("合計", yen(r.total));
-  for (const t of r.taxes) if (t.amount) w.text(w.cols(`${t.rate}%対象${t.rate === 8 ? "（軽減）" : ""}`, `${yen(t.amount)}（内税 ${yen(t.tax)}）`));
+  w.amounts(r);
   if (r.items.some(i => i.reduced)) w.text("※は軽減税率（8%）対象です。");
   w.rule();
   if (r.method) w.text(w.cols("お支払い", r.method));

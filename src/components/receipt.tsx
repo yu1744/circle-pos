@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { Printer } from "lucide-react";
 import { rateOf, subtotalOf, taxBreakdown } from "@/lib/orders/tax";
+import { ExclusiveTaxRow, TaxRows } from "./tax-rows";
 import { printElement } from "@/lib/print";
 import { useStoreSettings } from "@/hooks/use-store";
 import { STAMP_THRESHOLD } from "@/lib/printer/epson";
@@ -51,8 +52,8 @@ export function ReceiptFormatPicker({ value, onChange }: { value: ReceiptFormat;
 }
 
 /** 画面に出す領収書（端末の印刷でもこのまま出す）。lines は品目などの行（レシートの形のときだけ出す）。 */
-export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, lines, taxes, reducedMark, at, method, reference, staffName }: {
-  ref?: React.Ref<HTMLDivElement>; format?: ReceiptFormat; reissue: boolean; to: string; note: string; total: number; lines?: React.ReactNode;
+export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, lines, taxes, exclusive = false, reducedMark, at, method, reference, staffName }: {
+  ref?: React.Ref<HTMLDivElement>; format?: ReceiptFormat; reissue: boolean; to: string; note: string; total: number; lines?: React.ReactNode; exclusive?: boolean;
   taxes: { rate: number; amount: number; tax: number }[]; reducedMark: boolean; at: number; method: string; reference: string; staffName: string;
 }) {
   if (format === "landscape") {
@@ -82,8 +83,9 @@ export function ReceiptPaper({ ref, format = "roll", reissue, to, note, total, l
     <p>但し {note.trim() || "お品代として"}　上記正に領収いたしました</p>
     <table className="receipt-lines"><tbody>
       {lines}
+      <ExclusiveTaxRow taxes={taxes} exclusive={exclusive}/>
       <tr className="receipt-sub"><th>合計</th><td>{yen(total)}</td></tr>
-      {taxes.map(t => <tr key={t.rate} className="receipt-tax"><th>{t.rate}%対象{t.rate === 8 && "（軽減税率）"}</th><td>{yen(t.amount)}（内消費税 {yen(t.tax)}）</td></tr>)}
+      <TaxRows taxes={taxes} exclusive={exclusive}/>
     </tbody></table>
     {reducedMark && <p className="receipt-fine">※は軽減税率（8%）対象です。</p>}
     <dl className="receipt-meta">
@@ -106,7 +108,8 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
   const ref = useRef<HTMLDivElement>(null);
   const subtotal = order.subtotal ?? subtotalOf(order.items);
   const discount = order.discountAmount ?? 0;
-  const taxes = taxBreakdown(order.items, discount);
+  const exclusive = order.taxMode === "exclusive";
+  const taxes = taxBreakdown(order.items, discount, order.taxMode);
   // 今回の印刷が何回目か。発行を記録したあとはその回数、まだなら記録済みの回数＋1。
   const count = issued ?? (order.receiptCount ?? 0) + 1;
   async function print() {
@@ -131,9 +134,10 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
     <ReceiptPaper ref={ref} format={format} reissue={count > 1} to={name} note={note} total={order.totalAmount}
       lines={<>
         {order.items.map(item => <tr key={item.productId}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
-        {discount > 0 && <><tr className="receipt-sub"><th>小計</th><td>{yen(subtotal)}</td></tr><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
+        {(discount > 0 || exclusive) && <tr className="receipt-sub"><th>{exclusive ? "小計（税抜）" : "小計"}</th><td>{yen(subtotal)}</td></tr>}
+        {discount > 0 && <><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
       </>}
-      taxes={taxes} reducedMark={order.items.some(i => rateOf(i) === 8)} at={order.paidAt ?? order.createdAt}
+      taxes={taxes} exclusive={exclusive} reducedMark={order.items.some(i => rateOf(i) === 8)} at={order.paidAt ?? order.createdAt}
       method={order.paymentMethod === "cash" ? "現金" : order.paymentMethod === "square" ? "カード等（Square）" : ""}
       reference={`${order.callNumber}／${order.id.slice(0, 10)}`} staffName={order.paidStaffName ?? ""}/>
     {error && <p className="alert" role="alert">{error}</p>}

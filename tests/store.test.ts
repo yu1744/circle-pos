@@ -4,7 +4,7 @@ import { POWERED_BY } from "../src/lib/printer/powered-by";
 import { EMPTY_STORE, storeFieldsSchema, storeSettingsOf, storeSettingsSchema } from "../src/lib/store/domain";
 import { jobXml, toStoreInfo, withStore, type PrintJob } from "../src/lib/printer/epson";
 
-const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", poweredBy: true, poweredByMessage: "" };
+const store = { name: "サンプル店", seller: "〇〇高校 3年A組", address: ["〒000-0000 東京都架空区見本町1-2-3", "見本ビル2F"], url: "https://example.com", tel: "03-0000-0000", email: "shop@example.com", contact: "模擬店係 山田", registrationNumber: "T1234567890123", taxMode: "inclusive" as const, poweredBy: true, poweredByMessage: "" };
 
 test("店舗の情報の入力：空欄でもよく、URL は https、電話は数字とハイフン、登録番号は T と13桁", () => {
   assert.deepEqual(storeFieldsSchema.parse({ ...store, address: ["", "見本ビル2F", ""] }).address, ["見本ビル2F"], "空の行は詰める");
@@ -17,7 +17,7 @@ test("店舗の情報の入力：空欄でもよく、URL は https、電話は�
 
 test("Firestore の値の読み取り：ないときは空、形の違う値は捨てる", () => {
   assert.deepEqual(storeSettingsOf(undefined), EMPTY_STORE);
-  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", poweredBy: true, poweredByMessage: "" });
+  assert.deepEqual(storeSettingsOf({ name: 1, address: ["a", 2, "", "b", "c", "d"], url: "https://example.com" }), { name: "", seller: "", address: ["a", "b", "c"], url: "https://example.com", tel: "", email: "", contact: "", registrationNumber: "", taxMode: "inclusive", poweredBy: true, poweredByMessage: "" });
 });
 
 test("印刷の直前に、今の店舗の情報で店名と登録番号を入れる（予約したときの値は使わない）", () => {

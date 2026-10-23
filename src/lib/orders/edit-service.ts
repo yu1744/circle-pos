@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
 import type { Order, Product } from "@/types/order";
 import { orderEditSchema, planOrderEdit } from "./edit";
-import { subtotalOf } from "./tax";
+import { orderAmounts } from "./tax";
 
 /**
  * 受付・会計で、未会計の注文の品目を変える（数量の増減・削除・追加）。
@@ -33,10 +33,11 @@ export async function editOrder(id: string, uid: string, input: unknown) {
     try { plan = planOrderEdit(order.items, requested, productDocs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }) as Product)); }
     catch (e) { throw new HttpError(409, (e as Error).message); }
     if (!plan.changed) return { ok: true, totalAmount: order.totalAmount };
-    const subtotal = subtotalOf(plan.items), now = Date.now();
+    // 外税の注文は、品目を変えたあとの税抜の小計に消費税を足し直して合計にする（割引は外す）。
+    const { subtotal, total } = orderAmounts(plan.items, 0, order.taxMode), now = Date.now();
     const backToKitchen = plan.increased && order.kitchenStatus === "ready";
     tx.update(ref, {
-      items: plan.items, subtotal, totalAmount: subtotal, discountAmount: 0, discountReason: "", couponCode: null,
+      items: plan.items, subtotal, totalAmount: total, discountAmount: 0, discountReason: "", couponCode: null,
       editedAt: now, editedBy: uid, editedStaffName: staff.staffName,
       ...(backToKitchen ? { kitchenStatus: "queued", readyAt: null } : {}),
     });
@@ -44,7 +45,7 @@ export async function editOrder(id: string, uid: string, input: unknown) {
     if (backToKitchen) tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: "queued", queuedAt: order.createdAt, readyAt: null });
     releaseCoupon(tx, coupon, id);
     const summary = (list: { name: string; quantity: number }[]) => list.map(i => `${i.name}×${i.quantity}`).join("、");
-    audit(tx, "order.edit", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { before: summary(order.items), after: summary(plan.items), total: `${order.totalAmount} → ${subtotal}`, discountRemoved: (order.discountAmount ?? 0) > 0, backToKitchen } });
-    return { ok: true, totalAmount: subtotal, discountRemoved: (order.discountAmount ?? 0) > 0, backToKitchen };
+    audit(tx, "order.edit", { uid, ...staff, target: { type: "order", id, label: order.callNumber }, details: { before: summary(order.items), after: summary(plan.items), total: `${order.totalAmount} → ${total}`, discountRemoved: (order.discountAmount ?? 0) > 0, backToKitchen } });
+    return { ok: true, totalAmount: total, discountRemoved: (order.discountAmount ?? 0) > 0, backToKitchen };
   });
 }

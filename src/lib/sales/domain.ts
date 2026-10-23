@@ -33,7 +33,7 @@ export function summarizeSales(orders: Order[], start: number, end: number) {
     const total = sign * order.totalAmount, isCash = order.paymentMethod === "cash", isSquare = order.paymentMethod === "square";
     amount += total; count += sign; discount += sign * (order.discountAmount ?? 0);
     if (sign < 0) { refunds += order.totalAmount; refundCount++; }
-    for (const t of taxBreakdown(order.items, order.discountAmount ?? 0)) { const sum = taxes.get(t.rate)!; sum.amount += sign * t.amount; sum.tax += sign * t.tax; }
+    for (const t of taxBreakdown(order.items, order.discountAmount ?? 0, order.taxMode)) { const sum = taxes.get(t.rate)!; sum.amount += sign * t.amount; sum.tax += sign * t.tax; }
     if (isCash) cash += total;
     if (isSquare) square += total;
     const date = businessDate(new Date(at));

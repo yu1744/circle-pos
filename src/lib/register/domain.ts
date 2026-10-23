@@ -81,7 +81,7 @@ export function summarizeSession(paid: Order[], refunded: Order[], openedAt: num
   const taxes = new Map(TAX_RATES.map(rate => [rate as number, { rate: rate as number, amount: 0, tax: 0 }]));
   const products = new Map<string, { name: string; quantity: number; amount: number }>();
   for (const [list, k] of [[paid, 1], [refunded, -1]] as const) for (const o of list) {
-    for (const t of taxBreakdown(o.items, o.discountAmount ?? 0)) { const sum = taxes.get(t.rate)!; sum.amount += k * t.amount; sum.tax += k * t.tax; }
+    for (const t of taxBreakdown(o.items, o.discountAmount ?? 0, o.taxMode)) { const sum = taxes.get(t.rate)!; sum.amount += k * t.amount; sum.tax += k * t.tax; }
     for (const i of o.items) { const p = products.get(i.productId) ?? { name: i.name, quantity: 0, amount: 0 }; p.quantity += k * i.quantity; p.amount += k * i.price * i.quantity; products.set(i.productId, p); }
   }
   const method = (m: "cash" | "square") => ({ method: m, count: paid.filter(o => o.paymentMethod === m).length - refunded.filter(o => o.paymentMethod === m).length,
