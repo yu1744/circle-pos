@@ -1,0 +1,14 @@
+/*
+ * 番号札の代わりに呼出番号を見せる画面。お客様が離れた位置からも読めるよう、画面いっぱいに出す。
+ * 注文完了の画面（.receipt / .order-done）の中に置かれるので、その見出し・文の指定に負けないよう .body から書く。
+ */
+.notice { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--paper); color: var(--ink); overflow: hidden; }
+.notice::backdrop { background: var(--paper); }
+.body { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(10px, 2.4vh, 24px); padding: 24px; text-align: center; }
+.body > * { margin: 0; }
+.body .eyebrow { color: var(--muted); font-size: clamp(18px, 3vh, 26px); font-weight: 700; }
+.body .number { font-size: clamp(96px, min(22vw, 26vh), 260px); line-height: 1.15; font-weight: 700; }
+.body .title { font-size: clamp(24px, 4.4vh, 40px); }
+.body .message { color: var(--ink); font-size: clamp(18px, 3vh, 26px); line-height: 1.6; }
+.body .back { min-width: min(420px, 80vw); min-height: 64px; font-size: 22px; }
+.body .countdown { color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }

@@ -15,6 +15,7 @@ import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { ConfirmDialog, Dialog, yen } from "./ui";
 import { Pager } from "./pager";
+import { RecordConfirmDialog } from "./register-confirm";
 import { usePaging } from "@/hooks/use-paging";
 import type { Order, RegisterEvent, RegisterSession } from "@/types/order";
 
@@ -194,12 +195,13 @@ type Printed = { printed?: boolean };
 function CheckForm({ online, session }: { online: boolean; session: RegisterSession }) {
   const [count, setCount] = useState(emptyCount);
   const [result, setResult] = useState<(RegisterEvent & Printed) | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  // 記録までの確認。過不足があるときは「mismatch」（数え直しを促す）→「confirm」（記録する内容の確認）の2回、ないときは「confirm」だけ。
+  const [step, setStep] = useState<"idle" | "mismatch" | "confirm">("idle");
   const [reportOpen, setReportOpen] = useState(false);
   const { submit, busy, error, ready } = useSubmit();
   const counted = countCash(count), expected = expectedCash(session);
   const record = async () => {
-    setConfirming(false);
+    setStep("idle");
     const r = await submit<RegisterEvent & Printed>("/api/register/check", { denominations: count });
     if (r) { setResult(r); setCount(emptyCount()); setReportOpen(true); }
   };
@@ -208,16 +210,17 @@ function CheckForm({ online, session }: { online: boolean; session: RegisterSess
     {result && <p className={result.difference ? "alert" : "success-message"} role="status">点検を記録しました（過不足 {signed(result.difference ?? 0)}）。<button type="button" className="text-button" onClick={() => setReportOpen(true)}>点検レポート</button></p>}
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager action="点検を記録"/>
-    {/* 過不足があるときは、記録する前に数え直しを促す。 */}
-    <button className="register-submit" disabled={!online || busy || !ready} onClick={() => { if (counted !== expected) setConfirming(true); else void record(); }}>{busy ? "記録中…" : "点検を記録"}</button>
-    <MismatchDialog open={confirming} action="記録" busy={busy} cash={{ counted, expected }} onCancel={() => setConfirming(false)} onConfirm={() => void record()}/>
+    {/* 過不足があるときは、記録する前に数え直しを促す。どちらの場合も、最後に記録する内容を確かめてから送る。 */}
+    <button className="register-submit" disabled={!online || busy || !ready} onClick={() => setStep(counted !== expected ? "mismatch" : "confirm")}>{busy ? "記録中…" : "点検を記録"}</button>
+    <MismatchDialog open={step === "mismatch"} action="記録" busy={busy} cash={{ counted, expected }} onCancel={() => setStep("idle")} onConfirm={() => setStep("confirm")}/>
+    <RecordConfirmDialog open={step === "confirm"} action="点検" busy={busy} cash={{ counted, expected }} onCancel={() => setStep("idle")} onConfirm={() => void record()}/>
     <ReceiptDialog open={reportOpen && !!result} title="点検レポート" rows={result ? checkRows(session, result) : []} printed={!!result?.printed} onClose={() => setReportOpen(false)}/>
   </CountLayout>;
 }
 
 /**
  * 過不足（現金・Square）があるときの確認。「数え直す」を既定にし、原因の確かめ方を添える。
- * 差があっても記録・精算はできる（差額は記録とレポートに残る）。
+ * 差があっても記録・精算はできる（差額は記録とレポートに残る）。「このまま〜する」を選ぶと、記録する内容の確認に進む（すぐには送らない）。
  */
 function MismatchDialog({ open, action, busy, cash, square, onCancel, onConfirm }: { open: boolean; action: "記録" | "精算"; busy: boolean; cash: { counted: number; expected: number }; square?: { reported: number; recorded: number } | null; onCancel: () => void; onConfirm: () => void }) {
   const cashDiff = cash.counted - cash.expected, squareDiff = square ? square.reported - square.recorded : 0;
@@ -255,7 +258,8 @@ function Difference({ counted, expected }: { counted: number; expected: number }
 function CloseForm({ online, session, onDone }: { online: boolean; session: RegisterSession; onDone: (session: RegisterSession & Printed) => void }) {
   const [count, setCount] = useState(emptyCount);
   const [carry, setCarry] = useState(String(session.openingFloat));
-  const [confirming, setConfirming] = useState(false);
+  // 点検と同じく、過不足があるときは数え直しの確認のあとに、記録する内容の確認を出す。
+  const [step, setStep] = useState<"idle" | "mismatch" | "confirm">("idle");
   const [squareText, setSquareText] = useState("");
   const { submit, busy, error, ready, isManager } = useSubmit();
   const counted = countCash(count), expected = expectedCash(session);
@@ -272,7 +276,8 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
   const squareReady = !squareRequired || squareReported !== null;
   // 現金の過不足か Square の差額があるときは、確認画面で数え直しを促す。
   const mismatch = counted !== expected || !!squareDifference;
-  const close = async () => { setConfirming(false); const r = await submit<RegisterSession & Printed>("/api/register/close", { denominations: count, carryOver, squareReported }); if (r) onDone(r); };
+  const square = squareReported === null ? null : { reported: squareReported, recorded: session.squareSales };
+  const close = async () => { setStep("idle"); const r = await submit<RegisterSession & Printed>("/api/register/close", { denominations: count, carryOver, squareReported }); if (r) onDone(r); };
   return <CountLayout title="精算（レジ締め）" guide={<StepGuide guide={CLOSE_GUIDE} done={[true, squareReported !== null || !squareRequired, counted > 0, counted > 0, counted > 0 && valid, false]} warn={[false, !!squareDifference, false, counted > 0 && counted !== expected, false, false]}/>} count={count} onChange={setCount}>
     {pending.error && <p className="alert" role="alert">{pending.error}</p>}
     <div className="square-reconcile">
@@ -286,14 +291,9 @@ function CloseForm({ online, session, onDone }: { online: boolean; session: Regi
     {error && <p className="alert" role="alert">{error}</p>}
     <Reason ready={ready} isManager={isManager} manager action="精算"/>
     {!squareReady && counted > 0 && <p className="button-reason">この営業には Square 売上があります。Square アプリで確かめた売上を入力してください。</p>}
-    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager || !squareReady} onClick={() => setConfirming(true)}>{busy ? "精算中…" : "精算する"}</button>
-    {mismatch ? <MismatchDialog open={confirming} action="精算" busy={busy} cash={{ counted, expected }} square={squareReported === null ? null : { reported: squareReported, recorded: session.squareSales }} onCancel={() => setConfirming(false)} onConfirm={close}/>
-      : <ConfirmDialog open={confirming} title="精算して営業を締めますか？" confirmLabel="精算する" busy={busy} onCancel={() => setConfirming(false)} onConfirm={close}>
-      <p>実現金残高 {yen(counted)} ／ 過不足 <strong>{signed(counted - expected)}</strong></p>
-      {squareReported !== null && <p>Square売上 システム {yen(session.squareSales)} ／ アプリ {yen(squareReported)} ／ 差額 <strong>{signed(squareDifference ?? 0)}</strong></p>}
-      <p>繰越準備金 {yen(carryOver)} ／ 銀行預入金 {yen(counted - carryOver)}</p>
-      <p>精算後は会計とセルフ注文が止まります。再開するにはレジ開けが必要です。精算レポートはレシートプリンタで印刷します（使えないときは画面から印刷）。</p>
-    </ConfirmDialog>}
+    <button className="register-submit" disabled={!online || busy || !valid || !ready || !isManager || !squareReady} onClick={() => setStep(mismatch ? "mismatch" : "confirm")}>{busy ? "精算中…" : "精算する"}</button>
+    <MismatchDialog open={step === "mismatch"} action="精算" busy={busy} cash={{ counted, expected }} square={square} onCancel={() => setStep("idle")} onConfirm={() => setStep("confirm")}/>
+    <RecordConfirmDialog open={step === "confirm"} action="精算" busy={busy} cash={{ counted, expected }} close={{ carryOver, square }} onCancel={() => setStep("idle")} onConfirm={() => void close()}/>
   </CountLayout>;
 }
 
