@@ -39,9 +39,9 @@ test("受付・会計：番号札の QR は「ピッ」、クーポンが使え�
   await scan(page, "CPN-ABCD-EFGH-JKMN");
   await expect.poll(() => tones(page)).toEqual([311, 233]);
   await scan(page, "https://pos.example.com/wait/A-01-KRCorder1abcdef");
-  await expect.poll(() => tones(page)).toEqual([311, 233, 1760]);
+  await expect.poll(() => tones(page)).toEqual([311, 233, 2093]);
   await scan(page, "CPN-ABCD-EFGH-JKMN");
-  await expect.poll(() => tones(page)).toEqual([311, 233, 1760, 1047, 1568]);
+  await expect.poll(() => tones(page)).toEqual([311, 233, 2093, 1047, 1568]);
 });
 test("呼出表示：読み上げではなく「お知らせ音」。オンにするとチャイムを鳴らす", async ({ mount, page }) => {
   await mount(<Shell manual="monitor" title="お受け取り番号" subtitle="受付へお越しください" monitor fill><PickupMonitor/></Shell>, { hooksConfig: { role: "monitor", calls } satisfies Fixtures });

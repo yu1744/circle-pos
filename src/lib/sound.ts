@@ -13,8 +13,8 @@ const TONES: Record<SoundKind, { wave: OscillatorType; volume: number; notes: [n
   chime: { wave: "sine", volume: 0.5, notes: [[659.25, 0, 1.1], [523.25, 0.5, 1.6]] },
   // 注文完了：明るい3音（ド→ミ→ソ）。
   complete: { wave: "sine", volume: 0.35, notes: [[523.25, 0, 0.22], [659.25, 0.12, 0.22], [783.99, 0.24, 0.6]] },
-  // QR の読み取り：短い「ピッ」。
-  scan: { wave: "square", volume: 0.12, notes: [[1760, 0, 0.09]] },
+  // QR の読み取り：はっきりした「ピッ」。QR リーダー本体の電子音は小さくて聞こえないので、端末からも同じ役目の音を出す。
+  scan: { wave: "square", volume: 0.3, notes: [[2093, 0, 0.16]] },
   // クーポンが使えた：高めの2音。
   coupon: { wave: "sine", volume: 0.35, notes: [[1046.5, 0, 0.12], [1567.98, 0.11, 0.35]] },
   // 読めない・使えない：低い2音。
@@ -39,9 +39,19 @@ export function unlockSound() {
 /** いま音を出せるか。 */
 export function soundReady() { return context()?.state === "running"; }
 
+/**
+ * 音を鳴らす。まだ音を出せない状態（画面を開いた直後）でも、キー入力やタップの最中なら、音を出せるようにしてから鳴らす
+ * （QR リーダーの入力もキー入力なので、開いて最初の読み取りから鳴る）。鳴らせないときは何もしない。
+ */
 export function playSound(kind: SoundKind) {
   const value = context();
-  if (!value || value.state !== "running") return false;
+  if (!value) return false;
+  if (value.state === "running") { schedule(value, kind); return true; }
+  if (value.state !== "suspended") return false;
+  void value.resume().then(() => { if (value.state === "running") schedule(value, kind); }).catch(() => undefined);
+  return true;
+}
+function schedule(value: AudioContext, kind: SoundKind) {
   const tone = TONES[kind], start = value.currentTime + 0.02;
   for (const [frequency, at, length] of tone.notes) {
     const oscillator = value.createOscillator(), gain = value.createGain();
@@ -53,7 +63,6 @@ export function playSound(kind: SoundKind) {
     oscillator.connect(gain).connect(value.destination);
     oscillator.start(start + at); oscillator.stop(start + at + length + 0.05);
   }
-  return true;
 }
 
 /** 画面に最初に触れたときに音を出せるようにする。ready は音を出せる状態か。 */
