@@ -127,8 +127,8 @@ Next.jsの画面とAPIをApp Hostingで実行します。Cloud Functionsへの�
 
 ### 初回のクラウド設定（手動）
 
-1. BlazeプランでApp Hostingバックエンドを用意します。ローカルソースの場合、`firebase init apphosting` で対象バックエンドとアプリルート `.` を選択します。既存ファイルは上書きしないでください。
-初期化後、`firebase.json` の `apphosting` エントリの `ignore` に `node_modules`、`.git`、`.next`、`.env*`、`service-account*.json`、`.test-tmp`、`.npm-cache`、`.cache`、`*.log` を含めてください。既存の `.gitignore` でも秘密鍵・環境ファイル・キャッシュを除外しています。バックエンドIDは実際のIDを使い、仮のIDのままデプロイしないでください。
+1. BlazeプランでApp Hostingバックエンドを用意します。`firebase.example.json` を `firebase.json` にコピーし、`apphosting.backendId` を実際のバックエンド ID に書き換えます（`firebase.json` は `.gitignore` の対象）。`firebase init apphosting` で作る場合は、既存ファイルを上書きしないでください。
+`firebase.json` の `apphosting` エントリの `ignore` には `node_modules`、`.git`、`.next`、`.env*`、`service-account*.json`、`.test-tmp`、`.npm-cache`、`.cache`、`*.log` を含めてください。既存の `.gitignore` でも秘密鍵・環境ファイル・キャッシュを除外しています。バックエンドIDは実際のIDを使い、仮のIDのままデプロイしないでください。
 
 2. 環境変数は `apphosting.yaml`（`apphosting.example.yaml` をコピーして作る）を使用します。Consoleに同名変数がある場合はConsoleの値が優先されるため、対象プロジェクトとADC設定が一致していることを確認します。`.env.local` や秘密鍵JSONをアップロードしないでください。
 3. Firebase Authenticationの承認済みドメインに公開ホスト名を追加します。

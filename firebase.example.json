@@ -6,7 +6,7 @@
     "indexes": "firestore.indexes.json"
   },
   "apphosting": {
-    "backendId": "circle-pos",
+    "backendId": "your-backend-id",
     "rootDir": "/",
     "ignore": [
       "node_modules",

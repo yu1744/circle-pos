@@ -54,7 +54,7 @@ npm run dev
 
 1. Firebase Console で Web アプリを作り、`.env.local` の `NEXT_PUBLIC_FIREBASE_*` と `FIREBASE_PROJECT_ID` を埋めます。
 2. Admin SDK のサービスアカウントの秘密鍵 JSON を `service-account.local.json` としてプロジェクト直下に置きます（`.gitignore` の対象。commit しないこと）。
-3. Firestore のルールとインデックスを反映します：`firebase deploy --only firestore:rules,firestore:indexes --project <プロジェクトID>`
+3. `firebase.example.json` を `firebase.json` にコピーし、Firestore のルールとインデックスを反映します：`firebase deploy --only firestore:rules,firestore:indexes --project <プロジェクトID>`
 4. ログイン用のアカウントを作ります：`npm run create-user`（対話形式。役割も設定する）
 5. `http://localhost:3000` を開いてログインし、「担当者管理」で最初の責任者を登録します。
 

@@ -14,6 +14,7 @@ service-account*.json
 playwright-report/
 test-results/
 playwright/.cache/
-# プロジェクト固有の Firebase 設定（見本は apphosting.example.yaml・.firebaserc.example）
+# プロジェクト固有の Firebase 設定（見本は apphosting.example.yaml・.firebaserc.example・firebase.example.json）
 apphosting.yaml
 .firebaserc
+firebase.json
