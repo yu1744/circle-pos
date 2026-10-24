@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { transpileModule, ModuleKind, ScriptTarget } from "typescript";
 import * as staffDomain from "../src/lib/staff/domain";
 import * as pin from "../src/lib/staff/pin";
+import * as recommendationDomain from "../src/lib/recommendations/domain";
 import * as surveyDomain from "../src/lib/surveys/domain";
 import { z } from "zod";
 import * as orderDomain from "../src/lib/orders/domain";
@@ -136,4 +137,27 @@ test("プリンタ認証は同文字数・異なるバイト数の不正な合�
   assert.equal(service.printerAuthorized(new Request("https://example.com?key=abcd")), true);
   assert.equal(service.printerAuthorized(new Request("https://example.com?key=あいうえ")), false);
   assert.equal(service.printerAuthorized(new Request("https://example.com?key=wrong")), false);
+});
+
+
+test("おすすめ設定APIはメニュー編集権限を確認して保存し、不正条件・権限なしでは書き込まない", async () => {
+  const memory = memoryDb();
+  let allowed = false, audited = 0;
+  const route = load("src/app/api/products/recommendations/route.ts", {
+    zod: { z }, "@/lib/http": { api: (fn: any) => fn(), authorize: async (_: Request, roles: string[]) => { assert.deepEqual(roles.join(","), "cashier"); return { uid: "uid" }; }, body: (r: Request) => r.json() },
+    "@/lib/firebase/admin": { firebaseAdmin: () => ({ db: memory.db }) },
+    "@/lib/permissions/service": { requirePermission: async (_: unknown, token: string, permission: string) => { assert.equal(token, "a".repeat(64)); assert.equal(permission, "menuEdit"); if (!allowed) throw new HttpError(403, "denied"); return { staffId: "manager", staffName: "責任者" }; } },
+    "@/lib/staff/domain": staffDomain, "@/lib/recommendations/domain": recommendationDomain,
+    "@/lib/audit/service": { audit: () => { audited++; } },
+  });
+  const submit = (rules: unknown) => route.POST(new Request("https://example.com", { method: "POST", body: JSON.stringify({ rules, staffToken: "a".repeat(64) }) }));
+  const rules = [{ from: "フード", to: "ドリンク" }];
+  await assert.rejects(submit(rules), { status: 403 });
+  assert.equal(memory.docs.size, 0);
+  allowed = true;
+  await assert.rejects(submit([{ from: "フード", to: "フード" }]));
+  assert.equal(memory.docs.size, 0);
+  await submit(rules);
+  assert.equal(JSON.stringify(memory.docs.get("settings/recommendations")?.rules), JSON.stringify(rules));
+  assert.equal(audited, 1);
 });

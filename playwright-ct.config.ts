@@ -12,6 +12,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const src = path.resolve(root, "src");
 const mocks = path.resolve(root, "ui/mocks");
 const replaced: Record<string, string> = {
+  [path.join(src, "hooks/use-recommendations.ts")]: path.join(mocks, "use-recommendations.ts"),
   [path.join(src, "hooks/use-live.ts")]: path.join(mocks, "use-live.ts"),
   [path.join(src, "hooks/use-register.ts")]: path.join(mocks, "use-register.ts"),
   [path.join(src, "hooks/use-staff.ts")]: path.join(mocks, "use-staff.ts"),

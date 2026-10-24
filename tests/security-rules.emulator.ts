@@ -22,6 +22,7 @@ const paths: Record<string, string[]> = {
   "orders/o1/paymentAttempts/a1": [], "printJobs/j1": [],
   "settings/store": ["kiosk", "kitchen", "monitor", "cashier", "payment", "customerDisplay"],
   "settings/devices": ["cashier"], "settings/storeLogo": ["cashier"],
+  "settings/recommendations": ["cashier", "kiosk"],
   "settings/couponCampaign": ["cashier", "kiosk"],
   "paymentRelays/r1": ["cashier", "payment"],
   "customerDisplays/d1": ["cashier", "customerDisplay"],

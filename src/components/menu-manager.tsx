@@ -11,6 +11,7 @@ import { CashierNav } from "./section-nav";
 import { Keypad, NumericInput, useKeypadEnabled } from "./keypad";
 import { Pager } from "./pager";
 import { usePaging } from "@/hooks/use-paging";
+import { RecommendationSettings } from "./recommendation-settings";
 import { StockEditor } from "./stock-editor";
 import { Toast } from "./toast";
 import { ProductOptionsEditor } from "./product-options";
@@ -46,7 +47,7 @@ export function MenuManager() {
   const guard = useRef(false);
   const [filter, setFilter] = useState("");
   // 「残数（在庫）」では、右側を残数の変更だけにする（入荷・数え直しを、商品の編集と分けてすばやく行う）。
-  const [mode, setMode] = useState<"edit" | "stock">("edit");
+  const [mode, setMode] = useState<"edit" | "stock" | "recommendations">("edit");
   const products = live.data.filter(p => `${p.name} ${p.category ?? ""}`.includes(filter));
   const paging = usePaging(products, { itemHeight: PRODUCT_ROW_HEIGHT }, filter);
   const keypad = useKeypadEnabled();
@@ -64,11 +65,13 @@ export function MenuManager() {
     } catch (e) { setError((e as Error).message); }
     finally { guard.current = false; setBusy(false); }
   }
+  const modeTabs = (<div className="segmented menu-mode" role="radiogroup" aria-label="メニュー管理の表示">{([["edit", "商品の編集"], ["stock", "残数（在庫）"], ["recommendations", "おすすめ設定"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={mode === key} className={mode === key ? "" : "secondary"} onClick={() => { setMode(key); setError(""); setMessage(""); if (key === "stock" && selected && !saved) setSelected(null); }}>{label}</button>)}</div>);
+  if (mode === "recommendations") return <><CashierNav/>{modeTabs}<RecommendationSettings products={live.data} token={staff?.token} allowed={canEdit} online={online && live.fresh}/></>;
   return <><CashierNav/>
     <div className={keypad ? "keypad-layout" : ""}><div className="keypad-layout-main">
     <LiveStatus {...live} loadingMessage="商品データを読み込んでいます…"/>
     {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
-    <div className="segmented menu-mode" role="radiogroup" aria-label="メニュー管理の表示">{([["edit", "商品の編集"], ["stock", "残数（在庫）"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={mode === key} className={mode === key ? "" : "secondary"} onClick={() => { setMode(key); setError(""); setMessage(""); if (key === "stock" && selected && !saved) setSelected(null); }}>{label}</button>)}</div>
+    {modeTabs}
     <div className="management-layout"><section className="management-panel">
       <div className="section-title"><h2>登録商品（{live.data.length}件）</h2>{mode === "edit" && <button disabled={busy || !live.fresh || !online} onClick={() => open(blank())}>商品を追加</button>}</div>
       <label>商品名・カテゴリで検索<input value={filter} onChange={e => setFilter(e.target.value)}/></label>

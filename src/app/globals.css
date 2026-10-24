@@ -1546,3 +1546,13 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .product-card .coupon-excluded { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid #ce9872; border-radius: 5px; background: #fff0e4; color: #83370d; font-size: 14px; font-weight: 700; line-height: 1.35; white-space: normal; }
 .product-card .coupon-excluded svg { flex-shrink: 0; }
 .product-price { min-width: 0; }
+
+/* セルフ注文では、次のページにも商品があることを言葉と色で伝える。 */
+.section-title .kiosk-more-products { display: grid; gap: 3px; min-height: 48px; max-width: 70%; padding: 6px 12px; color: #765018; background: #fff2cc; border: 1px solid #dfc575; border-radius: 6px; text-align: center; }
+.kiosk-more-products span { color: inherit; font-size: 12px; }
+.kiosk-more-products strong { font-size: 14px; }
+.pager-next-label { display: grid; gap: 4px; white-space: normal; text-align: center; }
+.pager-next-label small { font-size: 13px; font-weight: 400; }
+.pager-products .pager-count { text-align: center; }
+.pager-products .pager-count small { display: block; font-size: 12px; }
+@media (max-width: 600px) { .pager-products { grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; padding: 8px; } .pager-products button { padding-inline: 8px; font-size: 14px; } .pager-next-label small { font-size: 11px; } .kiosk-more-products { font-size: 12px; } }

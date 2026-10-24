@@ -4,6 +4,7 @@ import type { PaymentRelay } from "../../src/hooks/use-payment-relay";
 
 /** 差し替え版のフックが返すデータ。テストごとに hooksConfig で渡す。 */
 export type Fixtures = {
+  recommendations?: import("../../src/lib/recommendations/domain").RecommendationRule[];
   role?: Role | null;
   path?: string;
   products?: Product[]; orders?: Order[]; calls?: Call[];

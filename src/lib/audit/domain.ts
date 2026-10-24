@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS = {
   "product.save": "商品の登録・変更",
   "product.stock": "残数の変更",
   "product.image": "商品画像の変更",
+  "settings.recommendations": "おすすめ設定の変更",
   "settings.devices": "機器設定の変更",
   "settings.store": "店舗の情報の変更",
   "settings.store-logo": "店舗ロゴの変更",
