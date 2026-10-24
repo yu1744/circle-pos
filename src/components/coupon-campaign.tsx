@@ -90,7 +90,7 @@ function CampaignRuleForm({ staffToken, allowed, online, campaign, onSave }: { s
     finally { guard.current = false; setBusy(false); }
   }
   const toggleProduct = (id: string) => set({ productIds: draft.productIds.includes(id) ? draft.productIds.filter(p => p !== id) : [...draft.productIds, id] });
-  return <form className="management-panel management-form campaign-panel" onSubmit={e => { e.preventDefault(); void save(); }}>
+  return <form className={`management-panel management-form campaign-panel ${styles.form}`} onSubmit={e => { e.preventDefault(); void save(); }}>
     <h2><Gift size={20}/>購入時のクーポン発券<InfoButton manual="coupons" section="購入時の発券"/></h2>
     <p className="device-note">条件を満たした注文に、番号札に続けてクーポンを1枚印刷します（セルフ注文の完了画面でもお知らせします）。番号札を印刷できないときは発券しません。</p>
     <div className="campaign-status" role="status">
@@ -98,16 +98,18 @@ function CampaignRuleForm({ staffToken, allowed, online, campaign, onSave }: { s
       <span>{campaign.enabled && `${campaignConditionText(campaign)}で ${couponLabel(campaign.coupon)}`}</span>
       <span>発券した枚数 {campaign.issued}枚{campaign.limit ? `／上限 ${campaign.limit}枚（残り ${remaining}枚）` : "（上限なし）"}</span>
     </div>
-    <fieldset disabled={!canEdit || busy} className="campaign-fields">
-      <label>条件名<input value={name} maxLength={50} required onChange={event => { setName(event.target.value); setDirty(true); }}/></label>
-      <div className="segmented" role="radiogroup" aria-label="購入時の発券">{([[true, "発券する"], [false, "発券しない"]] as const).map(([value, label]) => <button type="button" key={label} role="radio" aria-checked={draft.enabled === value} className={draft.enabled === value ? "" : "secondary"} onClick={() => set({ enabled: value })}>{label}</button>)}</div>
-      <h3>発券する条件（どちらか）</h3>
+    <fieldset disabled={!canEdit || busy} className={`campaign-fields ${styles.fields}`}>
+      <div className={`${styles.section} ${styles.wide}`}><label>条件名<input value={name} maxLength={50} required onChange={event => { setName(event.target.value); setDirty(true); }}/></label>
+      <div className="segmented" role="radiogroup" aria-label="購入時の発券">{([[true, "発券する"], [false, "発券しない"]] as const).map(([value, label]) => <button type="button" key={label} role="radio" aria-checked={draft.enabled === value} className={draft.enabled === value ? "" : "secondary"} onClick={() => set({ enabled: value })}>{label}</button>)}</div></div>
+      <div className={styles.section}><h3>発券する条件（どちらか）</h3>
+      <div className={styles.conditions}>
       <label>合計金額（円以上・空欄で使わない）<NumericInput label="発券する合計金額" value={draft.minTotal} onChange={minTotal => set({ minTotal })} maxLength={7} placeholder="使わない"/></label>
-      <fieldset className="campaign-products"><legend>対象の商品（合わせて何個以上で発券するか）</legend>
+      <fieldset className={`campaign-products ${styles.products}`}><legend>対象の商品（合わせて何個以上で発券するか）</legend>
         <label>個数<NumericInput label="対象の商品の個数" value={draft.minQuantity} onChange={minQuantity => set({ minQuantity })} maxLength={2}/></label>
         <div className="campaign-product-list">{products.data.filter(p => !p.isHidden).map(p => <label key={p.id} className="checkbox"><input type="checkbox" checked={draft.productIds.includes(p.id)} onChange={() => toggleProduct(p.id)}/>{p.name}</label>)}</div>
       </fieldset>
-      <h3>渡すクーポン</h3>
+      </div></div>
+      <div className={styles.section}><h3>渡すクーポン</h3>
       <div className="segmented" role="radiogroup" aria-label="割引の種類">{(["amount", "percent"] as const).map(t => <button type="button" key={t} role="radio" aria-checked={draft.type === t} className={draft.type === t ? "" : "secondary"} onClick={() => set({ type: t })}>{t === "amount" ? "金額（円）" : "率（%）"}</button>)}</div>
       <div className="campaign-row">
         <label>{draft.type === "amount" ? "割引額（円）" : "割引率（%）"}<NumericInput label="発券する割引の値" value={draft.value} onChange={value => set({ value })} maxLength={draft.type === "amount" ? 6 : 3}/></label>
@@ -117,7 +119,7 @@ function CampaignRuleForm({ staffToken, allowed, online, campaign, onSave }: { s
       </div>
       <label>メモ（券に印刷・任意）<input value={draft.note} maxLength={40} onChange={e => set({ note: e.target.value })} placeholder="例：またのお越しをお待ちしています"/></label>
       <label>発券の上限枚数（空欄で上限なし）<NumericInput label="発券の上限枚数" value={draft.limit} onChange={limit => set({ limit })} maxLength={5} placeholder="上限なし"/></label>
-      <label className="checkbox"><input type="checkbox" checked={resetIssued} onChange={e => { setResetIssued(e.target.checked); setDirty(true); }}/>発券した枚数を0に戻す（上限を数え直す）</label>
+      <label className="checkbox"><input type="checkbox" checked={resetIssued} onChange={e => { setResetIssued(e.target.checked); setDirty(true); }}/>発券した枚数を0に戻す（上限を数え直す）</label></div>
     </fieldset>
     {problem && dirty && <p className="button-reason">{problem}</p>}
     {!canEdit && reason && <p className="button-reason">{reason}</p>}

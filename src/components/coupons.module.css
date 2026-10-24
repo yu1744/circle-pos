@@ -1,0 +1,7 @@
+/*
+ * テンキーのある画面：ページ全体をスクロールさせず、左の列の中だけをスクロールする。
+ * テンキーの列は画面の右に留まり、入力欄を下へたどってもテンキーが流れていかない。
+ */
+.fit { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.fit > .main { min-height: 0; overflow: hidden auto; }
+.fit > .dock { position: static; height: auto; min-height: 0; }

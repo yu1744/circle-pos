@@ -1,3 +1,22 @@
-/* 購入時の発券：条件を選ぶ行・説明・設定のフォームを同じ幅にそろえる（フォームの .campaign-panel と同じ 960px）。 */
-.editor { max-width: 960px; }
+/* 購入時の発券：テンキーの列の左を使い切る。広い画面では「発券する条件」と「渡すクーポン」を左右に並べる。 */
+.editor { min-width: 0; }
 .note { margin: 0 0 12px; text-align: left; }
+/*
+ * 管理の画面の fieldset を2列にする共通の決まり（globals.css）だと、見出し・切り替え・入力欄が左右に詰め込まれて崩れるので、
+ * このフォームはまとまり（条件・渡すクーポン）ごとに上から並べる。共通の決まりより強くするため、クラスを重ねて指定する。
+ */
+.editor .form { max-width: none; }
+.form h2 { display: flex; align-items: center; gap: 8px; }
+.form .fields { grid-template-columns: minmax(0, 1fr); gap: 14px 28px; align-items: start; }
+.section { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.section h3 { margin: 4px 0 -4px; }
+.conditions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.form .products { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.form .products > label { max-width: 220px; }
+.form .products legend { padding: 0; font-size: 13px; font-weight: 700; }
+@media (min-width: 701px) { .conditions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }
+@media (min-width: 1200px) {
+  .form .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .form .fields > .wide { grid-column: 1 / -1; }
+  .conditions { grid-template-columns: minmax(0, 1fr); }
+}
