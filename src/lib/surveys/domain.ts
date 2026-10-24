@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderIdFromQr } from "../devices/domain";
 /** お客様の所属学科（アンケートで1つ選ぶ）。 */
 export const DEPARTMENTS = { it: "IT学科", design: "デザイン学科", game: "ゲーム学科", architecture: "建築学科" } as const;
 export type Department = keyof typeof DEPARTMENTS;
@@ -16,6 +17,8 @@ export const surveySchema = z.object({
   returnVisit: z.enum(["yes", "maybe", "no"]).optional(),
   comment: z.string().trim().max(1000),
 }).strict().refine(value => value.reasons.includes("other") ? !!value.reasonOther : !value.reasonOther, { message: "「その他」を選んだときは内容を入力してください。", path: ["reasonOther"] });
+/** 実送信には番号札が必須。管理画面の見本では質問だけを試せる。 */
+export const surveySubmissionSchema = surveySchema.safeExtend({ ticket: z.string().min(1).max(300).refine(value => !!orderIdFromQr(value), "番号札のQRからアンケートを開いてください。") });
 /** department は学科の質問を足す前の回答にはない。 */
 export type SurveyResponse = { id: string; department?: Department; rating: number; reasons?: Reason[]; reasonOther?: string; returnVisit?: "yes" | "maybe" | "no"; comment: string; createdAt: number; callNumber?: string };
 /** 以前の回答（「また利用したいか」を聞いていたころ）を一覧に出すための言葉。 */

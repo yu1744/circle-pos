@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEPARTMENTS, REASONS, surveySchema, type Reason } from "@/lib/surveys/domain";
 import { Dialog } from "./ui";
+import { orderIdFromQr } from "@/lib/devices/domain";
 
 /** preview は管理画面に出す見本：送信せず、端末に回答済みの印も残さない（その端末のお客様の回答を妨げないため）。 */
 export function SurveyForm({ ticket, onDone, preview = false }: { ticket?: string; onDone?: () => void; preview?: boolean }) {
@@ -12,7 +13,7 @@ export function SurveyForm({ ticket, onDone, preview = false }: { ticket?: strin
   const storageKey = `krc-survey-completed:${ticket ?? new Date().toISOString().slice(0, 10)}`;
   useEffect(() => { if (preview) return; try { setDone(localStorage.getItem(storageKey) === "yes"); } catch { /* 保存できない場合も回答できる。 */ } }, [storageKey, preview]);
   async function submit() {
-    if (guard.current) return;
+    if (guard.current || (!preview && (!ticket || !orderIdFromQr(ticket)))) return;
     requestId.current ??= crypto.randomUUID();
     const parsed = surveySchema.safeParse({ requestId: requestId.current, ...(ticket ? { ticket } : {}), department, rating, reasons, reasonOther: reasons.includes("other") ? reasonOther : "", comment });
     if (!parsed.success) { setError(parsed.error.issues.find(issue => issue.path[0] === "reasonOther")?.message ?? "学科と満足度を選んでください。"); return; }
@@ -26,6 +27,7 @@ export function SurveyForm({ ticket, onDone, preview = false }: { ticket?: strin
     } catch (cause) { setError(cause instanceof Error ? cause.message : "送信できませんでした。"); }
     finally { guard.current = false; setBusy(false); }
   }
+  if (!preview && (!ticket || !orderIdFromQr(ticket))) return <div role="status"><h2>番号札のQRから開いてください</h2><p>アンケートは番号札の注文ごとに1回回答できます。</p></div>;
   if (done) return <div className="survey-thanks" role="status"><h2>ご協力ありがとうございました</h2><p>いただいたご意見は、今後の改善に活用します。</p>{onDone && <button type="button" onClick={onDone}>待ち状況に戻る</button>}
     {preview && <button type="button" className="secondary" onClick={() => { setDone(false); setDepartment(""); setRating(0); setReasons([]); setReasonOther(""); setComment(""); }}>見本を最初から</button>}</div>;
   return <form className="survey-form" onSubmit={event => { event.preventDefault(); void submit(); }}>

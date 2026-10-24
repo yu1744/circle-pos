@@ -10,7 +10,7 @@ npm run create-user（引数なしで対話形式）
 npm run create-user -- --project YOUR_PROJECT_ID --email admin@example.com --role admin
   [--service-account ./service-account.local.json] [--password PASSWORD | --password-stdin]
 
-role: admin | cashier | kiosk | kitchen | monitor（対話形式では番号でも選択可）
+role: admin | cashier | kiosk | kitchen | monitor | customerDisplay | payment（対話形式では番号でも選択可）
 パスワード未指定時は非表示で入力します。--password はシェル履歴に残るため、非表示入力を推奨します。
 --password-stdin は標準入力をEOFまで読み、末尾の改行1つだけを除きます。
 非対話実行では --project は必須です。.env.localやfirebase useの接続先は自動では使いません。

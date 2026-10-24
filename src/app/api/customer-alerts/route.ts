@@ -15,7 +15,7 @@ export async function POST(request: Request) {
       return { alerts: snapshot.docs.map(doc => ({ id: doc.id, eventId: doc.get("eventId"), source: doc.get("source"), message: doc.get("message"), updatedAt: doc.get("updatedAt"), ...(doc.get("callNumber") ? { callNumber: doc.get("callNumber") } : {}) })) };
     }
     const input = customerAlertSchema.parse(raw);
-    const user = await authorize(request, input.source === "kiosk" ? ["kiosk"] : input.source === "monitor" ? ["monitor"] : ["cashier"]);
+    const user = await authorize(request, input.source === "kiosk" ? ["kiosk"] : input.source === "monitor" ? ["monitor"] : ["customerDisplay"]);
     const { db } = firebaseAdmin();
     // 端末ごとに最新の1件にまとめ、同じイベントの再送では増やさない。
     const id = createHash("sha256").update(`${user.uid}:${input.terminalId}:${input.source}`).digest("hex");

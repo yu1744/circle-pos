@@ -52,9 +52,9 @@ export async function collectNewUser(initial: Partial<LoginUserInput>, io: Quest
     email = (await io.ask("メールアドレス: ")).trim();
     if (!loginUserSchema.shape.email.safeParse(email).success) io.log("メールアドレスを確認してください。");
   }
-  const roles = ["admin", "cashier", "kiosk", "kitchen", "monitor"] as const;
+  const roles = ["admin", "cashier", "kiosk", "kitchen", "monitor", "customerDisplay", "payment"] as const;
   while (!loginUserSchema.shape.role.safeParse(role).success) {
-    const answer = (await io.ask("権限 [1:admin / 2:cashier / 3:kiosk / 4:kitchen / 5:monitor]: ")).trim();
+    const answer = (await io.ask("権限 [1:admin / 2:cashier / 3:kiosk / 4:kitchen / 5:monitor / 6:customerDisplay / 7:payment]: ")).trim();
     const parsed = loginUserSchema.shape.role.safeParse(/^\d$/.test(answer) ? roles[Number(answer) - 1] : answer);
     role = parsed.success ? parsed.data : undefined;
     if (!role) io.log("1〜5、または権限名を入力してください。");

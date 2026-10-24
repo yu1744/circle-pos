@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { firebaseAdmin } from "@/lib/firebase/admin";
 import type { Role } from "@/types/order";
+import { readRequestText, RequestBodyTooLarge } from "./request-body";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -19,8 +20,12 @@ export async function authorize(request: Request, roles: Role[]) {
 }
 /** JSON の本文を読む。ふつうは 16KB まで。画像を送るAPIだけ、そのAPIの上限を maxLength で渡す。 */
 export async function body(request: Request, maxLength = 16_384) {
-  const raw = await request.text();
-  if (raw.length > maxLength) throw new HttpError(413, "リクエストが大きすぎます。");
+  let raw: string;
+  try { raw = await readRequestText(request, maxLength); }
+  catch (error) {
+    if (error instanceof RequestBodyTooLarge) throw new HttpError(413, "リクエストが大きすぎます。");
+    throw error;
+  }
   try { return JSON.parse(raw); } catch { throw new HttpError(400, "入力形式が不正です。"); }
 }
 export async function api(action: () => Promise<unknown>) {

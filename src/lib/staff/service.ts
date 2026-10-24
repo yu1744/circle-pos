@@ -41,6 +41,7 @@ export async function requireStaff(tx: Transaction, staffToken: unknown, options
   if (!sessionDoc.exists || sessionDoc.get("expiresAt") < Date.now()) throw new HttpError(401, "担当者の切り替えの有効期限が切れました。IDとパスを入力し直してください。");
   const doc = await tx.get(staff(sessionDoc.get("staffId")));
   if (!doc.exists || !doc.get("active")) throw new HttpError(409, "この担当者は無効になっています。別の担当者に切り替えてください。");
+  if ((sessionDoc.get("sessionVersion") ?? 0) !== (doc.get("sessionVersion") ?? 0)) throw new HttpError(401, "担当者の認証情報が変更されました。IDとパスを入力し直してください。");
   if (doc.get("mustChangePin")) throw new HttpError(403, "パスの変更が必要です。IDとパスを入力し直して、新しいパスを設定してください。");
   if (options.manager && !doc.get("manager")) throw new HttpError(403, "この操作は責任者だけができます。責任者に切り替えてください。");
   return { staffId: doc.id, staffName: doc.get("name") as string };
@@ -58,11 +59,11 @@ async function managerNeeded(tx: Transaction, touchesManager: boolean) {
 
 /**
  * 担当者の登録・変更は責任者だけができる（責任者でない担当者のことは、権限タブで担当者にも開ける）。
- * ただし責任者がまだ1人もいないときは、最初の登録として誰でもでき、その人を責任者にする。
+ * ただし責任者がまだ1人もいないときは、最初の登録は運営用 admin だけができ、その人を責任者にする。
  * 最後の有効な責任者を無効にしたり責任者から外したりはできない（誰も担当者を管理できなくなるため）。
  * パスは、責任者以外は本人だけが今のパスを確かめて変えられる（changeOwnPin）。責任者（開けたときは担当者も、責任者でない人のパスだけ）はここで上書きできる。
  */
-export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown) {
+export async function saveStaff(staffId: string, uid: string, input: unknown, staffToken: unknown, bootstrapAllowed = false) {
   staffIdSchema.parse(staffId);
   const { pin, ...data } = staffInputSchema.parse(input);
   const { db, staff, secret, code } = refs();
@@ -71,6 +72,7 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
     const [doc, codeDoc] = await tx.getAll(staff(staffId), code(data.code));
     let actor: { staffId: string; staffName: string } | null = null;
     if (managers.empty) {
+      if (!bootstrapAllowed) throw new HttpError(403, "最初の責任者は運営用adminアカウントで登録してください。");
       // 責任者がいない間に無効化すると、誰も担当者を管理できなくなる。黙って有効のままにせず理由を返す。
       if (!data.active) throw new HttpError(409, "責任者がまだいないため無効にできません。先にこの担当者か別の担当者を責任者にしてください。");
       data.manager = true;
@@ -96,7 +98,7 @@ export async function saveStaff(staffId: string, uid: string, input: unknown, st
       if (changed.length) audit(tx, "staff.update", { uid, ...actor, target, details: Object.fromEntries(changed.map(k => [k, `${doc.get(k) ?? ""} → ${data[k]}`])) });
       if (pin) audit(tx, "staff.pin-overwrite", { uid, ...actor, target });
     }
-    tx.set(staff(staffId), { ...data, hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(pin ? { mustChangePin: false } : {}),
+    tx.set(staff(staffId), { ...data, ...((pin || (doc.exists && doc.get("active") !== data.active)) ? { sessionVersion: (doc.get("sessionVersion") ?? 0) + 1 } : {}), hasPin: Boolean(pin) || doc.get("hasPin") === true, ...(pin ? { mustChangePin: false } : {}),
       ...(doc.exists ? {} : { createdAt: now, createdBy: uid }), updatedAt: now, updatedBy: uid }, { merge: true });
     return { ok: true };
   });
@@ -121,7 +123,7 @@ export async function changeOwnPin(input: unknown, uid: string) {
     if (newPin === currentPin) return { error: "今と同じパスは使えません。", status: 400 };
     if (staffDoc.get("manager") && weakPin(newPin)) return { error: "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。", status: 400 };
     tx.update(secret(me.staffId), { ...hashPin(newPin), failures: 0, lockedUntil: 0, updatedAt: now });
-    tx.update(staff(me.staffId), { mustChangePin: false, updatedAt: now });
+    tx.update(staff(me.staffId), { mustChangePin: false, sessionVersion: (staffDoc.get("sessionVersion") ?? 0) + 1, updatedAt: now });
     audit(tx, "staff.pin-change", { uid, ...me, target: { type: "staff", id: me.staffId, label: me.staffName } });
     return { ok: true };
   });
@@ -140,10 +142,8 @@ export async function deleteStaff(staffId: string, staffToken: unknown, uid: str
     const managers = await tx.get(db.collection("staff").where("manager", "==", true).where("active", "==", true).limit(2));
     const [doc, secretDoc] = await tx.getAll(staff(staffId), secret(staffId));
     let actor: { staffId: string; staffName: string } | null = null;
-    if (!managers.empty) {
-      actor = await requireStaff(tx, staffToken, { manager: await managerNeeded(tx, doc.get("manager") === true) });
-      if (actor.staffId === staffId) throw new HttpError(409, "自分自身は削除できません。ほかの責任者に操作してもらってください。");
-    }
+    actor = await requireStaff(tx, staffToken, { manager: await managerNeeded(tx, doc.get("manager") === true) });
+    if (actor.staffId === staffId) throw new HttpError(409, "自分自身は削除できません。ほかの責任者に操作してもらってください。");
     if (!doc.exists) return { ok: true };
     if (managers.size === 1 && managers.docs[0].id === staffId) throw new HttpError(409, "最後の責任者は削除できません。先にほかの担当者を責任者にしてください。");
     if (doc.get("code")) tx.delete(code(doc.get("code")));
@@ -191,16 +191,18 @@ export async function signInStaff(uid: string, input: unknown) {
     const { staffId, staffDoc, now } = checked;
     // 初期パスのまま使わせない。正しいパスを確かめたうえで、新しいパスを受け取るまでトークンを出さない。
     let pinChange = {};
+    let sessionVersion = staffDoc.get("sessionVersion") ?? 0;
     if (staffDoc.get("mustChangePin")) {
       if (!newPin) { tx.update(secret(staffId), { failures: 0 }); return { pinChangeRequired: true }; }
       if (newPin === pin) return { error: "今と同じパスは使えません。", status: 400 };
       if (staffDoc.get("manager") && weakPin(newPin)) return { error: "責任者のパスに、同じ数字の繰り返しや連番（0000・1234など）は使えません。", status: 400 };
       pinChange = hashPin(newPin);
-      tx.update(staff(staffId), { mustChangePin: false, updatedAt: now, updatedBy: uid });
+      sessionVersion++;
+      tx.update(staff(staffId), { mustChangePin: false, sessionVersion, updatedAt: now, updatedBy: uid });
     }
     const token = newStaffToken(), expiresAt = now + STAFF_SESSION_MS;
     tx.update(secret(staffId), { failures: 0, lockedUntil: 0, ...pinChange });
-    tx.set(session(token), { staffId, createdAt: now, createdBy: uid, expiresAt });
+    tx.set(session(token), { staffId, sessionVersion, createdAt: now, createdBy: uid, expiresAt });
     audit(tx, "staff.sign-in", { uid, staffId, staffName: staffDoc.get("name"), target: { type: "staff", id: staffId, label: staffDoc.get("name") }, details: { pinChanged: Boolean(newPin) } });
     return { token, staffId, staffName: staffDoc.get("name") as string, expiresAt };
   });
@@ -250,7 +252,7 @@ export async function signInStaffWithBadge(uid: string, input: unknown) {
     if (!staffDoc.get("active")) return { error: "この担当者は無効になっています。", status: 409 };
     if (staffDoc.get("mustChangePin")) return { error: "パスの変更が必要です。一度だけIDとパスで切り替えて、新しいパスを決めてください。", status: 403 };
     const now = Date.now(), token = newStaffToken(), expiresAt = now + STAFF_SESSION_MS, staffName = staffDoc.get("name") as string;
-    tx.set(session(token), { staffId, createdAt: now, createdBy: uid, expiresAt });
+    tx.set(session(token), { staffId, sessionVersion: staffDoc.get("sessionVersion") ?? 0, createdAt: now, createdBy: uid, expiresAt });
     audit(tx, "staff.sign-in", { uid, staffId, staffName, target: { type: "staff", id: staffId, label: staffName }, details: { method: "badge" } });
     return { token, staffId, staffName, expiresAt };
   });

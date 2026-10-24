@@ -3,8 +3,8 @@ import { cert, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 
 const [uid, role] = process.argv.slice(2);
-if (!uid || !["kiosk", "kitchen", "monitor", "cashier", "admin"].includes(role)) {
-  throw new Error("Usage: npm run set-role -- FIREBASE_AUTH_UID kiosk|kitchen|monitor|cashier|admin");
+if (!uid || !["kiosk", "kitchen", "monitor", "cashier", "admin", "customerDisplay", "payment"].includes(role)) {
+  throw new Error("Usage: npm run set-role -- FIREBASE_AUTH_UID kiosk|kitchen|monitor|cashier|admin|customerDisplay|payment");
 }
 const projectId = process.env.FIREBASE_PROJECT_ID;
 if (!projectId) throw new Error(".env.local に FIREBASE_PROJECT_ID を設定してください。認証にはサービスアカウントの秘密鍵JSONを使用します。");

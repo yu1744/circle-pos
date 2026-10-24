@@ -1,5 +1,6 @@
 import { parsePrintResponse } from "@/lib/printer/epson";
 import { nextPrint, printerAuthorized, recordPrints } from "@/lib/printer/service";
+import { readRequestText, RequestBodyTooLarge } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 /**
@@ -8,7 +9,10 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   if (!printerAuthorized(request)) return new Response("unauthorized", { status: 401 });
-  const form = new URLSearchParams(await request.text());
+  let raw: string;
+  try { raw = await readRequestText(request, 65_536); }
+  catch (error) { return new Response("bad request", { status: error instanceof RequestBodyTooLarge ? 413 : 400 }); }
+  const form = new URLSearchParams(raw);
   const printerId = (form.get("ID") ?? "").slice(0, 64).replace(/[^\w-]/g, "");
   const xml = (body: string) => new Response(body, { headers: { "Content-Type": "text/xml; charset=utf-8", "Cache-Control": "no-store" } });
   try {

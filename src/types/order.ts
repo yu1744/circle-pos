@@ -1,7 +1,7 @@
-export type TerminalRole = "kiosk" | "kitchen" | "monitor" | "cashier";
+export type TerminalRole = "kiosk" | "kitchen" | "monitor" | "cashier" | "customerDisplay" | "payment";
 /** admin は開発・運営用。全画面・全APIを操作できるため、本番の常設端末には割り当てない。 */
 export type Role = TerminalRole | "admin";
-export const TERMINAL_ROLES: TerminalRole[] = ["kiosk", "kitchen", "monitor", "cashier"];
+export const TERMINAL_ROLES: TerminalRole[] = ["kiosk", "kitchen", "monitor", "cashier", "customerDisplay", "payment"];
 export type Product = {
   id: string; name: string; price: number; imageUrl?: string;
   isAvailable: boolean; sortOrder: number; category?: string; isHidden?: boolean; revision?: number;

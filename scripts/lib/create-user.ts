@@ -3,7 +3,7 @@ import { z } from "zod";
 export const loginUserSchema = z.object({
   email: z.email().trim(),
   password: z.string().min(6).max(128),
-  role: z.enum(["admin", "cashier", "kiosk", "kitchen", "monitor"]),
+  role: z.enum(["admin", "cashier", "kiosk", "kitchen", "monitor", "customerDisplay", "payment"]),
 });
 export type LoginUserInput = z.infer<typeof loginUserSchema>;
 export interface UserCreator {

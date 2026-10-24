@@ -37,12 +37,12 @@ export async function post<T = { ok: boolean }>(path: string, data: unknown = {}
   if (!response.ok) throw new ApiError(response.status, result.error || "処理できませんでした。");
   return result as T;
 }
-export function RoleGate({ role, children }: { role: TerminalRole; children: ReactNode }) {
+export function RoleGate({ role, additionalRoles = [], children }: { role: TerminalRole; additionalRoles?: TerminalRole[]; children: ReactNode }) {
   const session = useSession();
   if (!firebaseConfigured) return <div className="setup-card"><ShieldCheck size={40}/><p className="eyebrow">初期設定</p><h1>端末設定が必要です</h1><p>Firebaseの接続設定が必要です。<br/>READMEに従って環境変数を設定すると、この画面を利用できます。</p><a className="button secondary" href="/">画面一覧へ</a></div>;
   if (session.loading) return <LoadingIndicator description="認証を確認しています…" fullPage/>;
   if (!session.user) return <Login role={role}/>;
-  if (session.role !== role && session.role !== "admin") return <div className="setup-card"><ShieldCheck size={40}/><h1>この端末の権限を確認してください</h1><p>この画面には「{role}」の権限が必要です。</p><button onClick={() => signOut(firebaseClient().auth)}>別のアカウントでログイン</button><a href="/">画面一覧へ</a></div>;
+  if (session.role !== role && session.role !== "admin" && !additionalRoles.includes(session.role as TerminalRole)) return <div className="setup-card"><ShieldCheck size={40}/><h1>この端末の権限を確認してください</h1><p>この画面には「{[role, ...additionalRoles].join(" / ")}」の権限が必要です。</p><button onClick={() => signOut(firebaseClient().auth)}>別のアカウントでログイン</button><a href="/">画面一覧へ</a></div>;
   return <>{children}</>;
 }
 function Login({ role }: { role: Role }) {

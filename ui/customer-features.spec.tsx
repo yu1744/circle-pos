@@ -186,3 +186,12 @@ test("セール価格はカード・カート・確認画面で一致し、対�
   await page.getByRole("button", { name: "注文内容を確認する" }).click();
   await expect(page.locator(".cart-total strong")).toContainText("100");
 });
+
+test("番号札のないアンケートは回答を送信できず、番号札から開く案内を出す", async ({ mount, page }) => {
+  let sent = 0;
+  await page.route("**/api/surveys", route => { sent++; return route.fulfill({ json: { ok: true } }); });
+  await mount(<SurveyForm/>);
+  await expect(page.getByRole("heading", { name: "番号札のQRから開いてください" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "回答を送信" })).toHaveCount(0);
+  expect(sent).toBe(0);
+});

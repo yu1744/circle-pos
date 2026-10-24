@@ -21,7 +21,7 @@ service cloud.firestore {
     }
     // 上部バーの営業状態とセルフ注文の受付可否に使うため、レジの状態だけは各端末が読める。
     match /registerState/{id} {
-      allow read: if roleIn(['kiosk', 'kitchen', 'monitor', 'cashier']);
+      allow read: if roleIn(['kiosk', 'kitchen', 'monitor', 'cashier', 'customerDisplay', 'payment']);
       allow write: if false;
     }
     match /registerSessions/{id} {
@@ -53,7 +53,7 @@ service cloud.firestore {
     }
     // 店舗の情報。上部バーの左上に店名を出すため、受付・会計以外の端末も読める（レシートに印字する公開の情報だけで、変更はサーバー経由）。
     match /settings/store {
-      allow read: if roleIn(['cashier', 'kiosk', 'kitchen', 'monitor']);
+      allow read: if roleIn(['cashier', 'kiosk', 'kitchen', 'monitor', 'customerDisplay', 'payment']);
       allow write: if false;
     }
     // 購入時のクーポン発券の設定。セルフ注文の商品カードに「2個でクーポン（残り◯枚）」と出すため、kiosk も読める（条件とクーポンの内容・枚数だけで、個人の情報はない）。
@@ -63,13 +63,13 @@ service cloud.firestore {
     }
     // PC の受付・会計からスマホの「決済待機」画面へ送る Square 決済の依頼（呼出番号・金額・品目・担当者）。書き込みはサーバー経由。
     match /paymentRelays/{id} {
-      allow read: if roleIn(['cashier']);
+      allow read: if roleIn(['cashier', 'payment']);
       allow write: if false;
     }
     // お客様表示に出す、受付・会計で選んでいる注文（呼出番号・品目・金額・お預かり・お釣りだけ）。
-    // 表示の端末は受付・会計アカウントでログインする（決済待機と同じ）。書き込みはサーバー経由。
+    // 表示端末は専用 customerDisplay ロールを使用する。会計操作の権限は与えない。
     match /customerDisplays/{id} {
-      allow read: if roleIn(['cashier']);
+      allow read: if roleIn(['cashier', 'customerDisplay']);
       allow write: if false;
     }
     match /{document=**} { allow read, write: if false; }

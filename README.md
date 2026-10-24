@@ -27,8 +27,8 @@ Next.js（App Router）/ TypeScript / Firebase Authentication・Firestore / Fire
 | `/kitchen` | `kitchen` | 調理管理 |
 | `/monitor` | `monitor` | 呼出表示（店頭モニター） |
 | `/cashier` | `cashier` | 受付・会計 |
-| `/pay` | `cashier` | 決済待機（Square POS アプリを入れたスマートフォン） |
-| `/customer-display` | `cashier` | お客様表示（合計・お釣りをお客様に見せる） |
+| `/pay` | `payment` | 決済待機（Square POS アプリを入れたスマートフォン） |
+| `/customer-display` | `customerDisplay` | お客様表示（合計・お釣りをお客様に見せる） |
 | `/receipts` `/register` | `cashier` | 領収書、レジ点検・精算 |
 | `/menu` `/coupons` | `cashier` | メニュー管理、クーポン |
 | `/sales` `/staff` `/permissions` `/audit` `/surveys` | `cashier` | 売上管理、担当者管理、権限、操作ログ、アンケート |
@@ -56,7 +56,7 @@ npm run dev
 2. Admin SDK のサービスアカウントの秘密鍵 JSON を `service-account.local.json` としてプロジェクト直下に置きます（`.gitignore` の対象。commit しないこと）。
 3. `firebase.example.json` を `firebase.json` にコピーし、Firestore のルールとインデックスを反映します：`firebase deploy --only firestore:rules,firestore:indexes --project <プロジェクトID>`
 4. ログイン用のアカウントを作ります：`npm run create-user`（対話形式。役割も設定する）
-5. `http://localhost:3000` を開いてログインし、「担当者管理」で最初の責任者を登録します。
+5. `http://localhost:3000` を開いてログインし、運営用 `admin` アカウントの「担当者管理」で最初の責任者を登録します。
 
 Firebase を設定していないときは、設定の案内を表示します（架空の決済を成功扱いにはしません）。詳しい手順・App Hosting への公開・Square とプリンタの接続は [導入の手順](docs/setup.md) を参照してください。
 
@@ -133,3 +133,10 @@ firestore.rules       Firestore のセキュリティルール（クライアン
 - [Next.js](https://nextjs.org/docs)
 - [Firebase App Hosting](https://firebase.google.com/docs/app-hosting)、[Firestore のリアルタイム購読](https://firebase.google.com/docs/firestore/query-data/listen)、[カスタムクレーム](https://firebase.google.com/docs/auth/admin/custom-claims)
 - [Square POS API（Mobile Web）](https://developer.squareup.com/docs/pos-api/web-technical-reference)、[POS API と Payments API の連携](https://developer.squareup.com/docs/pos-api/payments-integration)
+
+## セキュリティ更新後の端末設定
+
+- お客様表示には `customerDisplay`、決済待機には `payment` の専用アカウントを作成します。`npm run create-user` の対話形式で選択できます。既存の `cashier` アカウントを流用していた端末は、専用アカウントでログインし直してください。
+- アプリと `firestore.rules` はセットで反映してください。旧ルールでは専用ロールの読み取りが拒否されます。運営用 `admin` はお客様が触る端末には使いません。
+- 担当者のパス変更・再設定や無効化を行うと、その担当者の既存セッションは失効します。再度担当登録してください。
+- アンケートは実在する番号札の注文ごとに1回だけ回答できます。番号札なしの `/survey` ではQRから開く案内を表示します。番号札を共有した場合も、注文全体で1回答です。

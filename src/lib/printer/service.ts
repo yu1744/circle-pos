@@ -29,7 +29,7 @@ export function printerAuthorized(request: Request) {
   const url = new URL(request.url);
   const basic = request.headers.get("authorization")?.match(/^Basic (.+)$/)?.[1];
   const candidates = [url.searchParams.get("key") ?? "", basic ? Buffer.from(basic, "base64").toString("utf8").split(":").slice(1).join(":") : ""];
-  return candidates.some(value => value.length === secret.length && timingSafeEqual(Buffer.from(value), Buffer.from(secret)));
+  return candidates.some(value => Buffer.byteLength(value) === Buffer.byteLength(secret) && timingSafeEqual(Buffer.from(value), Buffer.from(secret)));
 }
 
 /**
