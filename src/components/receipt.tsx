@@ -140,7 +140,7 @@ export function ReceiptPanel({ order, staffToken, printer, onClose }: { order: O
     <StoreNameMissing/>
     <ReceiptPaper ref={ref} format={format} reissue={count > 1} to={name} note={note} total={order.totalAmount}
       lines={<>
-        {order.items.map(item => <tr key={item.productId}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
+        {order.items.map(item => <tr key={item.rewardCouponCode ?? `${item.productId}:${item.optionId ?? ""}`}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
         {(discount > 0 || exclusive) && <tr className="receipt-sub"><th>{exclusive ? "小計（税抜）" : "小計"}</th><td>{yen(subtotal)}</td></tr>}
         {discount > 0 && <><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
       </>}

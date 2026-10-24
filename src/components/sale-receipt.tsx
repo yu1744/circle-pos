@@ -61,7 +61,7 @@ export function SaleReceiptPaper({ ref, order, reissue }: { ref?: React.Ref<HTML
   return <div className="receipt-paper" ref={ref}>
     <h3>レシート{reissue && <span className="receipt-reissue">（再発行）</span>}</h3>
     <table className="receipt-lines"><tbody>
-      {order.items.map(item => <tr key={item.productId}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
+      {order.items.map(item => <tr key={item.rewardCouponCode ?? `${item.productId}:${item.optionId ?? ""}`}><th>{item.name}{rateOf(item) === 8 && " ※"}<small> × {item.quantity}</small></th><td>{yen(item.price * item.quantity)}</td></tr>)}
       {(discount > 0 || exclusive) && <tr className="receipt-sub"><th>{exclusive ? "小計（税抜）" : "小計"}</th><td>{yen(subtotal)}</td></tr>}
       {discount > 0 && <><tr><th>割引{order.discountReason && <small>（{order.discountReason}）</small>}</th><td>−{yen(discount)}</td></tr></>}
       <ExclusiveTaxRow taxes={taxes} exclusive={exclusive}/>

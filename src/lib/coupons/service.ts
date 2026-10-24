@@ -1,4 +1,5 @@
 import "server-only";
+import { redeemGift } from "@/lib/lottery/gift-service";
 import { randomBytes } from "node:crypto";
 import type { Transaction } from "firebase-admin/firestore";
 import { firebaseAdmin } from "@/lib/firebase/admin";
@@ -49,7 +50,7 @@ export async function reprintCoupon(uid: string, input: { code: string; staffTok
     if (!await printerAvailable(tx)) throw new HttpError(409, "レシートプリンタが使えないため、印刷できません。");
     const excluded = await hasExcludedProducts(tx);
     const label = couponLabel(coupon);
-    enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil: coupon.validUntil, condition: couponPrintCondition(coupon, excluded), codes: [coupon.id] } });
+    enqueue(tx, { kind: "coupons", data: { label, note: coupon.note, validUntil: coupon.validUntil, condition: coupon.type === "product" ? "指定商品を1点無料で追加できます。券だけの0円会計もできます。" : couponPrintCondition(coupon, excluded), nextVisit: !!coupon.issuedOrderId && !coupon.immediate, immediate: !!coupon.immediate, codes: [coupon.id] } });
     audit(tx, "coupon.reprint", { uid, ...staff, target: { type: "coupon", id: coupon.id, label }, details: { coupon: coupon.id } });
     return { ok: true };
   });
@@ -66,6 +67,7 @@ export async function listCoupons() {
  * クーポンの確認と使用済みにする書き込みを同じトランザクションで行うので、同じ券を2台で同時に読んでも1回しか使えない。
  */
 export async function applyCoupon(orderId: string, uid: string, input: { code: string; staffToken: string }) {
+  if ((await coupons().doc(input.code).get()).get("type") === "product") return redeemGift(uid, { ...input, orderId });
   const { db } = firebaseAdmin();
   const orderRef = db.collection("orders").doc(orderId), couponRef = coupons().doc(input.code);
   return db.runTransaction(async tx => {
@@ -78,7 +80,7 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     if (state === "expired") throw new HttpError(409, `このクーポンは有効期限（${coupon.validUntil}）が過ぎています。`);
     if (order.fulfillmentStatus !== "pending" || order.paymentStatus !== "unpaid") throw new HttpError(409, "クーポンは未会計の注文だけに使えます。");
     // 購入時の発券は「次に来てもらう」ための券なので、発券した注文そのものの割引には使わせない。
-    if (coupon.issuedOrderId === orderId) throw new HttpError(409, "このクーポンはこの注文で発券したものです。次回以降のお買い上げで使えます。");
+    if (coupon.issuedOrderId === orderId && !coupon.immediate) throw new HttpError(409, "このクーポンはこの注文で発券したものです。次回以降のお買い上げで使えます。");
     if ((order.discountAmount ?? 0) > 0) throw new HttpError(409, "この注文にはすでに割引があります。クーポンはほかの割引と重ねて使えません。");
     const staff = await requireStaff(tx, input.staffToken);
     // クーポンの対象外の商品（メニュー管理で指定）は割り引かない。今の商品の設定で判断する（削除した商品は対象にする）。
@@ -91,7 +93,7 @@ export async function applyCoupon(orderId: string, uid: string, input: { code: s
     const eligible = subtotalOf(items.filter(i => !excluded.has(i.productId)));
     if (eligible === 0) throw new HttpError(409, "この注文には、クーポンの対象の商品がありません（すべてクーポン対象外の商品です）。");
     const amount = couponDiscount(eligible, coupon);
-    if (amount >= subtotal) throw new HttpError(400, "割引後の金額が0円になるため、このクーポンは使えません。");
+    if (amount >= subtotal && !coupon.immediate) throw new HttpError(400, "割引後の金額が0円になるため、このクーポンは使えません。");
     const now = Date.now(), label = couponLabel(coupon);
     // 外税の注文は、割引後の税抜の額に消費税を足し直して合計にする。
     const total = orderAmounts(items, amount, order.taxMode).total;

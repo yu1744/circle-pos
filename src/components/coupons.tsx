@@ -13,6 +13,7 @@ import { post } from "./session";
 import { ConfirmDialog } from "./ui";
 import { useDeviceSettings, usePrinterStatus } from "@/hooks/use-printer";
 import { printerState } from "@/lib/printer/epson";
+import { LotterySettingsPanel } from "./lottery-settings";
 import { CampaignPanel } from "./coupon-campaign";
 import { SuccessToast, Toast } from "./toast";
 import { InfoButton } from "./manual-dialog";
@@ -38,7 +39,7 @@ export function CouponManager() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("active");
   // 「発行したクーポン」（手で発行した券の一覧と発行）と「購入時の発券」（注文に自動で付ける券の設定）を切り替える。
-  const [view, setView] = useState<"coupons" | "campaign">("coupons");
+  const [view, setView] = useState<"coupons" | "campaign" | "lottery">("coupons");
   const load = useCallback(async () => {
     try { setCoupons((await post<{ coupons: Coupon[] }>("/api/coupons", { action: "list" })).coupons); setError(""); }
     catch (e) { setError((e as Error).message); }
@@ -64,8 +65,8 @@ export function CouponManager() {
     <div className={keypad ? `keypad-layout ${styles.fit}` : ""}><div className={`keypad-layout-main ${styles.main}`}>
       {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
       {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
-      <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
-      {view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} allowed={can("couponCampaign")} online={online}/> : <div className="management-layout">
+      <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"], ["lottery", "注文時の抽選"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
+      {view === "lottery" ? <LotterySettingsPanel token={staff?.token ?? null} allowed={can("couponCampaign")} online={online}/> : view === "campaign" ? <CampaignPanel staffToken={staff?.token ?? null} allowed={can("couponCampaign")} online={online}/> : <div className="management-layout">
         <section className="management-panel">
           <div className="section-title"><h2>発行したクーポン<InfoButton manual="coupons" section="一覧と保管"/></h2><span>{COUPON_RETENTION_DAYS}日後に自動削除</span></div>
           <div className="list-filter coupon-filter" role="radiogroup" aria-label="クーポンの絞り込み">{FILTERS.map(f => <button type="button" key={f.key} role="radio" aria-checked={filter === f.key} className={filter === f.key ? "" : "secondary"} onClick={() => setFilter(f.key)}>{f.label}<b>{counts[f.key]}</b></button>)}</div>

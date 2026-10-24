@@ -20,7 +20,7 @@ export type Product = {
 };
 /** 担当者。削除せず無効にすることで、過去の記録の担当者名を残す。 */
 export type Staff = { id: string; name: string; code: string; hasPin?: boolean; active: boolean; manager?: boolean; mustChangePin?: boolean; sortOrder: number; createdAt: number; /** 担当者カード（QR）を発行した日時。未発行なら null かなし。 */ badgeIssuedAt?: number | null };
-export type OrderItem = { productId: string; optionId?: string; name: string; price: number; quantity: number; taxRate?: 8 | 10; /** クーポンの割引の対象外（クーポンを使ったときに、対象外の商品に付ける）。割引はほかの品目だけに配分する。 */ discountExcluded?: boolean; /** セール価格で売ったときの元の価格（税込）。price はセール価格。セールでない品目にはない。 */ listPrice?: number };
+export type OrderItem = { rewardCouponCode?: string; productId: string; optionId?: string; name: string; price: number; quantity: number; taxRate?: 8 | 10; /** クーポンの割引の対象外（クーポンを使ったときに、対象外の商品に付ける）。割引はほかの品目だけに配分する。 */ discountExcluded?: boolean; /** セール価格で売ったときの元の価格（税込）。price はセール価格。セールでない品目にはない。 */ listPrice?: number };
 export type Order = {
   id: string; callNumber: string; businessDate: string; items: OrderItem[];
   totalAmount: number; kitchenStatus: "queued" | "ready";
@@ -41,6 +41,8 @@ export type Order = {
   subtotal?: number; discountAmount?: number; discountReason?: string; discountStaffName?: string;
   /** 使ったクーポンのコード（割引をクーポンで付けたとき）。キャンセル・割引の変更で券を未使用に戻すのに使う。 */
   couponCode?: string | null;
+  giftCouponCodes?: string[];
+  lottery?: { code: string; label: string; printJobId: string } | null;
   /** この注文で、購入時の自動発券で渡したクーポンのコード。 */
   campaignCoupon?: string;
   /** 領収書を発行した回数。2回目以降は再発行として印字する。 */

@@ -31,6 +31,7 @@ async function createAttempt(tx: Transaction, id: string, uid: string, resolveSt
   const doc = await tx.get(ref);
   if (!doc.exists) throw new HttpError(404, "注文が見つかりません。");
   const order = doc.data() as Order;
+  if (order.totalAmount <= 0) throw new HttpError(409, "0円の注文はSquare決済を使わず、0円で会計してください。");
   try { assertAction(order, "square"); } catch (e) { throw new HttpError(409, (e as Error).message); }
   // 決済が確定したときにこの営業の売上へ入れる。結果待ちが残る間は精算できない。
   const session = await requireOpenSession(tx);

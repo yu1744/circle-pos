@@ -30,9 +30,11 @@ export async function editOrder(id: string, uid: string, input: unknown) {
     const coupon = await readCoupon(tx, order.couponCode);
     const staff = await requireStaff(tx, staffToken);
     let plan;
-    try { plan = planOrderEdit(order.items, requested, productDocs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }) as Product)); }
+    try { plan = planOrderEdit(order.items.filter(item => !item.rewardCouponCode), requested, productDocs.filter(d => d.exists).map(d => ({ ...d.data(), id: d.id }) as Product)); }
     catch (e) { throw new HttpError(409, (e as Error).message); }
     if (!plan.changed) return { ok: true, totalAmount: order.totalAmount };
+    // 無料商品券の品目は編集対象から外し、0円と券の使用状態を維持する。
+    plan.items.push(...order.items.filter(item => item.rewardCouponCode));
     // 外税の注文は、品目を変えたあとの税抜の小計に消費税を足し直して合計にする（割引は外す）。
     const { subtotal, total } = orderAmounts(plan.items, 0, order.taxMode), now = Date.now();
     const backToKitchen = plan.increased && order.kitchenStatus === "ready";

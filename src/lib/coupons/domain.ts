@@ -7,7 +7,8 @@ import { staffTokenSchema } from "@/lib/staff/domain";
  * 使用済み・期限切れは一覧で分けて残し（アーカイブ）、RETENTION_DAYS 日たったら Firestore の TTL（expireAt）で消える。
  */
 export type Coupon = {
-  id: string; type: "amount" | "percent"; value: number; note: string;
+  id: string; type: "amount" | "percent" | "product";
+  immediate?: boolean; productId?: string; productName?: string; value: number; note: string;
   /** 率のクーポンの最大割引額（円）。0 またはなしは上限なし。金額のクーポンには使わない。 */
   maxDiscount?: number;
   /** 最低購入金額（割引前の小計がこの額以上のときだけ使える）。0 またはなしは条件なし。 */
@@ -54,14 +55,14 @@ export const COUPON_EXCLUDED_NOTE = "一部、クーポンの対象外の商品�
 export const couponPrintCondition = (coupon: Pick<Coupon, "minSubtotal">, hasExcluded: boolean) => [couponCondition(coupon), hasExcluded ? COUPON_EXCLUDED_NOTE : ""].filter(Boolean).join("\n");
 /** 最低購入金額の条件の文。条件がなければ空。 */
 export const couponCondition = (coupon: Pick<Coupon, "minSubtotal">) => coupon.minSubtotal ? `¥${coupon.minSubtotal.toLocaleString("ja-JP")}以上のお買い上げで使えます` : "";
-export const couponLabel = (coupon: Pick<Coupon, "type" | "value" | "maxDiscount">) => coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き`
+export const couponLabel = (coupon: Pick<Coupon, "type" | "value" | "maxDiscount"> & Pick<Partial<Coupon>, "productName">) => coupon.type === "product" ? `${coupon.productName || "指定商品"}1点無料` : coupon.type === "amount" ? `¥${coupon.value.toLocaleString("ja-JP")}引き`
   : `${coupon.value}%引き${coupon.maxDiscount ? `（最大¥${coupon.maxDiscount.toLocaleString("ja-JP")}）` : ""}`;
 /**
  * クーポンの割引額。eligible はクーポンの対象の品目の合計（対象外の商品を除いた割引前の金額）。
  * 金額は対象の合計まで、率は1円未満を切り捨て、最大割引額があればそこまで。
  */
 export function couponDiscount(eligible: number, coupon: Pick<Coupon, "type" | "value" | "maxDiscount">) {
-  if (eligible <= 0) return 0;
+  if (eligible <= 0 || coupon.type === "product") return 0;
   if (coupon.type === "amount") return Math.min(coupon.value, eligible);
   const amount = Math.floor(eligible * coupon.value / 100);
   return coupon.maxDiscount ? Math.min(amount, coupon.maxDiscount) : amount;

@@ -27,7 +27,7 @@ import { useReportCustomerAlert } from "@/hooks/use-customer-alert";
 import { CampaignBadge, CampaignCouponNotice } from "./kiosk-campaign";
 
 /** 注文の結果。printJobId は番号札の印刷予約（印刷できたかを確かめる）。 */
-type Receipt = { id: string; callNumber: string; kitchenStatus?: "queued" | "ready"; printing?: boolean; printJobId?: string | null; printProblem?: string | null; /** 購入時の自動発券で出たクーポン（割引の表示）。 */ coupon?: string };
+type Receipt = { id: string; callNumber: string; kitchenStatus?: "queued" | "ready"; printing?: boolean; printJobId?: string | null; printProblem?: string | null; /** 購入時の自動発券で出たクーポン（割引の表示）。 */ coupon?: string; lottery?: { code: string; label: string; printJobId: string } | null };
 type Pending = { requestId: string; items: { productId: string; optionId?: string; quantity: number }[] };
 /** お客様が選びかけたまま離れたとき、次のお客様に前の商品が残らないよう、操作がなければ確認を出してから最初に戻す。 */
 const IDLE_SECONDS = 60;
@@ -81,10 +81,11 @@ export function Kiosk() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const printResult = usePrintResult(receipt?.printJobId ?? null);
+  const lotteryPrint = usePrintResult(receipt?.lottery?.printJobId ?? null);
   // プリンタがオンなのに印刷できない（未設定・未接続）とサーバーが返したときは、待たずに失敗として扱う。
   const print = receipt?.printProblem ? "failed" : printResult;
   // 番号札の印刷を確かめている間と、印刷できなかった（スタッフ対応待ちの）間は、注文画面へ戻らない。
-  const waiting = print === "printing" || print === "failed";
+  const waiting = print === "printing" || print === "failed" || lotteryPrint === "printing";
   const [confirming, setConfirming] = useState(false);
   const [remaining, setRemaining] = useState(8);
   const [busy, setBusy] = useState(false);
@@ -103,6 +104,7 @@ export function Kiosk() {
     setRestored(true);
   }, []);
   useReportCustomerAlert("kiosk", !online ? "ネットワーク接続が切れています。" : live.error || register.error || (print === "failed" ? "番号札を印刷できませんでした。プリンタとセルフ注文端末を確認してください。" : pending && error ? error : ""), receipt?.callNumber);
+  useReportCustomerAlert("kiosk", lotteryPrint === "failed" ? "当選した抽選券を印刷できませんでした。クーポン一覧から再印刷してください。" : "", receipt?.callNumber);
   const finish = () => { setReceipt(null); setCart({}); setRemaining(8); };
   useEffect(() => {
     if (!receipt || waiting) return;
@@ -146,7 +148,7 @@ export function Kiosk() {
     }
     finally { guard.current = false; setBusy(false); }
   }
-  if (receipt) return <section key="receipt" className="receipt order-done kiosk-screen-arrive" aria-live="polite"><DoneMark/><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number fuda fuda-bold">{receipt.callNumber}</strong>{receipt.coupon && <CampaignCouponNotice label={receipt.coupon}/>}{print === "failed" ? <TicketTrouble order={{ id: receipt.id, callNumber: receipt.callNumber }} problem={receipt.printProblem} onReprinted={printJobId => setReceipt({ ...receipt, printJobId, printProblem: null })} onFinished={finish}/>
+  if (receipt) return <section key="receipt" className="receipt order-done kiosk-screen-arrive" aria-live="polite"><DoneMark/><p className="eyebrow">注文受付完了</p><h2>ご注文を受け付けました</h2><p>あなたの呼出番号</p><strong className="receipt-number fuda fuda-bold">{receipt.callNumber}</strong>{receipt.coupon && <CampaignCouponNotice label={receipt.coupon}/>} {receipt.lottery && <p className="campaign-notice" role="status"><span><b>当選！ {receipt.lottery.label}</b><br/>番号札と抽選券をお取りください。この会計で使えます。{lotteryPrint === "failed" && "抽選券を印刷できませんでした。スタッフにお声がけください。"}</span></p>}{print === "failed" ? <TicketTrouble order={{ id: receipt.id, callNumber: receipt.callNumber }} problem={receipt.printProblem} onReprinted={printJobId => setReceipt({ ...receipt, printJobId, printProblem: null })} onFinished={finish}/>
     : print === "printing" ? <LoadingIndicator description="番号札を印刷しています…" overlay={false}/>
     : receipt.printing ? <><p className="ticket-notice"><Ticket size={26}/><b>{receipt.kitchenStatus === "ready" ? "番号札をお取りになり、レジへお越しください" : "番号札をお取りになり、お呼出しまでお待ちください"}</b></p><p>番号札の QR をスマートフォンで読み取ると、待ち状況を確認できます。<br/><b>お会計（{yen(total)}）は商品のお受け取り時です。</b></p></> : <p>{receipt.kitchenStatus === "ready" ? "商品をお渡しできます。番号を覚えて、レジへお越しください。" : "番号を覚えて、お呼出しまでお待ちください。"}<br/><b>お会計（{yen(total)}）は商品のお受け取り時です。</b></p>}{receipt.kitchenStatus !== "ready" && waitMinutes !== null && print !== "failed" && <p className="wait-estimate"><Clock3 size={20}/>調理完了まで 約{waitMinutes}分（目安）</p>}{!waiting && <div className="return-timer"><span className="pill">{Math.max(0, remaining)}秒後に注文画面へ戻ります</span><span className="return-bar" aria-hidden="true"><i/></span></div>}</section>;
   // 結果未確認の注文があるときは、その確認を優先する（サーバー側で同じ注文として扱われる）。

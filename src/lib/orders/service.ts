@@ -9,6 +9,7 @@ import { requirePermission } from "@/lib/permissions/service";
 import { audit } from "@/lib/audit/service";
 import { readCoupon, releaseCoupon } from "@/lib/coupons/service";
 import { enqueue, prepareTicket, requirePrinter } from "@/lib/printer/service";
+import { prepareLottery, lotteryRoll } from "@/lib/lottery/service";
 import { prepareCampaignCoupon } from "@/lib/coupons/campaign-service";
 import { ticketQr } from "@/lib/devices/domain";
 import { addWaitSample, removeWaitSample, type WaitSample } from "@/lib/wait/domain";
@@ -23,9 +24,10 @@ export async function createOrder(uid: string, input: unknown) {
   const id = createHash("sha256").update(`${uid}:${cart.requestId}`).digest("hex");
   const ref = db.collection("orders").doc(id);
   const date = businessDate(new Date());
+  const roll = lotteryRoll();
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
-    if (existing.exists) return { id, callNumber: existing.get("callNumber"), kitchenStatus: existing.get("kitchenStatus") };
+    if (existing.exists) return { id, callNumber: existing.get("callNumber"), kitchenStatus: existing.get("kitchenStatus"), lottery: existing.get("lottery") ?? null, printing: !!existing.get("ticketPrintJobId"), printJobId: existing.get("ticketPrintJobId") ?? null };
     const session = await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
     // 呼出番号は営業（レジ開け〜精算）ごとに A-01 から振る。日付で区切ると、前の営業の未完了注文と番号が重なるため。
     const counter = db.collection("callCounters").doc(session.id);
@@ -35,6 +37,7 @@ export async function createOrder(uid: string, input: unknown) {
     const printTicket = await prepareTicket(tx);
     // 購入時のクーポン発券（条件を満たし、番号札を印刷するときだけ、番号札に続けて印刷する）。
     const campaign = await prepareCampaignCoupon(tx);
+    const lottery = await prepareLottery(tx, roll);
     // 内税・外税は店舗情報の設定で決め、注文に残す（あとで切り替えても、この注文の金額は変わらない）。
     const { taxMode } = await readStoreSettings(tx);
     const products = productDocs.map(d => ({ ...d.data(), id: d.id }) as Product);
@@ -59,11 +62,13 @@ export async function createOrder(uid: string, input: unknown) {
       if (typeof stock === "number") tx.update(doc.ref, { stock: stock - cart.items.filter(item => item.productId === doc.id).reduce((sum, item) => sum + item.quantity, 0) });
     });
     const coupons = printTicket.print ? campaign.issue({ id, callNumber: order.callNumber, items: cart.items, total: order.totalAmount, uid }) : [];
-    tx.create(ref, { ...order, sessionId: session.id, createdBy: uid, ...(coupons.length ? { campaignCoupon: coupons[0].code, campaignCoupons: coupons.map(coupon => coupon.code) } : {}) });
+    const win = printTicket.print ? lottery.issue({ id, uid, callNumber: order.callNumber }) : null;
+    tx.create(ref, { ...order, lottery: win, sessionId: session.id, createdBy: uid, ...(coupons.length ? { campaignCoupon: coupons[0].code, campaignCoupons: coupons.map(coupon => coupon.code) } : {}) });
     const printJobId = printTicket.print?.({ callNumber: order.callNumber, createdAt: order.createdAt, ready: order.kitchenStatus === "ready", items: items.map(i => ({ name: i.name, quantity: i.quantity, price: i.price })), total: order.totalAmount, reference: id.slice(0, 10), taxes: taxBreakdown(items, 0, taxMode), ...(taxMode === "exclusive" ? { exclusive: true, subtotal: orderAmounts(items, 0, taxMode).subtotal } : {}) }, id) ?? null;
+    if (printJobId) tx.update(ref, { ticketPrintJobId: printJobId });
     // monitorはordersを読めないので状態を写す。調理なしだけなら最初から「お呼び出し中」。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: order.kitchenStatus, queuedAt: order.createdAt, readyAt: order.readyAt });
-    return { id, callNumber: order.callNumber, kitchenStatus: order.kitchenStatus, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupons.length ? { coupon: coupons.map(coupon => coupon.label).join("・"), coupons: coupons.map(coupon => coupon.label) } : {}) };
+    return { id, lottery: win, callNumber: order.callNumber, kitchenStatus: order.kitchenStatus, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupons.length ? { coupon: coupons.map(coupon => coupon.label).join("・"), coupons: coupons.map(coupon => coupon.label) } : {}) };
   });
 }
 
@@ -103,6 +108,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
     // 未会計の取消（void）は、いまの営業の精算レポートに件数・金額を残す。
     // クーポンを使った未会計の注文をキャンセルしたら、券を未使用に戻す。
     const coupon = action === "cancel" ? await readCoupon(tx, order.couponCode) : null;
+    const giftCoupons = action === "cancel" && order.giftCouponCodes?.length ? await tx.getAll(...order.giftCouponCodes.map(code => db.collection("coupons").doc(code))) : [];
     const voidSession = action === "cancel" ? (await tx.get(db.collection("registerState").doc("current"))).get("sessionId") as string | null | undefined : null;
     const waitRef = db.collection("waitStats").doc("current");
     const samples = action === "ready" || action === "undo-ready" ? ((await tx.get(waitRef)).get("samples") ?? []) as WaitSample[] : [];
@@ -114,6 +120,7 @@ export async function transition(id: string, action: "ready" | "undo-ready" | "c
       productDocs.forEach((doc, index) => { if (typeof doc.get("stock") === "number") tx.update(doc.ref, { stock: FieldValue.increment(order.items[index].quantity) }); });
       if (voidSession) tx.update(db.collection("registerSessions").doc(voidSession), { voidCount: FieldValue.increment(1), voidAmount: FieldValue.increment(order.totalAmount) });
       releaseCoupon(tx, coupon, id);
+      giftCoupons.forEach(coupon => releaseCoupon(tx, coupon, id));
       tx.delete(db.collection("calls").doc(id));
     } else if (action === "undo-ready") {
       if (order.kitchenStatus === "queued") return { ok: true };
