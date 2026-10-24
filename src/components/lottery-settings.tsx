@@ -25,10 +25,10 @@ export function LotterySettingsPanel({ token, allowed, online }: { token: string
   }
   return <section className={`management-panel ${styles.settings}`}><h2>注文時の抽選</h2><p>注文ごとに1回抽選し、当選すると番号札とは別に券を印刷します。プリンタを使えない場合は発券しません。</p><p>抽選券はこの会計から使用できます。無料商品券はQRで指定商品を1点追加でき、券だけの0円会計にも使えます。</p>
     {error && <Toast tone="error" onClose={() => setError("")}>{error}</Toast>}{message && <Toast tone="success" onClose={() => setMessage("")}>{message}</Toast>}
-    <fieldset disabled={loading || busy || loadError || !allowed || !online} className={styles.rules}>
+    <fieldset disabled={loading || busy || loadError || !allowed || !online} className={`${styles.rules} ${styles.lotteryRules}`}>
       <label className="checkbox"><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })}/>注文時に抽選する</label>
-      <label>券の有効日数（当日を含む）<input type="number" min={1} max={365} value={settings.validDays} onChange={e => setSettings({ ...settings, validDays: Number(e.target.value) })}/></label>
-      {settings.prizes.map((prize, i) => <fieldset key={prize.id} className="management-panel"><legend>景品{i + 1}</legend>
+      <label className={styles.validDays}>券の有効日数（当日を含む）<input type="number" min={1} max={365} value={settings.validDays} onChange={e => setSettings({ ...settings, validDays: Number(e.target.value) })}/></label>
+      {settings.prizes.map((prize, i) => <fieldset key={prize.id} className={`management-panel ${styles.prize}`}><legend>景品{i + 1}</legend>
         <label>景品名<input value={prize.name} maxLength={40} onChange={e => setPrize(i, { name: e.target.value })}/></label>
         <label>当選確率（%）<input type="number" min={0.01} max={100} step={0.01} value={prize.probability} onChange={e => setPrize(i, { probability: Number(e.target.value) })}/></label>
         <label>景品の種類<select value={prize.type} onChange={e => setPrize(i, { type: e.target.value as typeof prize.type, value: e.target.value === "product" ? 0 : 100 })}><option value="product">指定商品1点無料</option><option value="amount">金額割引</option><option value="percent">割合割引</option></select></label>

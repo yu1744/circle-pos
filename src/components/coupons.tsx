@@ -40,6 +40,7 @@ export function CouponManager() {
   const [filter, setFilter] = useState<Filter>("active");
   // 「発行したクーポン」（手で発行した券の一覧と発行）と「購入時の発券」（注文に自動で付ける券の設定）を切り替える。
   const [view, setView] = useState<"coupons" | "campaign" | "lottery">("coupons");
+  const showKeypad = keypad && view !== "lottery";
   const load = useCallback(async () => {
     try { setCoupons((await post<{ coupons: Coupon[] }>("/api/coupons", { action: "list" })).coupons); setError(""); }
     catch (e) { setError((e as Error).message); }
@@ -62,7 +63,7 @@ export function CouponManager() {
   }
   const counts = Object.fromEntries(FILTERS.map(f => [f.key, f.key === "all" ? coupons.length : coupons.filter(c => couponState(c, now) === f.key).length]));
   return <><CashierNav/>
-    <div className={keypad ? `keypad-layout ${styles.fit}` : ""}><div className={`keypad-layout-main ${styles.main}`}>
+    <div className={showKeypad ? `keypad-layout ${styles.fit}` : ""}><div className={`keypad-layout-main ${styles.main}`}>
       {error && <Toast key={error} tone="error" onClose={() => setError("")}>{error}</Toast>}
       {message && <Toast key={message} tone="success" onClose={() => setMessage("")} autoHide={6000}>{message}</Toast>}
       <div className="segmented coupon-view" role="radiogroup" aria-label="クーポンの表示">{([["coupons", "発行したクーポン"], ["campaign", "購入時の発券"], ["lottery", "注文時の抽選"]] as const).map(([key, label]) => <button type="button" key={key} role="radio" aria-checked={view === key} className={view === key ? "" : "secondary"} onClick={() => setView(key)}>{label}</button>)}</div>
@@ -80,7 +81,7 @@ export function CouponManager() {
         </section>
         <IssueForm online={online} ready={!!staff} allowed={can("couponIssue")} printer={printer} staffToken={staff?.token ?? null} onIssued={load}/>
       </div>}
-    </div>{keypad && <aside className={`keypad-dock ${styles.dock}`}><Keypad><CouponInfo counts={counts}/></Keypad></aside>}</div>
+    </div>{showKeypad && <aside className={`keypad-dock ${styles.dock}`}><Keypad><CouponInfo counts={counts}/></Keypad></aside>}</div>
   </>;
 }
 

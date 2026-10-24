@@ -1,4 +1,4 @@
-.settings { margin-top: 16px; max-width: 1000px; }
+.settings { margin-top: 16px; width: 100%; max-width: none; box-sizing: border-box; }
 .settings > p, .suggestions > p { color: var(--muted); line-height: 1.6; }
 .rules { border: 0; padding: 0; margin: 20px 0; min-width: 0; display: grid; gap: 16px; }
 .rule { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: end; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
@@ -31,4 +31,16 @@
   .card > div { grid-column: 2; }
   .card:not(:has(img)) > div { grid-column: 1 / -1; }
   .card button { grid-column: 1 / -1; }
+}
+
+.lotteryRules > * { grid-column: 1 / -1; }
+.lotteryRules > .prize { grid-column: auto; }
+.prize { min-width: 0; margin: 0; display: grid; gap: 12px; }
+.validDays { width: min(320px, 100%); }
+@media (min-width: 900px) {
+  .lotteryRules { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .prize { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prize label { min-width: 0; }
+  .prize input, .prize select { width: 100%; }
+  .prize button { grid-column: 1 / -1; justify-self: end; }
 }

@@ -793,7 +793,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .management-products.paged .management-product { height: 76px; flex-shrink: 0; padding-top: 8px; padding-bottom: 8px; }
 .management-panel > .pager { margin: 12px -20px -20px; }
 /* メニュー管理の「残数（在庫）」：今の残数を大きく出し、よく使う足し引きはボタン1回で行う。 */
-.menu-mode { max-width: 420px; margin-bottom: 12px; }
+.menu-mode { width: 100%; max-width: 780px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
 .stock-editor { display: grid; gap: 14px; }
 .stock-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 14px 16px; background: var(--paper); border-left: 4px solid var(--success); }
 .stock-now strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -828,7 +828,7 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .campaign-badge { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: #fdf1d6; color: #7a4d00; font-size: 12px; font-weight: 700; }
 .campaign-notice { display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 8px auto 0; padding: 14px 18px; border: 2px solid var(--ticket); border-radius: 12px; background: var(--ticket-soft); color: var(--ink); text-align: left; font-size: 16px; }
 .campaign-notice svg { flex-shrink: 0; color: #a86d00; }
-.coupon-view { max-width: 420px; margin-bottom: 12px; }
+.coupon-view { width: 100%; max-width: 780px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
 .campaign-panel { max-width: 960px; }
 .campaign-status { display: grid; gap: 2px; padding: 10px 14px; background: var(--paper); border-left: 4px solid var(--accent); font-size: 13px; }
 .campaign-fields { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
@@ -1562,4 +1562,9 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .order-confirm.order-confirm-recommended, .kiosk-app .order-confirm.order-confirm-recommended { width: 100%; max-width: 1280px; }
   .order-confirm-recommended .kiosk-confirm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .85fr); align-items: start; gap: 28px; margin-top: 24px; }
   .order-confirm-recommended .detail-items { margin-top: 0; }
+}
+
+@media (max-width: 600px) {
+  .menu-mode, .coupon-view { gap: 6px; }
+  .menu-mode button, .coupon-view button { min-width: 0; padding: 8px 4px; font-size: 12px; min-height: 52px; white-space: normal; }
 }
