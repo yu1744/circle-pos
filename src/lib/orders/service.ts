@@ -27,7 +27,7 @@ export async function createOrder(uid: string, input: unknown) {
   const roll = lotteryRoll();
   return db.runTransaction(async tx => {
     const existing = await tx.get(ref);
-    if (existing.exists) return { id, callNumber: existing.get("callNumber"), kitchenStatus: existing.get("kitchenStatus"), lottery: existing.get("lottery") ?? null, printing: !!existing.get("ticketPrintJobId"), printJobId: existing.get("ticketPrintJobId") ?? null };
+    if (existing.exists) return { id, callNumber: existing.get("callNumber"), kitchenStatus: existing.get("kitchenStatus"), lottery: existing.get("lottery") ?? null, couponCount: existing.get("campaignCoupons")?.length ?? (existing.get("campaignCoupon") ? 1 : 0), printing: !!existing.get("ticketPrintJobId"), printJobId: existing.get("ticketPrintJobId") ?? null };
     const session = await requireOpenSession(tx, "ただいま準備中です。注文の受付開始までお待ちください。");
     // 呼出番号は営業（レジ開け〜精算）ごとに A-01 から振る。日付で区切ると、前の営業の未完了注文と番号が重なるため。
     const counter = db.collection("callCounters").doc(session.id);
@@ -68,7 +68,7 @@ export async function createOrder(uid: string, input: unknown) {
     if (printJobId) tx.update(ref, { ticketPrintJobId: printJobId });
     // monitorはordersを読めないので状態を写す。調理なしだけなら最初から「お呼び出し中」。
     tx.set(db.collection("calls").doc(id), { callNumber: order.callNumber, status: order.kitchenStatus, queuedAt: order.createdAt, readyAt: order.readyAt });
-    return { id, lottery: win, callNumber: order.callNumber, kitchenStatus: order.kitchenStatus, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupons.length ? { coupon: coupons.map(coupon => coupon.label).join("・"), coupons: coupons.map(coupon => coupon.label) } : {}) };
+    return { id, lottery: win, couponCount: coupons.length, callNumber: order.callNumber, kitchenStatus: order.kitchenStatus, printing: Boolean(printTicket.print), printJobId, printProblem: printTicket.problem, ...(coupons.length ? { coupon: coupons.map(coupon => coupon.label).join("・"), coupons: coupons.map(coupon => coupon.label) } : {}) };
   });
 }
 

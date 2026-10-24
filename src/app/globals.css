@@ -1568,3 +1568,10 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
   .menu-mode, .coupon-view { gap: 6px; }
   .menu-mode button, .coupon-view button { min-width: 0; padding: 8px 4px; font-size: 12px; min-height: 52px; white-space: normal; }
 }
+
+/* 当選時は紙の受取案内を優先し、通常完了の大きなチェック演出を重ねない。 */
+.order-done-winner > .done-mark { display: none; }
+.order-done-winner > .lottery-win { animation: none; flex-shrink: 0; }
+.order-done-winner { justify-content: flex-start; }
+.order-done-winner > .eyebrow { margin: 0; }
+@media (max-width: 600px) { .receipt.order-done-winner { gap: 8px; padding: 14px; } .order-done-winner h2 { font-size: 20px; } .order-done-winner > .receipt-number { font-size: 64px; } }

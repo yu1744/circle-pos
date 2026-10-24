@@ -47,6 +47,7 @@ test("注文完了で購入時発券と当選券の利用できる会計を区�
   await expect(page.getByText("当選！ ラムネ1点無料")).toBeVisible();
   await expect(page.locator(".order-done")).toContainText("この会計で使えます");
   await expect(page.locator(".order-done")).toContainText("今回のお会計には使えません");
+  await expect(page.getByRole("status", { name: "抽選当選のお知らせ" })).toContainText("3枚ともお取りください");
 });
 test("印刷見本で購入時発券と抽選券の大きな利用可否表示を切り替える", async ({ mount, page }) => {
   await mount(<ReceiptPreview store={EMPTY_STORE} logo={null} poweredBy={false}/>);

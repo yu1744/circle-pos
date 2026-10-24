@@ -249,6 +249,11 @@ test("注文の再送で抽選を引き直さず、番号札1枚と当選券1枚
   assert.equal(printJobs.find(job => job.kind === "coupons").data.immediate, true);
   assert.equal(memory.docs.get("products/food")?.stock, 4);
   assert.equal(second.printJobId, "ticket-job");
+  assert.equal(first.couponCount, 0);
+  memory.docs.set(`orders/${first.id}`, { ...memory.docs.get(`orders/${first.id}`), campaignCoupons: ["next1", "next2"] });
+  const retry = await service.createOrder("uid", input);
+  assert.equal(retry.couponCount, 2);
+  assert.equal(printJobs.length, 2);
 });
 
 
