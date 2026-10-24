@@ -22,7 +22,7 @@ export function RecommendationSettings({ products, token, allowed, online }: { p
     finally { setBusy(false); }
   }
   return <section className={`management-panel ${styles.settings}`}>
-    <h2>カテゴリからおすすめする商品</h2><p>注文確認画面で、選んだカテゴリに合わせて別カテゴリの商品を最大3品ご案内します。売り切れや非表示の商品、すでに選んだカテゴリは表示しません。</p>
+    <h2>カテゴリからおすすめする商品</h2><p>注文確認画面で、対象カテゴリの商品が注文に含まれていれば、おすすめ商品を最大3品ご案内します。他カテゴリとの組み合わせでも表示し、売り切れ・非表示・追加済みの商品は除きます。</p>
     {!allowed && <p role="status">メニューを編集できる担当者に切り替えてください。</p>}
     {saved.loading && <p role="status">設定を読み込んでいます…</p>}
     {(saved.error || error) && <p className="alert" role="alert">{saved.error || error}</p>}

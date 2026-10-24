@@ -56,3 +56,29 @@ test("商品一覧の次ページを目立つボタンと残り商品数で案�
   await expect(page.locator(".pager-count b")).toHaveText("2");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("他カテゴリとの混在やおすすめ商品の追加後も残りを案内し、広い画面では右側を使う", async ({ mount, page }) => {
+  const other = { ...food, id: "other", name: "ポテト", category: "サイド", price: 100 };
+  const first = { ...drink, options: [] };
+  const second = { ...first, id: "tea", name: "紅茶", price: 250, salePrice: null };
+  await mount(<Shell fill customerFacing title="セルフ注文" subtitle=""><Kiosk/></Shell>, { hooksConfig: { role: "kiosk", products: [food, other, first, second], recommendations, registerState: openState } satisfies Fixtures });
+  await page.locator(".product-card").filter({ hasText: "クレープ" }).click();
+  await page.getByRole("button", { name: "サイド", exact: true }).click();
+  await page.locator(".product-card").filter({ hasText: "ポテト" }).click();
+  await page.getByRole("button", { name: "注文内容を確認する" }).click();
+  const suggested = page.getByRole("region", { name: "おすすめ商品" });
+  await expect(suggested.getByRole("button", { name: "コーヒーを追加" })).toBeVisible();
+  await suggested.getByRole("button", { name: "コーヒーを追加" }).click();
+  await expect(suggested.getByRole("button", { name: "紅茶を追加" })).toBeVisible();
+  await expect(suggested.getByRole("button", { name: "コーヒーを追加" })).toHaveCount(0);
+  await expect(page.locator(".kiosk-confirm-order .cart-total")).toContainText("650");
+  if (page.viewportSize()!.width >= 1000) {
+    const left = await page.locator(".kiosk-confirm-order").boundingBox();
+    const right = await suggested.boundingBox();
+    expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.width);
+    expect(Math.abs(right!.y - left!.y)).toBeLessThan(2);
+    expect((await page.locator(".order-confirm").boundingBox())!.width).toBeGreaterThan(1000);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("mixed-recommendations.png"), fullPage: true });
+});

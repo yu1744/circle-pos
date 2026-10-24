@@ -22,3 +22,13 @@
   .arrow { display: none; }
   .suggestions { padding: 14px; }
 }
+
+@media (min-width: 1000px) {
+  .suggestions { margin: 0; padding: 18px; }
+  .cards { grid-template-columns: 1fr; }
+  .card { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; }
+  .card img { width: 88px; height: 80px; }
+  .card > div { grid-column: 2; }
+  .card:not(:has(img)) > div { grid-column: 1 / -1; }
+  .card button { grid-column: 1 / -1; }
+}

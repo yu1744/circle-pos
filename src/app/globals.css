@@ -1556,3 +1556,10 @@ button.danger { color: #a3460b; border-color: #e0b48f; }
 .pager-products .pager-count { text-align: center; }
 .pager-products .pager-count small { display: block; font-size: 12px; }
 @media (max-width: 600px) { .pager-products { grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; padding: 8px; } .pager-products button { padding-inline: 8px; font-size: 14px; } .pager-next-label small { font-size: 11px; } .kiosk-more-products { font-size: 12px; } }
+
+.kiosk-confirm-order { min-width: 0; }
+@media (min-width: 1000px) {
+  .order-confirm.order-confirm-recommended, .kiosk-app .order-confirm.order-confirm-recommended { width: 100%; max-width: 1280px; }
+  .order-confirm-recommended .kiosk-confirm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .85fr); align-items: start; gap: 28px; margin-top: 24px; }
+  .order-confirm-recommended .detail-items { margin-top: 0; }
+}
